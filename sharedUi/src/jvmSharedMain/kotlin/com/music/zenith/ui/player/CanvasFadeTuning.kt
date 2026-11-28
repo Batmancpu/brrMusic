@@ -289,6 +289,12 @@ object CanvasFadeTuning {
     }
 
     private fun defaultsFor(key: String): FloatArray {
+        if (key == "APPLE") {
+            return floatArrayOf(
+                0.31f, 0.07f, 1.03f, 3.47f, 0.32f, FULL_BLEED_OFFSET_DP,
+                4f, 1.95f, APPLE_FULL_BLEED_OFFSET_DP,
+            )
+        }
         if (key == "STATIC") {
             return floatArrayOf(
                 0.40f, 0.06f, 0.64f, 30.56f, 0.57f, 50.56f,
