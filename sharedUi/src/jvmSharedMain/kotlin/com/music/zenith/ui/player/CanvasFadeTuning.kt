@@ -28,6 +28,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material3.Switch
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -224,6 +226,121 @@ object CanvasFadeTuning {
     fun reset() {
         offsetDpFullApple.floatValue = APPLE_FULL_BLEED_OFFSET_DP
         applyValues(if (zenith.value) ZENITH_DEFAULTS else OTHER_DEFAULTS)
+        applyArray(defaultsFor(activeKey.value))
+    }
+
+    /** Kunci canvas yang nilainya sedang tampil di slider. */
+    val activeKey = mutableStateOf("OTHER")
+
+    private var applied = false
+    private var storedLoaded = false
+    private const val TUNING_SIZE = 9
+
+    /**
+     * Nilai tersimpan per canvas. Urutan isi: tinggi, lekuk, power, geser, tinggi penuh,
+     * geser penuh, eksponen, blur, geser penuh Apple.
+     */
+    private val stored = mutableMapOf<String, FloatArray>()
+
+    private fun ensureStoredLoaded() {
+        if (storedLoaded) return
+        val result = runCatching { PlayerPlatform.host.loadCanvasTuning() }
+        if (result.isFailure) return
+        storedLoaded = true
+        val text = result.getOrNull() ?: return
+        text.lineSequence().forEach { line ->
+            val key = line.substringBefore(':', "").trim()
+            val nums = line.substringAfter(':', "").split(',').mapNotNull { it.trim().toFloatOrNull() }
+            if (key.isNotEmpty() && nums.size == TUNING_SIZE && nums.all { it.isFinite() }) {
+                stored[key] = nums.toFloatArray()
+            }
+        }
+    }
+
+    private fun persistStored() {
+        val text = stored.entries.joinToString("\n") { (k, v) ->
+            k + ":" + v.joinToString(",") { String.format(Locale.US, "%.4f", it) }
+        }
+        runCatching { PlayerPlatform.host.saveCanvasTuning(text) }
+    }
+
+    private fun currentArray() = floatArrayOf(
+        heightScale.floatValue,
+        curve.floatValue,
+        power.floatValue,
+        offsetDp.floatValue,
+        heightScaleFull.floatValue,
+        offsetDpFull.floatValue,
+        curveExp.floatValue,
+        blurScale.floatValue,
+        offsetDpFullApple.floatValue,
+    )
+
+    private fun applyArray(a: FloatArray) {
+        heightScale.floatValue = a[0]
+        curve.floatValue = a[1]
+        power.floatValue = a[2]
+        offsetDp.floatValue = a[3]
+        heightScaleFull.floatValue = a[4]
+        offsetDpFull.floatValue = a[5]
+        curveExp.floatValue = a[6]
+        blurScale.floatValue = a[7]
+        offsetDpFullApple.floatValue = a[8]
+    }
+
+    private fun defaultsFor(key: String): FloatArray {
+        val v = if (key == "ZENITH") ZENITH_DEFAULTS else OTHER_DEFAULTS
+        return floatArrayOf(
+            v.height, v.curve, v.power, v.offset, v.heightFull, v.offsetFull,
+            v.curveExp, v.blur, APPLE_FULL_BLEED_OFFSET_DP,
+        )
+    }
+
+    /** Teks setelan fade semua canvas: yang tersimpan, atau bawaan bila belum pernah disetel. */
+    fun exportAllFade(): String {
+        saveCurrent()
+        val labels = listOf(
+            "ZENITH" to "Canvas Zenith + Vivi (ZENITH_DEFAULTS)",
+            "APPLE" to "Canvas Apple Music",
+            "STATIC" to "Cover statis tanpa canvas",
+            "OTHER" to "Canvas lain: Spotify, Tidal, dll",
+        )
+        return buildString {
+            appendLine("== Canvas fade per canvas (jadikan DEFAULT_* di CanvasFadeTuning) ==")
+            for ((key, label) in labels) {
+                val a = stored[key] ?: defaultsFor(key)
+                appendLine()
+                appendLine("Scope: $key ($label)")
+                appendLine("DEFAULT_HEIGHT_SCALE = ${fmt(a[0])}f")
+                appendLine("DEFAULT_OFFSET_DP = ${fmt(a[3])}f")
+                appendLine("FULL_BLEED_HEIGHT_SCALE = ${fmt(a[4])}f")
+                appendLine("FULL_BLEED_OFFSET_DP = ${fmt(if (key == "APPLE") a[8] else a[5])}f")
+                appendLine("DEFAULT_CURVE = ${fmt(a[1])}f")
+                appendLine("DEFAULT_CURVE_EXP = ${fmt(a[6])}f")
+                appendLine("DEFAULT_POWER = ${fmt(a[2])}f")
+                appendLine("DEFAULT_BLUR_SCALE = ${fmt(a[7])}f")
+            }
+        }
+    }
+
+    /** Simpan nilai slider ke canvas aktif. Nilai sama dengan bawaan = entri dihapus. */
+    fun saveCurrent() {
+        ensureStoredLoaded()
+        val key = activeKey.value
+        val now = currentArray()
+        if (now.contentEquals(defaultsFor(key))) stored.remove(key) else stored[key] = now
+        persistStored()
+    }
+
+    /** Pindah ke canvas [key]: nilai canvas lama disimpan, nilai canvas baru dimuat. */
+    fun selectCanvas(key: String, zenithOn: Boolean) {
+        if (applied && key == activeKey.value) return
+        ensureStoredLoaded()
+        if (applied) saveCurrent()
+        selectScope(zenithOn)
+        activeKey.value = key
+        applied = true
+        applyArray(stored[key] ?: defaultsFor(key))
     }
 
     /**
@@ -447,21 +564,13 @@ internal object ControlLayoutTuning {
 
     /** Teks siap tempel berisi semua setelan, untuk dijadikan default permanen. */
     fun exportText(hideVolume: Boolean, lyricStrip: Boolean): String = buildString {
-        appendLine("Scope: ${if (CanvasFadeTuning.zenith.value) "Canvas Zenith (ZENITH_DEFAULTS)" else "Canvas lain (DEFAULTS)"}")
-        appendLine("== Canvas fade (jadikan DEFAULT_* di CanvasFadeTuning) ==")
-        appendLine("DEFAULT_HEIGHT_SCALE = ${fmt(CanvasFadeTuning.heightScale.floatValue)}f")
-        appendLine("DEFAULT_OFFSET_DP = ${fmt(CanvasFadeTuning.offsetDp.floatValue)}f")
-        appendLine("FULL_BLEED_HEIGHT_SCALE = ${fmt(CanvasFadeTuning.heightScaleFull.floatValue)}f")
-        appendLine(
-            "FULL_BLEED_OFFSET_DP = " +
-                "${fmt(if (CanvasFadeTuning.appleClip.value) CanvasFadeTuning.offsetDpFullApple.floatValue else CanvasFadeTuning.offsetDpFull.floatValue)}f",
-        )
-        appendLine("DEFAULT_CURVE = ${fmt(CanvasFadeTuning.curve.floatValue)}f")
-        appendLine("DEFAULT_CURVE_EXP = ${fmt(CanvasFadeTuning.curveExp.floatValue)}f")
-        appendLine("DEFAULT_POWER = ${fmt(CanvasFadeTuning.power.floatValue)}f")
-        appendLine("DEFAULT_BLUR_SCALE = ${fmt(CanvasFadeTuning.blurScale.floatValue)}f")
+        append(CanvasFadeTuning.exportAllFade())
         appendLine()
-        appendLine("== Kontrol player (nilai awal ControlProfile per kondisi) ==")
+        appendLine(
+            "== Kontrol player, scope " +
+                "${if (CanvasFadeTuning.zenith.value) "Canvas Zenith (ZENITH_DEFAULTS)" else "Canvas lain (DEFAULTS)"}" +
+                " (nilai awal ControlProfile per kondisi) ==",
+        )
         appendLine(
             "Saklar saat ini: volume=${if (hideVolume) "sembunyi" else "tampil"}, " +
                 "lirik atas bar=${if (lyricStrip) "tampil" else "sembunyi"}",
@@ -474,6 +583,30 @@ internal object ControlLayoutTuning {
                 appendLine(
                     "// volume ${if (hidden) "sembunyi" else "tampil"}, " +
                         "lirik ${if (strip) "tampil" else "sembunyi"}$active",
+                )
+                appendLine(
+                    "ControlProfile(scrubTop = ${fmt(p.scrubTop)}f, transportTop = ${fmt(p.transportTop)}f, " +
+                        "transportBottom = ${fmt(p.transportBottom)}f, volumeTop = ${fmt(p.volumeTop)}f, " +
+                        "volumeBottom = ${fmt(p.volumeBottom)}f, volumeSlot = ${fmt(p.volumeSlot)}f, " +
+                        "actionsTop = ${fmt(p.actionsTop)}f, bottomPad = ${fmt(p.bottomPad)}f, " +
+                        "titleSeparate = ${p.titleSeparate}, artExtra = ${fmt(p.artExtra)}f, " +
+                        "titleExtra = ${fmt(p.titleExtra)}f)",
+                )
+            }
+        }
+        appendLine()
+        appendLine(
+            "== Kontrol player, scope " +
+                "${if (CanvasFadeTuning.zenith.value) "Canvas lain (DEFAULTS)" else "Canvas Zenith (ZENITH_DEFAULTS)"}" +
+                " (nilai awal ControlProfile per kondisi) ==",
+        )
+        for (hidden in listOf(false, true)) {
+            for (strip in listOf(true, false)) {
+                val p = parkedProfiles[index(hidden, strip)]
+                appendLine()
+                appendLine(
+                    "// volume ${if (hidden) "sembunyi" else "tampil"}, " +
+                        "lirik ${if (strip) "tampil" else "sembunyi"}",
                 )
                 appendLine(
                     "ControlProfile(scrubTop = ${fmt(p.scrubTop)}f, transportTop = ${fmt(p.transportTop)}f, " +
@@ -704,6 +837,13 @@ private fun CanvasTab(canvasActive: Boolean, onClearCanvas: () -> Unit) {
     if (!canvasActive) {
         Caption("Klip Canvas tidak tampil di lagu ini. Nilai tetap bisa disetel dan dipakai saat klip muncul.")
     }
+    LaunchedEffect(Unit) {
+        snapshotFlow { CanvasFadeTuning.signature() }.collectLatest {
+            delay(400)
+            CanvasFadeTuning.saveCurrent()
+        }
+    }
+    Caption("Tersimpan otomatis untuk canvas: ${CanvasFadeTuning.activeKey.value}")
     Caption("Sumber klip: ${CanvasFadeTuning.sourceLabel.value}")
     Caption("Layout: ${CanvasFadeTuning.layoutLabel.value}")
     Caption(

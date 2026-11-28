@@ -1793,8 +1793,14 @@ fun NowPlayingScreen(
     SideEffect { CanvasFadeTuning.fullBleed.value = fullBleedArt }
     // Canvas Zenith punya set setelan fade dan kontrol sendiri.
     SideEffect {
-        CanvasFadeTuning.selectScope(
-            canvas?.source == CanvasSource.ZENITH || canvas?.source == CanvasSource.VIVI,
+        CanvasFadeTuning.selectCanvas(
+            key = when (canvas?.source) {
+                null -> "STATIC"
+                CanvasSource.ZENITH, CanvasSource.VIVI -> "ZENITH"
+                CanvasSource.APPLE -> "APPLE"
+                else -> "OTHER"
+            },
+            zenithOn = canvas?.source == CanvasSource.ZENITH || canvas?.source == CanvasSource.VIVI,
         )
     }
     SideEffect { CanvasFadeTuning.appleClip.value = canvas?.source == CanvasSource.APPLE }
