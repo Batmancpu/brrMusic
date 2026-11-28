@@ -1797,6 +1797,7 @@ fun NowPlayingScreen(
             canvas?.source == CanvasSource.ZENITH || canvas?.source == CanvasSource.VIVI,
         )
     }
+    SideEffect { CanvasFadeTuning.appleClip.value = canvas?.source == CanvasSource.APPLE }
     SideEffect {
         CanvasFadeTuning.sourceLabel.value = canvas?.let {
             "${it.source.name} · ${it.url.substringAfter("://").substringBefore('/')}"

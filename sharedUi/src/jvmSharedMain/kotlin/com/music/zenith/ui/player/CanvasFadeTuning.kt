@@ -94,11 +94,18 @@ object CanvasFadeTuning {
     }
 
     /** Default Tinggi dan Geser Y saat sampul layar penuh aktif (setelan lama). */
-    const val FULL_BLEED_HEIGHT_SCALE = 0.52f
-    const val FULL_BLEED_OFFSET_DP = 80f
+    const val FULL_BLEED_HEIGHT_SCALE = 0.32f
+    const val FULL_BLEED_OFFSET_DP = 55.56f
 
     /** Sampul layar penuh aktif? Dipasang oleh NowPlayingScreen. */
     val fullBleed = mutableStateOf(false)
+
+    /** Klip yang tampil berasal dari Apple Music; dipasang oleh NowPlayingScreen. */
+    val appleClip = mutableStateOf(false)
+
+    /** Geser Y sampul layar penuh khusus klip Apple Music. */
+    const val APPLE_FULL_BLEED_OFFSET_DP = -2.78f
+    val offsetDpFullApple = mutableFloatStateOf(APPLE_FULL_BLEED_OFFSET_DP)
 
     /** Tinggi dan Geser Y khusus mode sampul layar penuh; disetel lewat panel debug. */
     val heightScaleFull = mutableFloatStateOf(FULL_BLEED_HEIGHT_SCALE)
@@ -109,7 +116,11 @@ object CanvasFadeTuning {
         if (fullBleed.value) heightScaleFull else heightScale
 
     fun activeOffset(): androidx.compose.runtime.MutableFloatState =
-        if (fullBleed.value) offsetDpFull else offsetDp
+        if (fullBleed.value) {
+            if (appleClip.value) offsetDpFullApple else offsetDpFull
+        } else {
+            offsetDp
+        }
 
     /** Geser band fade efektif sesuai mode. */
     fun offset(): Float = activeOffset().floatValue
@@ -163,7 +174,7 @@ object CanvasFadeTuning {
         power = 1.37f,
         offset = 92.71f,
         heightFull = 0.52f,
-        offsetFull = 80f,
+        offsetFull = 75.69f,
         curveExp = 4f,
         blur = 1.95f,
     )
@@ -211,6 +222,7 @@ object CanvasFadeTuning {
     }
 
     fun reset() {
+        offsetDpFullApple.floatValue = APPLE_FULL_BLEED_OFFSET_DP
         applyValues(if (zenith.value) ZENITH_DEFAULTS else OTHER_DEFAULTS)
     }
 
@@ -440,7 +452,10 @@ internal object ControlLayoutTuning {
         appendLine("DEFAULT_HEIGHT_SCALE = ${fmt(CanvasFadeTuning.heightScale.floatValue)}f")
         appendLine("DEFAULT_OFFSET_DP = ${fmt(CanvasFadeTuning.offsetDp.floatValue)}f")
         appendLine("FULL_BLEED_HEIGHT_SCALE = ${fmt(CanvasFadeTuning.heightScaleFull.floatValue)}f")
-        appendLine("FULL_BLEED_OFFSET_DP = ${fmt(CanvasFadeTuning.offsetDpFull.floatValue)}f")
+        appendLine(
+            "FULL_BLEED_OFFSET_DP = " +
+                "${fmt(if (CanvasFadeTuning.appleClip.value) CanvasFadeTuning.offsetDpFullApple.floatValue else CanvasFadeTuning.offsetDpFull.floatValue)}f",
+        )
         appendLine("DEFAULT_CURVE = ${fmt(CanvasFadeTuning.curve.floatValue)}f")
         appendLine("DEFAULT_CURVE_EXP = ${fmt(CanvasFadeTuning.curveExp.floatValue)}f")
         appendLine("DEFAULT_POWER = ${fmt(CanvasFadeTuning.power.floatValue)}f")
