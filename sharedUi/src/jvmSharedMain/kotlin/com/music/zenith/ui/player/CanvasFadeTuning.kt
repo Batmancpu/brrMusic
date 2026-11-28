@@ -289,6 +289,12 @@ object CanvasFadeTuning {
     }
 
     private fun defaultsFor(key: String): FloatArray {
+        if (key == "STATIC") {
+            return floatArrayOf(
+                0.40f, 0.06f, 0.64f, 30.56f, 0.57f, 50.56f,
+                4f, 1.95f, APPLE_FULL_BLEED_OFFSET_DP,
+            )
+        }
         val v = if (key == "ZENITH") ZENITH_DEFAULTS else OTHER_DEFAULTS
         return floatArrayOf(
             v.height, v.curve, v.power, v.offset, v.heightFull, v.offsetFull,
