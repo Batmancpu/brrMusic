@@ -296,8 +296,8 @@ async function notifyGroup(docId, item) {
 const ART_BUCKET = "artwork";
 const ART_MAX_BYTES = 1024 * 1024;
 const ART_SPEC = {
-  signature: { minW: 400, maxW: 2400, minH: 100, maxH: 1200, minAspect: 1.2, maxAspect: 6 },
-  album: { minW: 300, maxW: 2400, minH: 100, maxH: 1600, minAspect: 0.5, maxAspect: 8 }
+  signature: { minW: 150, maxW: 2400, minH: 40, maxH: 1600, minAspect: 0.8, maxAspect: 10 },
+  album: { minW: 100, maxW: 2400, minH: 30, maxH: 1600, minAspect: 0.3, maxAspect: 12 }
 };
 
 // Same folding as the signature API, so keys line up on both sides.
