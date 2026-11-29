@@ -162,8 +162,8 @@ val LocalTabPillGeometry = compositionLocalOf<() -> Offset> { { Offset.Unspecifi
  * [rowCoordinates] adalah koordinat Row itu, untuk konversi ke koordinat pemakai.
  */
 class TabPillMask {
-    var rowCoordinates: androidx.compose.ui.layout.LayoutCoordinates? = null
-    var rect: () -> androidx.compose.ui.geometry.Rect = { androidx.compose.ui.geometry.Rect.Zero }
+    var rowCoordinates: androidx.compose.ui.layout.LayoutCoordinates? by mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
+    var rect: () -> androidx.compose.ui.geometry.Rect by mutableStateOf<() -> androidx.compose.ui.geometry.Rect>({ androidx.compose.ui.geometry.Rect.Zero })
 }
 
 val LocalTabPillMask = compositionLocalOf<TabPillMask?> { null }

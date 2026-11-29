@@ -752,8 +752,8 @@ private fun PillTinted(
         content(if (isSelected) selected else unselected)
         return
     }
-    val selfCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    Box(Modifier.onGloballyPositioned { selfCoords[0] = it }) {
+    val selfCoords = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    Box(Modifier.onGloballyPositioned { selfCoords.value = it }) {
         content(unselected)
         Box(
             Modifier
@@ -767,7 +767,7 @@ private fun PillTinted(
                     // Mask mengikuti bentuk pil asli (rounded rect, ikut stretch/squash/lift),
                     // dikonversi ke koordinat kotak ini tiap frame.
                     val rowCoords = mask?.rowCoordinates
-                    val me = selfCoords[0]
+                    val me = selfCoords.value
                     if (mask != null && rowCoords != null && me != null &&
                         rowCoords.isAttached && me.isAttached
                     ) {
