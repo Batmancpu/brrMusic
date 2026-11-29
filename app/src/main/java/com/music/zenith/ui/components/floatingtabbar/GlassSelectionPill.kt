@@ -400,7 +400,7 @@ internal fun FlatSelectionPill(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val ind by AppSettings.glassIndicator.collectAsStateWithLifecycle()
     if (reduceDynamicBlur || !isGlassSupported() ||
-        !com.music.zenith.ui.components.LocalLiquidGlassEnabled.current
+        !com.music.zenith.ui.components.LocalNavBarGlass.current
     ) {
         Box(modifier.background(color, shape))
         return

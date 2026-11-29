@@ -152,7 +152,7 @@ fun PlayerPanel(
     val miniVisible by remember(dock, rowUntil) {
         derivedStateOf { dock != null && dock.openFraction() < rowUntil }
     }
-    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val glassOn = com.music.zenith.ui.components.LocalNavBarGlass.current && isGlassSupported()
     // The pill's own liquid glass is the container, so pill and panel are one
     // surface. As it opens, a plain fill comes in over the glass (see
     // [PlayerDock.panelFill]) and the glass is dropped once that is opaque,
