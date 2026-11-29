@@ -782,14 +782,20 @@ private fun PillTinted(
                         ) {
                             return@drawWithContent
                         }
-                        drawContent()
-                        drawRoundRect(
-                            color = Color.Black,
-                            topLeft = androidx.compose.ui.geometry.Offset(tl.x, tl.y),
-                            size = androidx.compose.ui.geometry.Size(pw, ph),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(pw, ph) / 2f),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                        )
+                        val pillClip = androidx.compose.ui.graphics.Path().apply {
+                            addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(
+                                    left = tl.x,
+                                    top = tl.y,
+                                    right = tl.x + pw,
+                                    bottom = tl.y + ph,
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(pw, ph) / 2f),
+                                ),
+                            )
+                        }
+                        androidx.compose.ui.graphics.drawscope.clipPath(pillClip) {
+                            this@drawWithContent.drawContent()
+                        }
                         return@drawWithContent
                     }
                     val g = geometry()
