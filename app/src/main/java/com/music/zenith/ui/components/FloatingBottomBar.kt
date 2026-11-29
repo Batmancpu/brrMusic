@@ -260,6 +260,7 @@ fun FloatingBottomBar(
             .padding(horizontal = NAV_BAR_GUTTER)
             .padding(bottom = NAV_BAR_LIFT)
             .fillMaxWidth()
+            .then(if (useGlass) Modifier else Modifier.navLightShadow(pillShape))
             .clip(pillShape)
             .then(
                 if (reduceDynamicBlur) {
@@ -273,7 +274,7 @@ fun FloatingBottomBar(
                     )
                 },
             )
-            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
+            .border(GLASS_EDGE_WIDTH, if (useGlass) GLASS_EDGE_COLOR else navEdgeColor(), pillShape)
             .padding(horizontal = PILL_INSET, vertical = PILL_INSET),
     ) {
         if (tabWidthPx > 0f) {

@@ -673,6 +673,7 @@ internal fun navFrostModifier(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val color = MaterialTheme.colorScheme.surface
     return Modifier
+        .navLightShadow(shape)
         .clip(shape)
         .then(
             if (reduceDynamicBlur || hazeState == null) {
@@ -684,7 +685,7 @@ internal fun navFrostModifier(
                 )
             },
         )
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        .border(GLASS_EDGE_WIDTH, navEdgeColor(), shape)
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */
