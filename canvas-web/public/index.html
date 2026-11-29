@@ -673,7 +673,7 @@ const KIND_UI = {
     title: "New Signature",
     info: "Artist",
     drop: "PNG, JPG, WebP or SVG",
-    hint: "Use the artist's real signature: dark ink on white paper, or a transparent PNG. It is turned into white strokes, the way the app shows it. After admin approval it replaces the default one."
+    hint: "Use the artist's signature. A white background is removed automatically; a transparent PNG works best. After admin approval it replaces the default one."
   },
   album: {
     title: "New Album Logo",
@@ -743,7 +743,7 @@ function applyKind(next) {
   $("artRules").hidden = !art;
   $("artRules").textContent = art ? ui.hint : "";
   $("artOpts").hidden = !art;
-  for (const row of document.querySelectorAll(".keyRow")) row.hidden = next !== "album";
+  for (const row of document.querySelectorAll(".keyRow")) row.hidden = !art;
   $("keyNote").textContent = "";
   $("artDropText").textContent = art ? ui.drop : "";
   $("iSong").parentElement.hidden = art;
@@ -982,14 +982,10 @@ async function processArtwork(file, forKind) {
   const ctx = cv.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, w, h);
   const frame = ctx.getImageData(0, 0, w, h);
-  if (forKind === "signature") {
-    if (!inkSignature(frame.data)) throw new Error("scan");
-  } else {
-    const keyed = artBgState.on ? keyBackground(frame.data, w, h, artBgState) : -1;
-    $("keyNote").textContent = keyed < 0 ? "" : keyed === 0
-      ? "No solid background found, so nothing was removed."
-      : "Background removed (" + keyed + "% of the image).";
-  }
+  const keyed = artBgState.on ? keyBackground(frame.data, w, h, artBgState) : -1;
+  $("keyNote").textContent = keyed < 0 ? "" : keyed === 0
+    ? "No solid background found, so nothing was removed."
+    : "Background removed (" + keyed + "% of the image).";
   ctx.putImageData(frame, 0, 0);
   const cropped = cropToInk(cv);
   if (!cropped) throw new Error("empty");
