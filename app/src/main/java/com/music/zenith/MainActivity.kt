@@ -5217,8 +5217,12 @@ private fun ZenithApp(
                     songInfoTarget != null ||
                     chartCountryMenuOpen ||
                     searchSourceMenu != null
-            LaunchedEffect(pageMenuUp, reduceDynamicBlur) {
-                if (pageMenuUp && !reduceDynamicBlur && isGlassSupported()) {
+            // The still re-draws the page into its own layer, which also re-records
+            // the Haze source the non-glass bars sample. With the bar on Haze, no
+            // still is taken: the bar keeps blurring and the menus frost with the
+            // page's live haze, as the search source menu already does.
+            LaunchedEffect(pageMenuUp, reduceDynamicBlur, navGlass) {
+                if (pageMenuUp && !reduceDynamicBlur && navGlass) {
                     pageBackdrop.capture()
                 } else {
                     delay(SNAPSHOT_RELEASE_DELAY_MS)
@@ -5882,7 +5886,7 @@ private fun ZenithApp(
                 item = songActions?.takeIf { songMenuOrigin == null && !((menuFromPlayer || menuFromQueue) && playerRaised) },
                 anchor = songMenuAnchor,
                 onDismiss = { songActions = null },
-                backdrop = pageBackdrop,
+                backdrop = if (navGlass) pageBackdrop else null,
                 hazeState = hazeState,
             ) { song ->
                 songMenuBody(song)
@@ -5895,7 +5899,7 @@ private fun ZenithApp(
                 onDismiss = { searchSourceMenu?.onDismiss?.invoke() },
                 // Without liquid glass the page's haze does the frosting, as in
                 // the other non-glass panels; a recorded still would draw nothing.
-                backdrop = if (glassActive) pageBackdrop else null,
+                backdrop = if (navGlass) pageBackdrop else null,
                 hazeState = hazeState,
                 placement = IosMenuPlacement.AboveStart,
                 dimBackground = false,
@@ -6473,7 +6477,7 @@ private fun ZenithApp(
                 item = browseActions?.takeIf { browseMenuOrigin == null && !browseRenameInSheet },
                 anchor = browseMenuAnchor,
                 onDismiss = { browseActions = null },
-                backdrop = pageBackdrop,
+                backdrop = if (navGlass) pageBackdrop else null,
                 hazeState = hazeState,
             ) { target ->
                 browseMenuBody(target)
