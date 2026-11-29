@@ -71,7 +71,7 @@ async function isMember(userId) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!guard(req, res, "like", 60, 60 * 1000)) return;
-  if (await isMaintenance()) {
+  if (await isMaintenance(req)) {
     res.status(503).json({ error: "maintenance" });
     return;
   }

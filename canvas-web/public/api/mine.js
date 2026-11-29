@@ -75,7 +75,7 @@ function str(field) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!guard(req, res, "mine", 30, 60 * 1000)) return;
-  if (await isMaintenance()) {
+  if (await isMaintenance(req)) {
     res.status(503).json({ error: "maintenance" });
     return;
   }

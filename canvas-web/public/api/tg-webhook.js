@@ -190,7 +190,7 @@ function displayName(from) {
 
 function maintenancePanel(state) {
   const text = (state.on
-    ? "\uD83D\uDEE0 Zenith Canvas server: STOPPED\nVisitors only see the maintenance page."
+    ? "\uD83D\uDEE0 Zenith Canvas server: STOPPED\nVisitors only see the maintenance page. Admins can still use the website."
     : "\uD83D\uDEE0 Zenith Canvas server: RUNNING\nVisitors can use the website normally.") +
     (state.by ? "\n\nLast change: " + state.by : "");
   const button = state.on

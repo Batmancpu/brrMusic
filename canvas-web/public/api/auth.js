@@ -1,6 +1,5 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
-const { isMaintenance } = require("./_maintenance");
 
 const MAX_AUTH_AGE_SECONDS = 24 * 60 * 60;
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
@@ -75,10 +74,6 @@ function signSession(payload, secret) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!guard(req, res, "auth", 30, 60 * 1000)) return;
-  if (await isMaintenance()) {
-    res.status(503).json({ error: "maintenance" });
-    return;
-  }
   if (req.method !== "POST") {
     res.status(405).json({ error: "method_not_allowed" });
     return;

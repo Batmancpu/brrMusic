@@ -527,7 +527,7 @@ async function artworkAction(body, session, used, res) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!guard(req, res, "upload", 20, 60 * 1000)) return;
-  if (await isMaintenance()) {
+  if (await isMaintenance(req)) {
     res.status(503).json({ error: "maintenance" });
     return;
   }

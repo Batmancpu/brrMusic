@@ -199,6 +199,10 @@
   #maint svg { width: 56px; height: 56px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   #maint h1 { margin: 6px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
   #maint p { margin: 0; color: var(--muted); }
+  #maint .note { font-size: 13px; }
+  #maintAdmin { margin-top: 18px; padding: 6px 12px; font-size: 12px; color: var(--muted); background: transparent; }
+  #maintLink { color: var(--accent); font-size: 14px; text-decoration: none; }
+  #maintBar { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 999; height: 12px; line-height: 12px; font-size: 9px; font-weight: 600; text-align: center; color: #fff; background: var(--accent); pointer-events: none; }
 </style>
 </head>
 <body>
@@ -207,8 +211,12 @@
     <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
     <h1>Under maintenance</h1>
     <p id="maintMsg">Zenith Canvas is being updated. Please check back soon.</p>
+    <button id="maintAdmin" type="button">Admin sign in</button>
+    <a id="maintLink" hidden target="_blank" rel="noopener">Open Telegram</a>
+    <p id="maintHint" class="note" hidden></p>
   </div>
 </div>
+<div id="maintBar" hidden>MAINTENANCE MODE ON - ONLY ADMINS CAN SEE THE SITE</div>
 <main>
   <nav class="tabs">
     <button id="tabBrowse" class="tb on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Explore</button>
@@ -1666,27 +1674,102 @@ show("browse");
 (function () {
   var box = document.getElementById("maint");
   var msg = document.getElementById("maintMsg");
+  var bar = document.getElementById("maintBar");
   var main = document.querySelector("main");
+  var btn = document.getElementById("maintAdmin");
+  var link = document.getElementById("maintLink");
+  var hint = document.getElementById("maintHint");
   var defaultMsg = msg.textContent;
-  var on = false;
+  var shown = false;
+  var loginRun = 0;
+
+  function token() {
+    try {
+      var s = JSON.parse(localStorage.getItem("zc_session") || "null");
+      return s && s.token ? String(s.token) : "";
+    } catch (e) { return ""; }
+  }
+
   function apply(state) {
-    var next = !!(state && state.maintenance);
-    if (next) {
+    var maint = !!(state && state.maintenance);
+    var admin = !!(state && state.admin);
+    var block = maint && !admin;
+    bar.hidden = !(maint && admin);
+    if (block) {
       msg.textContent = String(state.message || "").trim() || defaultMsg;
       document.querySelectorAll("video").forEach(function (v) { try { v.pause(); } catch (e) {} });
     }
-    if (next === on) return;
-    on = next;
-    box.hidden = !next;
-    main.hidden = next;
-    document.documentElement.style.overflow = next ? "hidden" : "";
+    if (block === shown) return;
+    shown = block;
+    box.hidden = !block;
+    main.hidden = block;
+    document.documentElement.style.overflow = block ? "hidden" : "";
   }
+
   async function check() {
     try {
-      var res = await fetch("/api/status", { cache: "no-store" });
-      if (res.ok) apply(await res.json());
+      var headers = {};
+      var t = token();
+      if (t) headers.Authorization = "Bearer " + t;
+      var res = await fetch("/api/status", { cache: "no-store", headers: headers });
+      if (res.ok) {
+        var data = await res.json();
+        apply(data);
+        return data;
+      }
     } catch (e) {}
+    return null;
   }
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function say(text) {
+    hint.hidden = !text;
+    hint.textContent = text || "";
+  }
+
+  async function authCall(body) {
+    var res = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+    return data;
+  }
+
+  btn.onclick = async function () {
+    var run = ++loginRun;
+    btn.disabled = true;
+    link.hidden = true;
+    say("Preparing login...");
+    try {
+      var start = await authCall({ action: "start" });
+      link.href = start.link;
+      link.hidden = false;
+      window.open(start.link, "_blank");
+      say("Waiting for confirmation in Telegram...");
+      var until = Date.now() + 5 * 60 * 1000;
+      while (run === loginRun && Date.now() < until) {
+        await sleep(2000);
+        var data = await authCall({ action: "poll", code: start.code });
+        if (data.token) {
+          localStorage.setItem("zc_session", JSON.stringify({ token: data.token, name: (data.user && data.user.name) || "" }));
+          var state = await check();
+          if (state && state.admin) { location.reload(); return; }
+          link.hidden = true;
+          say("This account is not an admin.");
+          btn.disabled = false;
+          return;
+        }
+      }
+      link.hidden = true;
+      say("Login expired. Please try again.");
+    } catch (e) {
+      link.hidden = true;
+      say(e.message === "login_expired" ? "Login expired. Please try again." : "Login failed. Please try again.");
+    }
+    btn.disabled = false;
+  };
+
   check();
   setInterval(check, 15000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });

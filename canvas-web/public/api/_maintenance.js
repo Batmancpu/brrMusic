@@ -95,10 +95,59 @@ async function setMaintenance(on, message, by) {
   return value;
 }
 
-async function isMaintenance() {
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT) return false;
-  const state = await getMaintenance(false);
-  return !!state.on;
+function readSession(req) {
+  if (!process.env.SESSION_SECRET) return null;
+  const header = String(req.headers.authorization || "");
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const want = crypto.createHmac("sha256", process.env.SESSION_SECRET).update(parts[0]).digest("base64url");
+  const a = Buffer.from(parts[1]);
+  const b = Buffer.from(want);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString());
+    return payload.uid && payload.exp > Date.now() / 1000 ? payload : null;
+  } catch (error) {
+    return null;
+  }
 }
 
-module.exports = { getMaintenance, setMaintenance, isMaintenance };
+const adminCache = new Map();
+
+async function isAdminUid(uid) {
+  const key = String(uid);
+  const now = Date.now();
+  const hit = adminCache.get(key);
+  if (hit && now < hit.exp) return hit.value;
+  let value = false;
+  try {
+    if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+      const url = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN + "/getChatMember?chat_id=" +
+        encodeURIComponent(process.env.TELEGRAM_CHAT_ID) + "&user_id=" + encodeURIComponent(key);
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      const json = await res.json();
+      value = !!(json.ok && (json.result.status === "creator" || json.result.status === "administrator"));
+    }
+  } catch (error) {
+    return false;
+  }
+  adminCache.set(key, { value, exp: now + 60000 });
+  if (adminCache.size > 500) {
+    for (const [k, v] of adminCache) if (now > v.exp) adminCache.delete(k);
+  }
+  return value;
+}
+
+async function isMaintenance(req) {
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) return false;
+  const state = await getMaintenance(false);
+  if (!state.on) return false;
+  if (req) {
+    const session = readSession(req);
+    if (session && (await isAdminUid(session.uid))) return false;
+  }
+  return true;
+}
+
+module.exports = { getMaintenance, setMaintenance, isMaintenance, readSession, isAdminUid };
