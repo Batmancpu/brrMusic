@@ -6486,6 +6486,7 @@ private fun ZenithApp(
                 onDismiss = { browseActions = null },
                 backdrop = if (navGlass) pageBackdrop else null,
                 hazeState = hazeState,
+                frostAlpha = 0.55f,
             ) { target ->
                 browseMenuBody(target)
             }
