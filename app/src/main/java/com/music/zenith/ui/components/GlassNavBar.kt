@@ -72,7 +72,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.music.zenith.ui.components.floatingtabbar.LocalTabPillGeometry
@@ -783,7 +782,13 @@ private fun PillTinted(
                         ) {
                             return@drawWithContent
                         }
-                        val pillClip = androidx.compose.ui.graphics.Path().apply {
+                        drawContent()
+                        // Hapus semua yang berada DI LUAR bentuk pil (kotak penuh dikurangi
+                        // rounded rect, EvenOdd). DstIn hanya mengubah piksel di dalam
+                        // bentuk yang digambar, jadi tidak pernah memotong bagian luarnya.
+                        val outsidePill = androidx.compose.ui.graphics.Path().apply {
+                            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                            addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
                             addRoundRect(
                                 androidx.compose.ui.geometry.RoundRect(
                                     left = tl.x,
@@ -794,9 +799,11 @@ private fun PillTinted(
                                 ),
                             )
                         }
-                        clipPath(pillClip) {
-                            this@drawWithContent.drawContent()
-                        }
+                        drawPath(
+                            path = outsidePill,
+                            color = Color.Black,
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
+                        )
                         return@drawWithContent
                     }
                     val g = geometry()
