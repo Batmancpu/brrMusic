@@ -44,10 +44,10 @@ internal object AnalysisServer {
     }.onFailure { Log.d(TAG, "fetch $videoId failed: ${it.message}") }.getOrNull()
 
     /** Uploads [json] for [videoId]. True when the server accepted it. */
-    fun upload(videoId: String, schema: Int, json: String): Boolean = runCatching {
+    fun upload(videoId: String, schema: Int, json: String, title: String? = null): Boolean = runCatching {
         val body = json.toByteArray(Charsets.UTF_8)
         if (body.size > MAX_BYTES) return@runCatching false
-        val connection = open(videoId, schema, "PUT")
+        val connection = open(videoId, schema, "PUT", title)
         try {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
@@ -62,9 +62,12 @@ internal object AnalysisServer {
         }
     }.onFailure { Log.d(TAG, "upload $videoId failed: ${it.message}") }.getOrDefault(false)
 
-    private fun open(videoId: String, schema: Int, method: String): HttpURLConnection {
+    private fun open(videoId: String, schema: Int, method: String, title: String? = null): HttpURLConnection {
         val id = URLEncoder.encode(videoId, "UTF-8")
-        val connection = URL("$baseUrl/v1/analysis?vid=$id&schema=$schema").openConnection() as HttpURLConnection
+        val label = title?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { "&title=" + URLEncoder.encode(it.take(200), "UTF-8") }
+            .orEmpty()
+        val connection = URL("$baseUrl/v1/analysis?vid=$id&schema=$schema$label").openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS

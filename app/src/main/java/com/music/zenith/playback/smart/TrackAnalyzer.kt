@@ -207,6 +207,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     /** Tracks already asked of the shared analysis server this session; see [fetchRemoteOnce]. */
     private val remoteAttempted = ConcurrentHashMap.newKeySet<String>()
 
+    /** "Artist - Title" of each requested track, sent along with an upload so the shared table is readable. */
+    private val labels = ConcurrentHashMap<String, String>()
+
     /** Where each track's current result came from: "server", "cache" or "phone". See [originOf]. */
     private val origins = ConcurrentHashMap<String, String>()
 
@@ -384,7 +387,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val videoId = analysisUri.getQueryParameter("v")?.takeIf { it.isNotBlank() } ?: return
         val text = store.rawJson(trackId) ?: return
         sourceResolutionScope.launch {
-            if (AnalysisServer.upload(videoId, store.schemaVersion, text)) store.markShared(trackId)
+            if (AnalysisServer.upload(videoId, store.schemaVersion, text, labels[trackId])) store.markShared(trackId)
         }
     }
 
@@ -456,8 +459,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * to wait for and nothing to escalate through. See [LocalAudioSource] for
      * why that needed saying at all.
      */
-    fun request(trackId: String, uri: Uri, durationSeconds: Double) {
+    fun request(trackId: String, uri: Uri, durationSeconds: Double, title: String? = null) {
         if (trackId.isBlank()) return
+        if (!title.isNullOrBlank()) labels[trackId] = title
         // Before anything else this would spend: [analysisUriFor] alone can put
         // a catalogue match on the network for a track the party will never
         // mix. See [stopped].

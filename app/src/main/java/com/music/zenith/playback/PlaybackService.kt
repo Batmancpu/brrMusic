@@ -1958,7 +1958,11 @@ class PlaybackService : MediaLibraryService() {
             analysisFor = { item -> trackAnalyzer.analysisFor(item.mediaId) },
             requestAnalysis = { item, durationMs ->
                 item.localConfiguration?.uri?.let { uri ->
-                    trackAnalyzer.request(item.mediaId, uri, durationMs / 1000.0)
+                    val meta = item.mediaMetadata
+                    val label = listOfNotNull(meta.artist?.toString(), meta.title?.toString())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" - ")
+                    trackAnalyzer.request(item.mediaId, uri, durationMs / 1000.0, label)
                 }
             },
             // "Incoming" and "outgoing" here are session roles, not players:
