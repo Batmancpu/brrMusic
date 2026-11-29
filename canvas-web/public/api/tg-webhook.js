@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { getMaintenance, setMaintenance } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -176,6 +177,63 @@ async function handle(cb) {
   await edit((approve ? "\u2705 Approved by " : "\u274C Rejected by ") + by);
 }
 
+async function isChatAdmin(userId) {
+  const member = await tg("getChatMember", { chat_id: process.env.TELEGRAM_CHAT_ID, user_id: userId });
+  if (!member.ok) return false;
+  const status = member.result.status;
+  return status === "creator" || status === "administrator";
+}
+
+function displayName(from) {
+  return [from.first_name, from.username ? "@" + from.username : ""].filter(Boolean).join(" ");
+}
+
+function maintenancePanel(state) {
+  const text = (state.on
+    ? "\uD83D\uDEE0 Zenith Canvas server: STOPPED\nVisitors only see the maintenance page."
+    : "\uD83D\uDEE0 Zenith Canvas server: RUNNING\nVisitors can use the website normally.") +
+    (state.by ? "\n\nLast change: " + state.by : "");
+  const button = state.on
+    ? { text: "\u2705 Start server", callback_data: "mt:off" }
+    : { text: "\u26D4 Stop server", callback_data: "mt:on" };
+  return { text, reply_markup: { inline_keyboard: [[button]] } };
+}
+
+async function handleMaintenanceCommand(msg) {
+  const m = /^\/maintenance(?:@\w+)?(?:\s+(on|off))?(?:\s+([\s\S]{1,200}))?$/i.exec(String(msg.text || "").trim());
+  if (!m || !msg.from || !msg.chat) return;
+  if (!(await isChatAdmin(msg.from.id))) {
+    await tg("sendMessage", { chat_id: msg.chat.id, text: "Only group admins can use this command." });
+    return;
+  }
+  try {
+    const state = m[1]
+      ? await setMaintenance(m[1].toLowerCase() === "on", m[2] || "", displayName(msg.from))
+      : await getMaintenance(true);
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id }, maintenancePanel(state)));
+  } catch (error) {
+    await tg("sendMessage", { chat_id: msg.chat.id, text: "Failed to update server status." });
+  }
+}
+
+async function handleMaintenance(cb) {
+  const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
+  const m = /^mt:(on|off)$/.exec(String(cb.data || ""));
+  const msg = cb.message;
+  if (!m || !msg) {
+    await answer("Invalid action.");
+    return;
+  }
+  if (!(await isChatAdmin(cb.from.id))) {
+    await answer("Only group admins can do this.");
+    return;
+  }
+  const on = m[1] === "on";
+  const state = await setMaintenance(on, "", displayName(cb.from));
+  await answer(on ? "Server stopped." : "Server started.");
+  await tg("editMessageText", Object.assign({ chat_id: msg.chat.id, message_id: msg.message_id }, maintenancePanel(state)));
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
@@ -195,12 +253,14 @@ module.exports = async (req, res) => {
   if (message) {
     try {
       await handleStart(message);
+      await handleMaintenanceCommand(message);
     } catch (error) {}
   }
   const cb = req.body && typeof req.body === "object" ? req.body.callback_query : null;
   if (cb) {
     try {
-      await handle(cb);
+      if (/^mt:(on|off)$/.test(String(cb.data || ""))) await handleMaintenance(cb);
+      else await handle(cb);
     } catch (error) {
       try {
         await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "A server error occurred." });

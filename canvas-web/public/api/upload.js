@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
+const { isMaintenance } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const SUPABASE_URL = "https://ljckgisqhlypvszlckvf.supabase.co";
@@ -526,6 +527,10 @@ async function artworkAction(body, session, used, res) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!guard(req, res, "upload", 20, 60 * 1000)) return;
+  if (await isMaintenance()) {
+    res.status(503).json({ error: "maintenance" });
+    return;
+  }
   if (req.method !== "POST") {
     res.status(405).json({ error: "method_not_allowed" });
     return;
