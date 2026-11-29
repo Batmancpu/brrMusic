@@ -207,6 +207,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     /** Tracks already asked of the shared analysis server this session; see [fetchRemoteOnce]. */
     private val remoteAttempted = ConcurrentHashMap.newKeySet<String>()
 
+    /** Where each track's current result came from: "server", "cache" or "phone". See [originOf]. */
+    private val origins = ConcurrentHashMap<String, String>()
+
     /** Results that survive the process, so a track is measured once and stays measured. */
     private val store = AnalysisStore { context.filesDir }
 
@@ -278,6 +281,14 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     fun analysisFor(trackId: String): TrackAnalysis = results[trackId] ?: TrackAnalysis(trackId = trackId)
 
     /**
+     * Where the usable analysis of [trackId] came from, for stats for nerds:
+     * "server" (shared analysis cache), "cache" (restored from this phone's
+     * disk) or "phone" (measured here). Null while there is no usable result.
+     */
+    fun originOf(trackId: String): String? =
+        if (results[trackId]?.isUsable == true) origins[trackId] else null
+
+    /**
      * Salinan YouTube selalu boleh. Salinan playback (`#alt`) hanya jadi cadangan
      * saat unduhan YouTube gagal; durasinya tetap dicek sebelum dipakai.
      */
@@ -323,7 +334,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         executor.execute {
             val stored = store.load(trackId) ?: return@execute
             Log.d(TAG, "Restored analysis for $trackId: bpm=${stored.bpm} conf=${stored.beatConfidence}")
-            results.putIfAbsent(trackId, stored)
+            if (results.putIfAbsent(trackId, stored) == null) origins[trackId] = "cache"
         }
     }
 
@@ -352,6 +363,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             }
             val text = AnalysisServer.fetch(videoId, store.schemaVersion) ?: return@execute
             val remote = store.adopt(trackId, text, expectedDuration = durationSeconds) ?: return@execute
+            origins[trackId] = "server"
             results[trackId] = remote
             store.markShared(trackId)
             provisional.remove(trackId)
@@ -609,6 +621,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                     val whole = outcome.analysis
                     note(trackId, "full pass ok=${whole != null} decodedShort=${outcome.decodedShort}")
                     if (whole != null) {
+                        origins[trackId] = "phone"
                         results[trackId] = whole
                         provisional.remove(trackId)
                         shortDecodes.remove(trackId)
@@ -649,6 +662,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                     )
                     if (head != null) {
                         provisional.add(trackId)
+                        origins[trackId] = "phone"
                         results[trackId] = head
                     }
                 }
