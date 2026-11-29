@@ -1324,7 +1324,7 @@ $("send").onclick = async () => {
 let feedItems = [];
 let feedLoaded = false;
 let feedGuest = true;
-const GUEST_FEED_LIMIT = 10;
+const FEED_LIMIT = 5;
 
 const feedObserver = new IntersectionObserver((entries) => {
   for (const e of entries) {
@@ -1428,10 +1428,11 @@ function renderFeed() {
   const feed = $("feed");
   feedObserver.disconnect();
   feed.innerHTML = "";
-  const all = feedItems.filter((i) => !q || norm((i.data.song || "") + " " + (i.data.artist || "")).includes(q));
+  const pool = isAdmin ? feedItems : feedItems.slice(0, FEED_LIMIT);
+  const all = pool.filter((i) => !q || norm((i.data.song || "") + " " + (i.data.artist || "")).includes(q));
   feedGuest = !session();
-  const locked = feedGuest && all.length > GUEST_FEED_LIMIT;
-  const list = locked ? all.slice(0, GUEST_FEED_LIMIT) : all;
+  const locked = !isAdmin && feedItems.length > FEED_LIMIT;
+  const list = all;
   $("findStatus").textContent = list.length ? "" : "No canvases yet.";
   for (const item of list) {
     const el = slide(item.id, item.data);
@@ -1448,14 +1449,10 @@ function gateSlide() {
   const inner = document.createElement("div");
   inner.className = "gateBox";
   const title = document.createElement("b");
-  title.textContent = "Want to see more canvases?";
+  title.textContent = "Preview limit reached";
   const sub = document.createElement("span");
-  sub.textContent = "Sign in with Telegram to unlock the full feed.";
-  const btn = document.createElement("button");
-  btn.className = "primary";
-  btn.textContent = "Sign in";
-  btn.onclick = () => show("mine");
-  inner.append(title, sub, btn);
+  sub.textContent = "Only the first " + FEED_LIMIT + " canvases are shown here.";
+  inner.append(title, sub);
   box.appendChild(inner);
   return box;
 }
