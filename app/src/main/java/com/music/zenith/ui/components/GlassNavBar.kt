@@ -72,6 +72,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.music.zenith.ui.components.floatingtabbar.LocalTabPillGeometry
@@ -793,7 +794,7 @@ private fun PillTinted(
                                 ),
                             )
                         }
-                        androidx.compose.ui.graphics.drawscope.clipPath(pillClip) {
+                        clipPath(pillClip) {
                             this@drawWithContent.drawContent()
                         }
                         return@drawWithContent
