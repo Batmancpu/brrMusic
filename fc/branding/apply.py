@@ -2,6 +2,7 @@
 """Temporary, fail-closed UI rebrand applied only in the CI build workspace."""
 from pathlib import Path
 import re
+from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main"
@@ -21,22 +22,30 @@ def replace_once(value, old, new, path):
         raise SystemExit(f"Brand overlay stopped: {path}: expected one {old[:65]!r}, found {count}")
     return value.replace(old, new, 1)
 
-def edit(relative, transform):
+def edit(relative, transform, *, allow_unchanged=False):
     path = ROOT / relative
     old = path.read_text(encoding="utf-8")
     new = transform(old, path)
     if old == new:
+        if allow_unchanged:
+            print(f"brrMusic resource already clean: {relative}")
+            return
         raise SystemExit(f"Brand overlay stopped: no changes to {relative}")
     path.write_text(new, encoding="utf-8")
     print(f"brrMusic temporary UI overlay: {relative}")
 
 def xml_text(value, path):
-    if "Zenith" not in value:
-        raise SystemExit(f"Brand overlay stopped: no Zenith UI text in {path}")
+    # Upstream can legitimately remove the product name from translations.
+    # Validate the resource even when no text needs replacing; never require a
+    # cosmetic substitution in otherwise valid XML. Kotlin patches stay strict.
+    if ET.fromstring(value).tag != "resources":
+        raise SystemExit(f"Brand overlay stopped: unexpected resource root in {path}")
     # Modify human-readable text nodes, never resource identifiers or third-party brands.
-    return re.sub(r"(?<=>)[^<>]*(?=<)",
+    result = re.sub(r"(?<=>)[^<>]*(?=<)",
         lambda m: re.sub(r"\bZenith\b", "brrMusic", m.group(), flags=re.I),
         value)
+    ET.fromstring(result)
+    return result
 
 def lyrics_card(value, path):
     """Remove the visible logo/watermark; support both reviewed upstream layouts.
@@ -129,7 +138,7 @@ def main():
         "sharedUi/src/commonMain/composeResources/values-id/strings.xml",
         "sharedUi/src/commonMain/composeResources/values-ko/strings.xml",
     ):
-        edit(rel, xml_text)
+        edit(rel, xml_text, allow_unchanged=True)
     edit("app/src/main/java/com/music/zenith/ui/player/LyricsShareCard.kt", lyrics_card)
     edit("app/src/main/java/com/music/zenith/ui/player/AndroidLyricsShareSheet.kt", lyrics_share)
     edit("app/src/main/java/com/music/zenith/ui/replay/ReplayPoster.kt", replay_poster)
