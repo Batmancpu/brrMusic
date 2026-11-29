@@ -678,10 +678,6 @@ private fun SharedTransitionScope.InlineBar(
             InlineAccessory(
                 accessory = accessory,
                 isAccessoryShared = isAccessoryShared,
-                // A circle split off the last tab has no twin in the expanded bar,
-                // so it is never lifted into the overlay. The shared accessory
-                // would be, and would draw over it mid-fold.
-                renderInOverlay = !(standaloneTab != null && scope.standaloneTab == null),
                 shapes = shapes,
                 colors = colors,
                 elevations = elevations,
@@ -706,6 +702,17 @@ private fun SharedTransitionScope.InlineBar(
                     .chromePushSide(chromeProgress, -startSign, chromeSidePush)
                     .jellyPushSide(jellyPush, -startSign, sizes.inlineComponentSpacing)
                     .neighbourPull(neighbourPull, -startSign)
+                    // A circle split off the last tab has no twin in the expanded bar,
+                    // so it is not a shared element and would stay under the mini
+                    // player, which is lifted into the overlay. Lift it there too,
+                    // above the accessory, as the matched Search circle is.
+                    .then(
+                        if (scope.standaloneTab == null) {
+                            Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f)
+                        } else {
+                            Modifier
+                        },
+                    )
             )
         }
     }
@@ -908,7 +915,6 @@ private fun SharedTransitionScope.StandaloneTabBody(
 private fun SharedTransitionScope.InlineAccessory(
     accessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)?,
     isAccessoryShared: Boolean,
-    renderInOverlay: Boolean = true,
     colors: FloatingTabBarColors,
     shapes: FloatingTabBarShapes,
     elevations: FloatingTabBarElevations,
@@ -923,7 +929,6 @@ private fun SharedTransitionScope.InlineAccessory(
                         Modifier.sharedElement(
                             sharedContentState = rememberSharedContentState("accessory"),
                             boundsTransform = LiquidBounds,
-                            renderInOverlayDuringTransition = renderInOverlay,
                             animatedVisibilityScope = animatedVisibilityScope
                         )
                     } else {
@@ -977,7 +982,6 @@ private fun SharedTransitionScope.ExpandedBar(
             ExpandedAccessory(
                 accessory = accessory,
                 isAccessoryShared = isAccessoryShared,
-                renderInOverlay = !(scope.inlineStandaloneTab != null && scope.standaloneTab == null),
                 shapes = shapes,
                 colors = colors,
                 elevations = elevations,
@@ -1036,7 +1040,6 @@ private fun SharedTransitionScope.ExpandedBar(
 private fun SharedTransitionScope.ExpandedAccessory(
     accessory: @Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit,
     isAccessoryShared: Boolean,
-    renderInOverlay: Boolean = true,
     colors: FloatingTabBarColors,
     shapes: FloatingTabBarShapes,
     elevations: FloatingTabBarElevations,
@@ -1050,7 +1053,6 @@ private fun SharedTransitionScope.ExpandedAccessory(
                     Modifier.sharedElement(
                         sharedContentState = rememberSharedContentState("accessory"),
                         boundsTransform = LiquidBounds,
-                        renderInOverlayDuringTransition = renderInOverlay,
                         animatedVisibilityScope = animatedVisibilityScope
                     )
                 } else {
