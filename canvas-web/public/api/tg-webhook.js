@@ -114,7 +114,7 @@ async function handleStart(msg) {
 
 async function handle(cb) {
   const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
-  const m = /^(ok|no):([A-Za-z0-9]{10,40})$/.exec(String(cb.data || ""));
+  const m = /^(ok|no)(a?):([A-Za-z0-9]{10,40})$/.exec(String(cb.data || ""));
   const msg = cb.message;
   if (!m || !msg || String(msg.chat.id) !== String(process.env.TELEGRAM_CHAT_ID)) {
     await answer("Invalid action.");
@@ -133,10 +133,11 @@ async function handle(cb) {
     return;
   }
   const approve = m[1] === "ok";
-  const id = m[2];
+  const id = m[3];
+  const coll = m[2] ? "artworks" : "canvases";
   const token = await googleToken();
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
-  const found = await fetch(FS + "/canvases/" + id, { headers, signal: AbortSignal.timeout(8000) });
+  const found = await fetch(FS + "/" + coll + "/" + id, { headers, signal: AbortSignal.timeout(8000) });
   if (found.status === 404) {
     await answer("Canvas not found.");
     return;
@@ -157,7 +158,7 @@ async function handle(cb) {
     return;
   }
   const patch = await fetch(
-    FS + "/canvases/" + id + "?updateMask.fieldPaths=status&updateMask.fieldPaths=reviewedBy&currentDocument.exists=true",
+    FS + "/" + coll + "/" + id + "?updateMask.fieldPaths=status&updateMask.fieldPaths=reviewedBy&currentDocument.exists=true",
     {
       method: "PATCH",
       headers,
