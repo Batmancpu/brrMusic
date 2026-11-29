@@ -194,8 +194,14 @@ def main() -> None:
         edit(path, lambda _previous, contents=contents: contents)
         ET.fromstring(path.read_text(encoding="utf-8"))
 
+    # Zenith 16.1.0 removed both legacy SVG logo assets. Replace only assets
+    # that upstream still ships; do not resurrect obsolete files in the APK.
     for filename, transparent in (("Logo.svg", False), ("LogoTransparent.svg", True)):
-        edit(APP / "assets" / filename, lambda _old, t=transparent: svg_asset(t))
+        path = APP / "assets" / filename
+        if path.is_file():
+            edit(path, lambda _old, t=transparent: svg_asset(t))
+        else:
+            print(f"Legacy logo asset retired upstream: {path.relative_to(ROOT)}")
 
     edit(ROOT / "app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt", settings_footer)
     edit(ROOT / "app/src/main/java/com/music/zenith/ui/components/StarPromptDialog.kt",
