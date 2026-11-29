@@ -203,16 +203,16 @@ async function handleMaintenanceCommand(msg) {
   const m = /^\/maintenance(?:@\w+)?(?:\s+(on|off))?(?:\s+([\s\S]{1,200}))?$/i.exec(String(msg.text || "").trim());
   if (!m || !msg.from || !msg.chat) return;
   if (!(await isChatAdmin(msg.from.id))) {
-    await tg("sendMessage", { chat_id: msg.chat.id, text: "Only group admins can use this command." });
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Only group admins can use this command." }, msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {}));
     return;
   }
   try {
     const state = m[1]
       ? await setMaintenance(m[1].toLowerCase() === "on", m[2] || "", displayName(msg.from))
       : await getMaintenance(true);
-    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id }, maintenancePanel(state)));
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id }, msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {}, maintenancePanel(state)));
   } catch (error) {
-    await tg("sendMessage", { chat_id: msg.chat.id, text: "Failed to update server status." });
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to update server status." }, msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {}));
   }
 }
 
