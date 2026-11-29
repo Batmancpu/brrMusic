@@ -371,27 +371,33 @@ fun FloatingBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        // Offscreen supaya mask DstIn di bawah hanya memotong
+                        // lapisan ikon aktif ini, bukan seluruh bar.
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }
                     .drawWithContent {
+                        drawContent()
+                        // Geometri identik dengan kotak indikator di atas:
+                        // pil selebar tab setinggi baris, radius min(w, h) / 2,
+                        // lalu di-scale dari titik tengahnya (sudut jadi elips).
                         val sx = 1f + lag * STRETCH
                         val sy = 1f - lag * STRETCH * SQUASH
                         val w = tabWidthPx * sx
                         val h = size.height * sy
                         val l = animatedPillOffset + tabWidthPx / 2f - w / 2f
                         val t = (size.height - h) / 2f
-                        val maskPath = androidx.compose.ui.graphics.Path().apply {
-                            addRoundRect(
-                                androidx.compose.ui.geometry.RoundRect(
-                                    left = l,
-                                    top = t,
-                                    right = l + w,
-                                    bottom = t + h,
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f),
-                                ),
-                            )
-                        }
-                        clipPath(maskPath) {
-                            this@drawWithContent.drawContent()
-                        }
+                        val baseRadius = minOf(tabWidthPx, size.height) / 2f
+                        drawRoundRect(
+                            color = Color.Black,
+                            topLeft = androidx.compose.ui.geometry.Offset(l, t),
+                            size = androidx.compose.ui.geometry.Size(w, h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                baseRadius * sx,
+                                baseRadius * sy,
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
                     },
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
