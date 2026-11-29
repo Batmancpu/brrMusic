@@ -1254,7 +1254,7 @@ fun SettingsScreen(
             val coverStyleValue = stringResource(
                 when {
                     !coverSlideAnimation -> R.string.cover_style_off
-                    coverFluidAnimation && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> R.string.cover_style_fluid
+                    coverFluidAnimation -> R.string.cover_style_fluid
                     else -> R.string.cover_style_slide
                 },
             )
@@ -4399,7 +4399,7 @@ fun SettingsChoicePage(
                         },
                         onClick = { AppSettings.setCoverSlideAnimation(!slide) },
                     )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    run {
                         RowDivider()
                         SettingsRow(
                             icon = SfIcons.Waves,

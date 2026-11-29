@@ -5169,6 +5169,18 @@ fun NowPlayingScreen(
                                             }
                                             return@drawWithContent
                                         }
+                                        val meshSource = dissolve.meshBitmap
+                                        if (dissolve.meshReady && meshSource != null) {
+                                            dissolve.meshWarp.draw(
+                                                this,
+                                                meshSource,
+                                                dissolve.progress,
+                                                dissolve.direction,
+                                                dissolve.punch,
+                                                dissolve.seed,
+                                            )
+                                            return@drawWithContent
+                                        }
                                         drawContent()
                                         if (dissolve.outgoing == null) return@drawWithContent
                                         // Efek cair memakai mask shader, bukan sapuan + kilau.
