@@ -304,9 +304,14 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     private val lastNotes = ConcurrentHashMap<String, String>()
 
-    /** Mencatat ke Copy Log hanya saat alasannya berubah, supaya tidak tiap tick. */
+    /** Pasangan track + alasan yang sudah tercatat, supaya alasan yang bergantian tidak membanjiri log. */
+    private val loggedNotes = ConcurrentHashMap.newKeySet<String>()
+
+    /** Mencatat ke Copy Log sekali per alasan per lagu, supaya tidak tiap tick. */
     private fun note(trackId: String, reason: String) {
-        if (lastNotes.put(trackId, reason) != reason) {
+        lastNotes[trackId] = reason
+        if (loggedNotes.size > 2_000) loggedNotes.clear()
+        if (loggedNotes.add("$trackId|$reason")) {
             TrackLog.d(TAG, "analysis $trackId: $reason", about = trackId)
         }
     }
@@ -364,8 +369,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 if (!store.isShared(trackId)) uploadRemote(trackId, analysisUri)
                 return@execute
             }
-            val text = AnalysisServer.fetch(videoId, store.schemaVersion) ?: return@execute
-            val remote = store.adopt(trackId, text, expectedDuration = durationSeconds) ?: return@execute
+            val text = AnalysisServer.fetch(videoId, store.schemaVersion)
+            if (text == null) {
+                note(trackId, "shared server has no analysis (404, timeout or error)")
+                return@execute
+            }
+            val remote = store.adopt(trackId, text, expectedDuration = durationSeconds)
+            if (remote == null) {
+                note(trackId, "shared analysis rejected (bad data or duration mismatch)")
+                return@execute
+            }
             origins[trackId] = "server"
             results[trackId] = remote
             store.markShared(trackId)
@@ -387,7 +400,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val videoId = analysisUri.getQueryParameter("v")?.takeIf { it.isNotBlank() } ?: return
         val text = store.rawJson(trackId) ?: return
         sourceResolutionScope.launch {
-            if (AnalysisServer.upload(videoId, store.schemaVersion, text, labels[trackId])) store.markShared(trackId)
+            val ok = AnalysisServer.upload(videoId, store.schemaVersion, text, labels[trackId])
+            if (ok) store.markShared(trackId)
+            note(trackId, "upload to shared server ok=$ok")
         }
     }
 
@@ -625,7 +640,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                     val whole = outcome.analysis
                     note(trackId, "full pass ok=${whole != null} decodedShort=${outcome.decodedShort}")
                     if (whole != null) {
-                        origins[trackId] = "phone"
+                        origins[trackId] = "phone (full)"
                         results[trackId] = whole
                         provisional.remove(trackId)
                         shortDecodes.remove(trackId)
@@ -666,7 +681,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                     )
                     if (head != null) {
                         provisional.add(trackId)
-                        origins[trackId] = "phone"
+                        origins[trackId] = "phone (partial)"
                         results[trackId] = head
                     }
                 }
