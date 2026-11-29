@@ -282,6 +282,7 @@ import com.music.zenith.ui.components.LastfmLoginAlert
 import com.music.zenith.ui.components.LocalAppBackdrop
 import com.music.zenith.ui.components.AppSegmentedControlStyle
 import com.music.zenith.ui.components.LocalLiquidGlassEnabled
+import com.music.zenith.ui.components.liquidGlassRim
 import com.music.zenith.ui.components.LocalSegmentedControlStyle
 import com.music.zenith.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.zenith.ui.components.backdrop.backdrops.layerBackdrop
@@ -7414,6 +7415,7 @@ private fun FrostedMenuPanel(
                         )
                     },
                 )
+                .liquidGlassRim(shape)
                 .clickable(onClick = {}),
         ) {
             JellyMenuBody(touch, content = content)
