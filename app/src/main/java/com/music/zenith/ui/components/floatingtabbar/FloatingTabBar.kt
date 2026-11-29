@@ -360,9 +360,10 @@ fun FloatingTabBar(
                     androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 210f),
                 )
             }
-            // Beri waktu transisi shared element (pegas LiquidBounds) mengendap
-            // sebelum bentuk berikutnya boleh berganti.
-            delay(450L)
+            // Beri waktu transisi shared element (pegas LiquidBounds + SizeTransform,
+            // sekitar 0,6-0,7 detik sampai selisih < 1px) mengendap sebelum bentuk
+            // berikutnya boleh berganti, supaya tidak terpotong di tengah jalan.
+            delay(900L)
         }
     }
 
