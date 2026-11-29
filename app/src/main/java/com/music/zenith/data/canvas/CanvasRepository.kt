@@ -99,6 +99,7 @@ object CanvasRepository {
                         CanvasProvider.APPLE_MUSIC -> AppleMusicCanvas.search(title, artist, album)
                         CanvasProvider.TIDAL -> TidalCanvas.search(title, artist, album)
                         CanvasProvider.SPOTIFY -> SpotifyCanvas.search(title, artist, album)
+                        CanvasProvider.BOIDU -> BoiduCanvas.search(title, artist, album)
                     }
                 },
             ) { it.matches(title, artist, album) }
@@ -178,6 +179,7 @@ object CanvasRepository {
                         CanvasProvider.APPLE_MUSIC -> AppleMusicCanvas.searchAlbum(name, credit)
                         CanvasProvider.TIDAL -> TidalCanvas.searchAlbum(name, credit)
                         CanvasProvider.SPOTIFY -> SpotifyCanvas.searchAlbum(name, credit)
+                        CanvasProvider.BOIDU -> BoiduCanvas.searchAlbum(name, credit)
                     }
                 },
             ) { it.matches(name, credit, name) }
