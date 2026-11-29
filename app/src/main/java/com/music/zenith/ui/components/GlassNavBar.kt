@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.lerp as lerpDp
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
@@ -74,6 +75,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.music.zenith.ui.components.floatingtabbar.LocalTabPillGeometry
+import com.music.zenith.ui.components.floatingtabbar.LocalTabPillMask
 import com.music.zenith.ui.haptics.Haptic
 import com.music.zenith.ui.haptics.rememberHaptics
 import com.music.zenith.ui.player.PlayerDock
@@ -744,18 +746,52 @@ private fun PillTinted(
     content: @Composable (Color) -> Unit,
 ) {
     val geometry = LocalTabPillGeometry.current
+    val mask = LocalTabPillMask.current
     val hasPill by remember(geometry) { derivedStateOf { !geometry().isUnspecified } }
     if (!hasPill) {
         content(if (isSelected) selected else unselected)
         return
     }
-    Box {
+    val selfCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    Box(Modifier.onGloballyPositioned { selfCoords[0] = it }) {
         content(unselected)
         Box(
             Modifier
                 .matchParentSize()
                 .clearAndSetSemantics {}
+                // Offscreen supaya mask DstIn hanya memotong lapisan warna aktif ini.
+                .graphicsLayer {
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                }
                 .drawWithContent {
+                    // Mask mengikuti bentuk pil asli (rounded rect, ikut stretch/squash/lift),
+                    // dikonversi ke koordinat kotak ini tiap frame.
+                    val rowCoords = mask?.rowCoordinates
+                    val me = selfCoords[0]
+                    if (mask != null && rowCoords != null && me != null &&
+                        rowCoords.isAttached && me.isAttached
+                    ) {
+                        val r = mask.rect()
+                        if (r.width <= 0f || r.height <= 0f) return@drawWithContent
+                        val tl = me.localPositionOf(rowCoords, r.topLeft)
+                        val br = me.localPositionOf(rowCoords, r.bottomRight)
+                        val pw = br.x - tl.x
+                        val ph = br.y - tl.y
+                        if (pw <= 0f || ph <= 0f || br.x <= 0f || tl.x >= size.width ||
+                            br.y <= 0f || tl.y >= size.height
+                        ) {
+                            return@drawWithContent
+                        }
+                        drawContent()
+                        drawRoundRect(
+                            color = Color.Black,
+                            topLeft = androidx.compose.ui.geometry.Offset(tl.x, tl.y),
+                            size = androidx.compose.ui.geometry.Size(pw, ph),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(pw, ph) / 2f),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                        return@drawWithContent
+                    }
                     val g = geometry()
                     if (g.isUnspecified) return@drawWithContent
                     val centre = size.width / 2f + g.x
