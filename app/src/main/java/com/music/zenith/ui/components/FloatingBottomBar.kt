@@ -351,14 +351,14 @@ fun FloatingBottomBar(
             // color instead and picks pure black or white, same as the tint
             // Echo's floating nav bar uses for its own liquid glass.
             val glassTint = glassContentColor()
-            val adaptiveTint = if (useGlass) glassTint else null
+            val adaptiveTint = glassTint
             tabs.forEachIndexed { index, tab ->
                 BottomBarItem(
                     tab = tab,
                     selected = index == selectedIndex,
                     glassSpec = glassSpec,
                     selectedTint = MaterialTheme.colorScheme.primary,
-                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
+                    unselectedTint = adaptiveTint.copy(alpha = 0.88f),
                     onClick = { onTabSelected(index) },
                     modifier = Modifier.weight(1f),
                 )

@@ -144,11 +144,9 @@ val selectedColor = if (isDarkGlass) {
 } else {
     MaterialTheme.colorScheme.primary
 }
-val unselectedColor = if (glass) {
-    contentColor.copy(alpha = 0.88f)
-} else {
-    MaterialTheme.colorScheme.onSurfaceVariant
-}
+// Sama dengan tombol Home di GlassSearchBar (contentColor 0.88), di mode glass
+// maupun non-glass, supaya ikon tidak pucat saat search belum melebar.
+val unselectedColor = contentColor.copy(alpha = 0.88f)
 val haptics = rememberHaptics()
     // Goyangan jelly pill now playing, dibagikan ke tab dan Search di sebelahnya.
     val jellyPush = remember { JellyPush() }
