@@ -4159,7 +4159,7 @@ private fun ZenithApp(
                                 showTitle = true,
                                 // Filter control rises to where the profile was (status bar + gap).
                                 filterBarTopPadding = topBarHeight() - com.music.zenith.ui.components.TopBarContentHeight + 8.dp,
-                                bottomAnchorInset = if (navGlass && searchTabSeparate) {
+                                bottomAnchorInset = if (searchTabSeparate) {
                                     if (searchFieldOpen) searchListInset else null
                                 } else {
                                     // The plain bottom field: suggestions grow up from it too.
@@ -4918,7 +4918,7 @@ private fun ZenithApp(
                     // Liquid glass separate Search: entering the tab expands the Search
                     // circle into the field right away, still unfocused (categories stay).
                     // Otherwise, tapping Search while already on the categories opens the field.
-                    val glassSeparateSearch = navGlass && searchTabSeparate
+                    val glassSeparateSearch = searchTabSeparate
                     val reopenField = index == TAB_SEARCH && (
                         glassSeparateSearch || (
                             selectedTab == TAB_SEARCH &&
@@ -4945,7 +4945,7 @@ private fun ZenithApp(
                     // page's first frame instead of after it, so there is no visible jump.
                     if (index == TAB_SEARCH) searchListState.requestScrollToItem(0)
                     searchFieldFocused = false
-                    searchFromInline = navGlass && searchTabSeparate &&
+                    searchFromInline = searchTabSeparate &&
                         index == TAB_SEARCH && navBarScroll.isInline
                     // The inline state belongs to Search's own scrolling. Leaving Search
                     // expands the bar again, so Home shows the mini player above it.
@@ -4957,7 +4957,7 @@ private fun ZenithApp(
                         viewModel.onQueryChange("")
                         // Liquid glass separate Search: the circle only expands here.
                         // Focus (keyboard + recent searches) waits for a tap on the input.
-                        searchFocusRequested = reopenField && !(navGlass && searchTabSeparate)
+                        searchFocusRequested = reopenField && !searchTabSeparate
                     }
                 }
 
@@ -4965,12 +4965,12 @@ private fun ZenithApp(
                 // Search terpisah maupun menyatu di pill. Naik mengikuti keyboard.
                 val searchActive = selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
                 // Separate Search on liquid glass: the bar itself becomes the search morph.
-                val searchMorph = searchActive && navGlass && searchTabSeparate && searchFieldOpen
+                val searchMorph = searchActive && searchTabSeparate && searchFieldOpen
                 // Leaving the categories (tab, category page, route) closes the field.
                 LaunchedEffect(searchActive) {
                     if (!searchActive) {
                         searchFieldOpen = false
-                    } else if (navGlass && searchTabSeparate && !searchFieldOpen) {
+                    } else if (searchTabSeparate && !searchFieldOpen) {
                         // Back from a category page or route: expand again, unfocused.
                         searchFromInline = navBarScroll.isInline
                         searchFieldFocused = false
@@ -4978,7 +4978,7 @@ private fun ZenithApp(
                         searchFieldExpanded = true
                     }
                 }
-                if (searchActive && !searchMorph && !(navGlass && searchTabSeparate)) {
+                if (searchActive && !searchMorph && !searchTabSeparate) {
                     SearchBottomField(
                         query = query,
                         onQueryChange = viewModel::onQueryChange,
@@ -5082,6 +5082,8 @@ private fun ZenithApp(
                             onBlockedControl = showHostOnlyNotice,
                             dock = activeDock,
                             pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+                            glass = navGlass,
+                            hazeState = hazeState,
                             inlineDensity = searchFromInline,
                             inlineProgress = if (searchFromInline) {
                                 { 1f - miniOpenProgress() }
@@ -5107,6 +5109,8 @@ private fun ZenithApp(
                     }
                     GlassSearchBar(
                         startInline = searchFromInline,
+                        glass = navGlass,
+                        hazeState = hazeState,
                         onOpenState = { searchOpenState = it },
                         tabs = barTabs.dropLast(1),
                         lastTab = barTabs[lastBarTab.coerceIn(0, barTabs.lastIndex)],
@@ -5165,7 +5169,7 @@ private fun ZenithApp(
                         tabs = barTabs,
                         selectedIndex = selectedBarIndex,
                         onTabSelected = onTabSelected,
-                        searchSeparate = navGlass && searchTabSeparate,
+                        searchSeparate = searchTabSeparate,
                         glass = navGlass,
                         hazeState = hazeState,
                         scrollConnection = navBarScroll,

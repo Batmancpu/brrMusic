@@ -620,6 +620,9 @@ fun GlassMiniPlayer(
     inlineDensity: Boolean = false,
     /** Drives the density blend directly (1 = inline, 0 = expanded); overrides the spring of [inlineDensity]. */
     inlineProgress: (() -> Float)? = null,
+    /** true = liquid glass surface; false = Haze frosted / solid surface. */
+    glass: Boolean = true,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val pillShape = remember { RoundedCornerShape(percent = 50) }
@@ -644,7 +647,13 @@ fun GlassMiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = (GlassBarMetrics.layout.tabIconSize + 20f).dp)
-                .then(Modifier.liquidGlass(shape = pillShape, edgeDepth = GlassBarMetrics.layout.edgeDepth)),
+                .then(
+                    if (glass) {
+                        Modifier.liquidGlass(shape = pillShape, edgeDepth = GlassBarMetrics.layout.edgeDepth)
+                    } else {
+                        navFrostModifier(pillShape, hazeState)
+                    },
+                ),
         )
     }
 }
