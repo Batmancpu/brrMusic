@@ -242,6 +242,7 @@ object CanvasRepository {
         for (provider in order) {
             val found = runCatching { lookup(provider) }
                 .onFailure { Log.d(TAG, "source failed: ${it.message}") }
+                .map { it?.copy(provider = provider) }
                 .getOrNull()
                 ?: continue
             if (!accept(found)) {
