@@ -223,7 +223,7 @@
           </div>
           <span class="swap">Change image</span>
         </label>
-        <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
       </div>
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
       <p id="artRules" class="hint" hidden></p>
@@ -633,13 +633,13 @@ const KIND_UI = {
   signature: {
     title: "New Signature",
     info: "Artist",
-    drop: "Tap to choose a scan or PNG",
+    drop: "PNG, JPG, WebP or SVG",
     hint: "Use the artist's real signature: dark ink on white paper, or a transparent PNG. It is turned into white strokes, the way the app shows it. After admin approval it replaces the default one."
   },
   album: {
     title: "New Album Logo",
     info: "Album info",
-    drop: "Tap to choose the logo image",
+    drop: "PNG, JPG, WebP or SVG",
     hint: "Use the album's title logo. A white background is removed automatically; a transparent PNG works best. After admin approval it replaces the default one."
   }
 };
@@ -814,8 +814,38 @@ function readImage(file) {
   });
 }
 
+const isSvg = (f) => f.type === "image/svg+xml" || /\.svg$/i.test(f.name || "");
+
+// An SVG is drawn once, as a plain image, and only the PNG leaves the browser.
+// Scripts and outside files never run in that mode. Its size is set from the
+// width, height or viewBox so every browser reports one and the longest side
+// lands at 1200 px.
+async function svgImage(file) {
+  const doc = new DOMParser().parseFromString(await file.text(), "image/svg+xml");
+  const root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) {
+    throw new Error("unreadable");
+  }
+  const size = (name) => {
+    const raw = root.getAttribute(name) || "";
+    return /%/.test(raw) ? NaN : parseFloat(raw);
+  };
+  let w = size("width");
+  let h = size("height");
+  const vb = (root.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+  const hasBox = vb.length === 4 && vb[2] > 0 && vb[3] > 0;
+  if (!(w > 0 && h > 0) && hasBox) { w = vb[2]; h = vb[3]; }
+  if (!(w > 0 && h > 0)) throw new Error("unreadable");
+  const k = 1200 / Math.max(w, h);
+  if (!hasBox) root.setAttribute("viewBox", "0 0 " + w + " " + h);
+  root.setAttribute("width", String(Math.round(w * k)));
+  root.setAttribute("height", String(Math.round(h * k)));
+  const blob = new Blob([new XMLSerializer().serializeToString(root)], { type: "image/svg+xml" });
+  return readImage(blob);
+}
+
 async function processArtwork(file, forKind) {
-  const img = await readImage(file);
+  const img = isSvg(file) ? await svgImage(file) : await readImage(file);
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
   if (!sw || !sh) throw new Error("unreadable");
