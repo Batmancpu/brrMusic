@@ -949,11 +949,7 @@ internal fun Modifier.alertGlass(shape: RoundedCornerShape): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val colors = iosMenuColors()
     val backdrop = LocalMenuBackdrop.current ?: LocalAppBackdrop.current
-    // A page still is only captured while the nav bar is glass; without that
-    // the backdrop is empty and the card would be see-through, so stay solid.
-    val stillNeverTaken = backdrop is com.music.zenith.ui.components.backdrop.backdrops.SnapshotBackdrop &&
-        !LocalNavBarGlass.current
-    return if (isGlassSupported() && !reduceDynamicBlur && !stillNeverTaken) {
+    return if (isGlassSupported() && !reduceDynamicBlur) {
         menuBackdropFrost(
             backdrop = backdrop,
             shape = shape,

@@ -5225,8 +5225,11 @@ private fun ZenithApp(
             // the Haze source the non-glass bars sample. With the bar on Haze, no
             // still is taken: the bar keeps blurring and the menus frost with the
             // page's live haze, as the search source menu already does.
-            LaunchedEffect(pageMenuUp, reduceDynamicBlur, navGlass) {
-                if (pageMenuUp && !reduceDynamicBlur && navGlass) {
+            // Song Info sits in a window of its own and cannot reach Haze, so it
+            // needs the still even when the nav bar is not glass.
+            val infoStillUp = songInfoTarget != null && songInfoBackdrop === pageBackdrop
+            LaunchedEffect(pageMenuUp, infoStillUp, reduceDynamicBlur, navGlass) {
+                if (pageMenuUp && !reduceDynamicBlur && (navGlass || infoStillUp)) {
                     pageBackdrop.capture()
                 } else {
                     delay(SNAPSHOT_RELEASE_DELAY_MS)
