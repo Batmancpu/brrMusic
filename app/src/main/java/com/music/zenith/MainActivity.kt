@@ -3294,7 +3294,7 @@ private fun ZenithApp(
                     modifier = Modifier
                         .nestedScroll(pageScrollConnection)
                         .then(
-                            if (glassActive && !glassPreviewPage) {
+                            if (!glassPreviewPage) {
                                 Modifier
                                     // Every page's scroll passes through here, so
                                     // the glass bar collapses on all of them
@@ -5145,7 +5145,7 @@ private fun ZenithApp(
                         onSourceMenu = { searchSourceMenu = it },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                } else if (glassActive) Column(
+                } else Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)
@@ -5153,15 +5153,16 @@ private fun ZenithApp(
                         .onSizeChanged { floatingBarsHeight.intValue = it.height },
                 ) {
                     QueueActionNoticeHost(queueNotice)
-                    // Liquid glass replaces the two stacked bars with the single
-                    // component they are stacked to imitate: the now playing
-                    // controls dock into the tab bar rather than riding above it,
-                    // and the pair folds together on scroll. See [GlassNavBar].
+                    // Glass on or off, the now playing controls dock into the tab
+                    // bar and the pair folds on scroll and follows the player's
+                    // open progress. Only the material differs. See [GlassNavBar].
                     GlassNavBar(
                         tabs = barTabs,
                         selectedIndex = selectedBarIndex,
                         onTabSelected = onTabSelected,
-                        searchSeparate = searchTabSeparate,
+                        searchSeparate = glassActive && searchTabSeparate,
+                        glass = glassActive,
+                        hazeState = hazeState,
                         scrollConnection = navBarScroll,
                         song = player.song,
                         isPlaying = player.isPlaying,
@@ -5181,51 +5182,6 @@ private fun ZenithApp(
                         dock = activeDock,
                         pull = playerSheetMotion.takeIf { !reducePlayerMotion },
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                } else Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        // Capped and centred rather than run to the page's edges
-                        // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-                        // rather than on each bar so the two are held to the same
-                        // width and keep the shared left and right edge they have
-                        // on a phone. Before fillMaxWidth, so the fill has
-                        // already been bounded by the time it is applied.
-                        .widthIn(max = FLOATING_BAR_MAX_WIDTH)
-                        .fillMaxWidth()
-                        .onSizeChanged { floatingBarsHeight.intValue = it.height },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    QueueActionNoticeHost(queueNotice)
-                    player.song?.let { song ->
-                        MiniPlayer(
-                            song = song,
-                            isPlaying = player.isPlaying,
-                            isLoading = playPauseBusy,
-                            hazeState = hazeState,
-                            onPlayPause = {
-                                togglePlayPause()
-                            },
-                            onNext = { controller?.seekToNextMediaItem() },
-                            onPrevious = { controller?.seekToPrevious() },
-                            onExpand = if (reducePlayerMotion) {
-                                { showNowPlaying = true }
-                            } else {
-                                playerSheetMotion::open
-                            },
-                            controlsLocked = controlsLocked,
-                            onBlockedControl = showHostOnlyNotice,
-                            dock = activeDock,
-                            pull = playerSheetMotion.takeIf { !reducePlayerMotion },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    FloatingBottomBar(
-                        tabs = barTabs,
-                        selectedIndex = selectedBarIndex,
-                        hazeState = hazeState,
-                        onTabSelected = onTabSelected,
                     )
                 }
             }

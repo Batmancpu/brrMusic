@@ -165,7 +165,8 @@ fun PlayerPanel(
             edgeDepth = com.music.zenith.data.settings.GlassBarMetrics.layout.edgeDepth,
         )
         glassOn -> Modifier
-        else -> Modifier.background(dock?.panelColor ?: PanelFallbackFill, shape)
+        glassNeeded -> Modifier.background(MaterialTheme.colorScheme.surface, shape)
+        else -> Modifier
     }
 
     Box(
@@ -251,14 +252,14 @@ fun PlayerPanel(
                     // Inline in the tab bar the pill is narrow and drops its
                     // skip button; the row does the same.
                     // The plain mini player is never inline: it always has its skip button.
-                    val showNext = !glassOn || pill == null || pill.width > windowWidth * 0.8f
+                    val showNext = pill == null || pill.width > windowWidth * 0.8f
                     PanelMiniRow(
                         dock = dock,
                         song = song,
                         isPlaying = isPlaying,
                         isLoading = isLoading,
                         showNext = showNext,
-                        glass = glassOn,
+                        glass = true,
                         controlsLocked = controlsLocked,
                         onBlockedControl = onBlockedControl,
                         onPlayPause = onPlayPause,
