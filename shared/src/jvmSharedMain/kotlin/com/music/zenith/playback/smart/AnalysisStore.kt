@@ -76,6 +76,48 @@ class AnalysisStore(
         encodeDefaults = true
     }
 
+    /** The schema this build reads and writes; part of the key on the shared server. */
+    val schemaVersion: Int get() = SCHEMA_VERSION
+
+    /** [trackId]'s stored entry exactly as written to disk, for upload. Null when there isn't one. */
+    fun rawJson(trackId: String): String? {
+        if (trackId.isBlank()) return null
+        val file = File(directory, fileNameFor(trackId))
+        return runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()
+    }
+
+    /**
+     * Validates [text] fetched from the shared server, stores it and returns it.
+     *
+     * Null for anything unreadable, of another schema, unusable, or whose
+     * duration is further than [toleranceSec] from [expectedDuration] (when
+     * known): a different cut of the song has a different timeline, and a
+     * wrong beat grid is worse than none.
+     */
+    fun adopt(
+        trackId: String,
+        text: String,
+        expectedDuration: Double = 0.0,
+        toleranceSec: Double = 3.0,
+    ): TrackAnalysis? {
+        if (trackId.isBlank()) return null
+        val analysis = runCatching {
+            val stored = json.decodeFromString(Stored.serializer(), text)
+            require(stored.version == SCHEMA_VERSION) { "schema ${stored.version}" }
+            stored.toAnalysis(trackId)
+        }.onFailure { AnalysisLog.warn("Discarding remote analysis for $trackId", it) }
+            .getOrNull() ?: return null
+        if (!analysis.isUsable) return null
+        if (expectedDuration > 0 && analysis.duration > 0 &&
+            kotlin.math.abs(analysis.duration - expectedDuration) > toleranceSec
+        ) {
+            AnalysisLog.warn("Remote analysis for $trackId has another duration; ignored", null)
+            return null
+        }
+        save(trackId, analysis)
+        return analysis
+    }
+
     /** Reads [trackId]'s stored analysis, or null when there isn't one. */
     fun load(trackId: String): TrackAnalysis? {
         if (trackId.isBlank()) return null

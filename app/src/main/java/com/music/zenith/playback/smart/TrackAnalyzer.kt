@@ -204,6 +204,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     /** Tracks already looked for on disk this session; see [restoreOnce]. */
     private val restoreAttempted = ConcurrentHashMap.newKeySet<String>()
 
+    /** Tracks already asked of the shared analysis server this session; see [fetchRemoteOnce]. */
+    private val remoteAttempted = ConcurrentHashMap.newKeySet<String>()
+
     /** Results that survive the process, so a track is measured once and stays measured. */
     private val store = AnalysisStore { context.filesDir }
 
@@ -325,6 +328,49 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     }
 
     /**
+     * Asks the shared analysis server for [trackId]'s result, once per session.
+     *
+     * Queued behind [restoreOnce] on the same single-threaded executor, so a
+     * track already on disk is never asked for, and the analysis task queued
+     * after this one finds the answer in [results] when there is one. The key
+     * is the YouTube video id of [analysisUri], the recording the analysis is
+     * pinned to; a local file has none and is skipped.
+     */
+    private fun fetchRemoteOnce(trackId: String, analysisUri: Uri, durationSeconds: Double) {
+        if (!AnalysisServer.enabled) return
+        if (LocalAudioSource.isLocal(analysisUri)) return
+        val videoId = analysisUri.getQueryParameter("v")?.takeIf { it.isNotBlank() } ?: return
+        if (!remoteAttempted.add(trackId)) return
+        executor.execute {
+            if (stopped) return@execute
+            val current = results[trackId]
+            if (current != null && current.isUsable && trackId !in provisional) return@execute
+            val text = AnalysisServer.fetch(videoId, store.schemaVersion) ?: return@execute
+            val remote = store.adopt(trackId, text, expectedDuration = durationSeconds) ?: return@execute
+            results[trackId] = remote
+            provisional.remove(trackId)
+            restoreAttempted.add(trackId)
+            note(trackId, "analysis from shared server")
+            Log.d(TAG, "Shared analysis for $trackId: bpm=${remote.bpm} conf=${remote.beatConfidence}")
+        }
+    }
+
+    /**
+     * Hands a finished whole-track result to the shared server, off the
+     * analysis thread. Best effort: a failed upload costs nothing but the
+     * chance to spare the next listener the same work.
+     */
+    private fun uploadRemote(trackId: String, analysisUri: Uri) {
+        if (!AnalysisServer.enabled) return
+        if (LocalAudioSource.isLocal(analysisUri)) return
+        val videoId = analysisUri.getQueryParameter("v")?.takeIf { it.isNotBlank() } ?: return
+        val text = store.rawJson(trackId) ?: return
+        sourceResolutionScope.launch {
+            AnalysisServer.upload(videoId, store.schemaVersion, text)
+        }
+    }
+
+    /**
      * True while a decode and inference for [trackId] is actually in flight.
      *
      * Distinct from "not analysed": a track waiting on bytes and a track being
@@ -424,6 +470,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // earlier session short-circuits the whole path rather than being
         // re-earned from audio the cache may since have evicted.
         restoreOnce(trackId)
+        // Then, for a track nobody on this phone has measured, whatever
+        // another listener already uploaded.
+        fetchRemoteOnce(trackId, analysisUri, durationSeconds)
 
         // A track playing off the device is not a download in progress. Every
         // byte of it is already there, and none of those bytes are in the cache:
@@ -564,6 +613,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                         // the complete one that supersedes it minutes later.
                         store.save(trackId, whole)
                         restoreAttempted.add(trackId)
+                        uploadRemote(trackId, analysisUri)
                     } else if (outcome.decodedShort &&
                         shortDecodes.merge(trackId, 1, Int::plus)!! >= MAX_SHORT_DECODE_ATTEMPTS
                     ) {
