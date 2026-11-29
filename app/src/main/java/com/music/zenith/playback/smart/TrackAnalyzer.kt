@@ -344,10 +344,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         executor.execute {
             if (stopped) return@execute
             val current = results[trackId]
-            if (current != null && current.isUsable && trackId !in provisional) return@execute
+            if (current != null && current.isUsable && trackId !in provisional) {
+                // Measured on this phone in an earlier session: the server may
+                // never have seen it. Offered once, then remembered.
+                if (!store.isShared(trackId)) uploadRemote(trackId, analysisUri)
+                return@execute
+            }
             val text = AnalysisServer.fetch(videoId, store.schemaVersion) ?: return@execute
             val remote = store.adopt(trackId, text, expectedDuration = durationSeconds) ?: return@execute
             results[trackId] = remote
+            store.markShared(trackId)
             provisional.remove(trackId)
             restoreAttempted.add(trackId)
             note(trackId, "analysis from shared server")
@@ -366,7 +372,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val videoId = analysisUri.getQueryParameter("v")?.takeIf { it.isNotBlank() } ?: return
         val text = store.rawJson(trackId) ?: return
         sourceResolutionScope.launch {
-            AnalysisServer.upload(videoId, store.schemaVersion, text)
+            if (AnalysisServer.upload(videoId, store.schemaVersion, text)) store.markShared(trackId)
         }
     }
 

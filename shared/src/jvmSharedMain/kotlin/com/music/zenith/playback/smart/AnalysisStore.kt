@@ -79,6 +79,27 @@ class AnalysisStore(
     /** The schema this build reads and writes; part of the key on the shared server. */
     val schemaVersion: Int get() = SCHEMA_VERSION
 
+    /**
+     * Empty marker files, one per track already known to be on the shared
+     * server, so a result measured here is offered to it once rather than on
+     * every launch. Kept apart from [directory] so it never counts toward
+     * [MAX_ENTRIES] or gets pruned with the analyses themselves.
+     */
+    private val sharedDirectory by lazy { File(directoryOf(), SHARED_DIRECTORY) }
+
+    /** Whether [trackId]'s result is known to be on the shared server already. */
+    fun isShared(trackId: String): Boolean =
+        trackId.isNotBlank() && File(sharedDirectory, fileNameFor(trackId)).exists()
+
+    /** Records that the shared server has [trackId]'s result. */
+    fun markShared(trackId: String) {
+        if (trackId.isBlank()) return
+        runCatching {
+            sharedDirectory.mkdirs()
+            File(sharedDirectory, fileNameFor(trackId)).createNewFile()
+        }
+    }
+
     /** [trackId]'s stored entry exactly as written to disk, for upload. Null when there isn't one. */
     fun rawJson(trackId: String): String? {
         if (trackId.isBlank()) return null
@@ -366,6 +387,7 @@ class AnalysisStore(
 
     private companion object {
         const val DIRECTORY = "smart_analysis"
+        const val SHARED_DIRECTORY = "smart_analysis_shared"
 
         /**
          * Bump whenever a stored number starts being computed differently.
