@@ -18,8 +18,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import com.music.zenith.ui.components.GLASS_JELLY_PRESS_WIDE
+import com.music.zenith.ui.components.PageChromeTint
 import com.music.zenith.ui.components.glassJelly
 import com.music.zenith.ui.components.liquidGlassRim
 import com.music.zenith.ui.components.continuous
@@ -74,6 +76,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,10 +111,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -169,6 +178,7 @@ import com.music.zenith.data.canvas.AppleArtistArtRepository
 import com.music.zenith.data.canvas.releaseDateText
 import com.music.zenith.data.canvas.appleCatalogue
 import com.music.zenith.data.canvas.AlbumLogo
+import com.music.zenith.data.canvas.AlbumLogoPaperTransformation
 import com.music.zenith.data.canvas.AlbumLogoRepository
 import com.music.zenith.data.canvas.ArtistSignature
 import com.music.zenith.data.canvas.ArtistSignatureRepository
@@ -514,6 +524,10 @@ fun DetailScreen(
         keyColors = appleArt?.keyColors() ?: page.mix?.let { mixKeyColors(it) }
             ?: likedTint?.let { com.music.zenith.ui.theme.ArtworkKeyColors(background = it[1], accent = it[2]) },
     )
+    // Fade atas/bawah di level app memakai warna yang sama dengan halaman ini.
+    if (isLikedPage) {
+        SideEffect { PageChromeTint.set(page.browseId, palette.background) }
+    }
 
     // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -968,6 +982,7 @@ fun DetailScreen(
                             // what the filter — or a sort — left standing.
                             trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
                             popular = numbered && song.videoId in popularIds,
+                            popularTint = albumLogo?.takeIf { isCatalogAlbumPage }?.let { LogoColors[it.imageUrl] },
                             subtitleColor = palette.onBackgroundVariant,
                             // Apple Music: no artist line when it is the album's own
                             // artist, and no per-row duration on an album.
@@ -978,6 +993,11 @@ fun DetailScreen(
                             isPlaying = isCurrent && isPlaying,
                             activeTint = palette.accent,
                             searchPlayingStyle = true,
+                            swipeTint = if (isArtist) {
+                                appleArt?.keyColor?.let { Color(it) }
+                            } else {
+                                albumLogo?.takeIf { isCatalogAlbumPage }?.let { LogoColors[it.imageUrl] }
+                            },
                         )
                         if (position < matches.lastIndex) {
                             HorizontalDivider(
@@ -1327,6 +1347,17 @@ private fun ReleaseHeader(
         var logoShown by remember(albumLogo?.imageUrl) { mutableStateOf(false) }
         var logoFailed by remember(albumLogo?.imageUrl) { mutableStateOf(false) }
         val titleLogo = albumLogo.takeIf { isCatalogAlbum && !logoFailed }
+        var logoColor by remember(albumLogo?.imageUrl) {
+            mutableStateOf(albumLogo?.imageUrl?.let { LogoColors[it] })
+        }
+        // White until the logo's colour is read, and wherever there is no logo.
+        val playColor by animateColorAsState(
+            targetValue = logoColor?.takeIf { titleLogo != null } ?: Color.White,
+            animationSpec = tween(260),
+            label = "albumPlayColor",
+        )
+        // Ikon tombol samping mengikuti warna logo; null berarti warna bawaan.
+        val sideTint = playColor.takeIf { logoColor != null && titleLogo != null }
         Box(contentAlignment = Alignment.Center) {
             if (titleLogo != null) {
                 AlbumTitleLogo(
@@ -1335,6 +1366,7 @@ private fun ReleaseHeader(
                     tint = palette.onBackground,
                     onShown = { logoShown = true },
                     onFailed = { logoFailed = true },
+                    onColor = { logoColor = it },
                     modifier = Modifier
                         .flightReveal(150, afterFlight = fullBleed)
                         .padding(horizontal = HEADER_GUTTER),
@@ -1443,12 +1475,14 @@ private fun ReleaseHeader(
                             onClick = onShuffle,
                             haptic = Haptic.Resume,
                             size = RELEASE_SIDE_BUTTON,
+                            tint = sideTint,
                         )
                         ActionPill(
                             icon = ZenithIcons.Play,
                             label = stringResource(R.string.play),
                             onClick = onPlay,
                             filled = true,
+                            fillColor = playColor,
                             size = RELEASE_SIDE_BUTTON,
                             modifier = Modifier.weight(1f),
                         )
@@ -1456,6 +1490,7 @@ private fun ReleaseHeader(
                             icon = ZenithIcons.Plus,
                             contentDescription = stringResource(R.string.playlist_add_songs),
                             onClick = onAddSongs,
+                            tint = sideTint,
                             size = RELEASE_SIDE_BUTTON,
                         )
                         return@Row
@@ -1469,6 +1504,7 @@ private fun ReleaseHeader(
                         label = stringResource(R.string.play),
                         onClick = onPlay,
                         filled = true,
+                        fillColor = playColor,
                         size = RELEASE_SIDE_BUTTON,
                         modifier = Modifier.weight(1f),
                     )
@@ -1498,12 +1534,14 @@ private fun ReleaseHeader(
                     onClick = onShuffle,
                     haptic = Haptic.Resume,
                     size = RELEASE_SIDE_BUTTON,
+                    tint = sideTint,
                 )
                 ActionPill(
                     icon = ZenithIcons.Play,
                     label = stringResource(R.string.play),
                     onClick = onPlay,
                     filled = true,
+                    fillColor = playColor,
                     size = RELEASE_SIDE_BUTTON,
                     modifier = Modifier.weight(1f),
                 )
@@ -1520,6 +1558,7 @@ private fun ReleaseHeader(
                         onClick = { onToggleLibrary?.invoke() },
                         haptic = if (library.saved) Haptic.ToggleOff else Haptic.ToggleOn,
                         size = RELEASE_SIDE_BUTTON,
+                        tint = sideTint,
                     )
                 }
             }
@@ -1862,6 +1901,41 @@ private fun ArtistHeader(
     }
 }
 
+/** Title logo colours already read, so a revisited album starts tinted. */
+private val LogoColors = androidx.compose.runtime.mutableStateMapOf<String, Color>()
+
+/**
+ * The dominant ink of a logo, favouring saturated colours over its white or
+ * black trim. Null when that ink is too dark to fill a button on a dark page.
+ */
+private fun logoColorOf(bitmap: androidx.compose.ui.graphics.ImageBitmap): Color? {
+    val pixels = bitmap.toPixelMap()
+    val step = (maxOf(pixels.width, pixels.height) / 160).coerceAtLeast(1)
+    val buckets = HashMap<Int, MutableList<Color>>()
+    for (y in 0 until pixels.height step step) {
+        for (x in 0 until pixels.width step step) {
+            val color = pixels[x, y]
+            if (color.alpha < 0.9f) continue
+            val key = ((color.red * 15).toInt() shl 8) or
+                ((color.green * 15).toInt() shl 4) or
+                (color.blue * 15).toInt()
+            buckets.getOrPut(key) { mutableListOf() }.add(color)
+        }
+    }
+    val best = buckets.values.maxByOrNull { colors ->
+        val first = colors.first()
+        val chroma = maxOf(first.red, first.green, first.blue) -
+            minOf(first.red, first.green, first.blue)
+        colors.size * (0.25f + chroma)
+    } ?: return null
+    val ink = Color(
+        red = best.map { it.red }.average().toFloat(),
+        green = best.map { it.green }.average().toFloat(),
+        blue = best.map { it.blue }.average().toFloat(),
+    )
+    return ink.takeIf { it.luminance() >= 0.08f }
+}
+
 /**
  * An album's title logo in place of its name. Vectors are tinted with the
  * page's text colour (dark ink would vanish on a dark page); rasters keep
@@ -1876,8 +1950,11 @@ private fun AlbumTitleLogo(
     onShown: () -> Unit,
     onFailed: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The logo's own colour, once read; never called for a tinted vector. */
+    onColor: (Color?) -> Unit = {},
 ) {
     val context = LocalPlatformContext.current
+    var shownImage by remember(logo.imageUrl) { mutableStateOf<coil3.Image?>(null) }
     var attempt by remember(logo.imageUrl) { mutableIntStateOf(0) }
     var failed by remember(logo.imageUrl) { mutableStateOf(false) }
     val isSvg = logo.format == "svg"
@@ -1888,6 +1965,8 @@ private fun AlbumTitleLogo(
                 size(SVG_DECODE_WIDTH, (SVG_DECODE_WIDTH / aspect).roundToInt())
             } else {
                 size(coil3.size.Size.ORIGINAL)
+                transformations(AlbumLogoPaperTransformation)
+                forPixelAccess()
             }
         }.build()
     }
@@ -1901,6 +1980,16 @@ private fun AlbumTitleLogo(
             onFailed()
         }
     }
+    LaunchedEffect(shownImage) {
+        val image = shownImage ?: return@LaunchedEffect
+        // A vector is drawn in the page's text colour, so it has none of its own.
+        if (isSvg) return@LaunchedEffect
+        val color = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            logoColorOf(image.toImageBitmap())
+        }
+        if (color != null) LogoColors[logo.imageUrl] = color
+        onColor(color)
+    }
     AsyncImage(
         model = request,
         contentDescription = title,
@@ -1908,7 +1997,10 @@ private fun AlbumTitleLogo(
         colorFilter = if (isSvg) ColorFilter.tint(tint) else null,
         onState = { state ->
             when (state) {
-                is AsyncImagePainter.State.Success -> onShown()
+                is AsyncImagePainter.State.Success -> {
+                    shownImage = state.result.image
+                    onShown()
+                }
                 is AsyncImagePainter.State.Error -> failed = true
                 else -> Unit
             }
@@ -2171,6 +2263,7 @@ private fun ActionRow(
             onClick = onShuffle,
             haptic = Haptic.Resume,
             size = ARTIST_SIDE_BUTTON,
+            tint = playColor,
         )
 
         PlayCircle(
@@ -2190,6 +2283,7 @@ private fun ActionRow(
                 haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
                 size = ARTIST_SIDE_BUTTON,
                 iconScale = 0.56f,
+                tint = playColor,
             )
         } else {
             CircleIconButton(
@@ -2199,6 +2293,7 @@ private fun ActionRow(
                 size = ARTIST_SIDE_BUTTON,
                 enabled = false,
                 iconScale = 0.56f,
+                tint = playColor,
             )
         }
     }
@@ -2219,11 +2314,18 @@ private fun ActionPill(
     filled: Boolean,
     modifier: Modifier = Modifier,
     size: Dp = 50.dp,
+    /** The fill of a [filled] pill. */
+    fillColor: Color = Color.White,
 ) {
     // Resume rather than a flat tap: both start a queue, and the rising pair
     // says so.
     val haptics = rememberHaptics()
-    val content = if (filled) Color.Black else MaterialTheme.colorScheme.onSurface
+    // Black on a light fill, white on a deep one.
+    val content = when {
+        !filled -> MaterialTheme.colorScheme.onSurface
+        fillColor.luminance() > 0.18f -> Color.Black
+        else -> Color.White
+    }
     // Label mengecil bertahap bila tidak muat (font sistem besar, pil sempit).
     var fontScale by remember(label) { mutableFloatStateOf(1f) }
     Row(
@@ -2233,7 +2335,7 @@ private fun ActionPill(
             .clip(CircleShape)
             .then(
                 if (filled) {
-                    Modifier.background(Color.White)
+                    Modifier.background(fillColor)
                 } else {
                     Modifier
                         .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
@@ -2340,6 +2442,8 @@ private fun CircleIconButton(
     enabled: Boolean = true,
     /** Glyph size as a fraction of the button; the star needs more than shuffle. */
     iconScale: Float = 0.44f,
+    /** Warna ikon; null atau terlalu gelap memakai warna bawaan. */
+    tint: Color? = null,
 ) {
     val haptics = rememberHaptics()
     Box(
@@ -2362,7 +2466,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = tint?.takeIf { it.luminance() >= 0.08f } ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(size * iconScale),
         )
     }
@@ -2561,6 +2665,23 @@ private fun AlbumInfoFooter(
     }
 }
 
+private val ABOUT_URL = Regex("""https?://[^\s<>"]+""")
+
+/** Turns every URL in [text] into a link that opens in the browser. */
+private fun linkedText(text: String, color: Color): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+    ABOUT_URL.findAll(text).forEach { match ->
+        var url = match.value.trimEnd('.', ',', ';', ':', '!', '?', '\'')
+        // A closing bracket belongs to the URL only if the URL opened it.
+        while (url.endsWith(")") && url.count { it == ')' } > url.count { it == '(' }) {
+            url = url.dropLast(1).trimEnd('.', ',')
+        }
+        val start = match.range.first
+        addLink(LinkAnnotation.Url(url, styles), start, start + url.length)
+    }
+}
+
 @Composable
 private fun AboutSection(
     title: String,
@@ -2576,6 +2697,9 @@ private fun AboutSection(
 ) {
     var expanded by remember(text) { mutableStateOf(false) }
     var clipped by remember(text) { mutableStateOf(false) }
+    val linked = remember(text, palette.onBackground) {
+        linkedText(text.orEmpty(), palette.onBackground)
+    }
     Column {
         if (!compact) Text(
             text = title,
@@ -2599,7 +2723,7 @@ private fun AboutSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = text,
+                    text = linked,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = palette.onBackgroundVariant,
@@ -2619,7 +2743,7 @@ private fun AboutSection(
             }
         }
         if (text != null && !compact) Text(
-            text = text,
+            text = linked,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = palette.onBackgroundVariant,

@@ -261,6 +261,7 @@ import com.music.zenith.playback.setQueueDragActive
 import com.music.zenith.ui.MainViewModel
 import com.music.zenith.ui.SearchSource
 import com.music.zenith.ui.components.BottomFadeScrim
+import com.music.zenith.ui.components.PageChromeTint
 import com.music.zenith.ui.components.TopFadeBlur
 import com.music.zenith.ui.components.FloatingBarsTapGuard
 import com.music.zenith.ui.components.BottomTab
@@ -1815,76 +1816,6 @@ private fun ZenithApp(
     }
 
     /**
-     * Resolve and apply the video version without replacing the audio row
-     * up front. This is the inverse of switchToMusicOnly.
-     */
-    suspend fun switchToVideo(song: Song, pauseWhileResolving: Boolean) {
-        val c = controller ?: return
-        val index = c.currentMediaItemIndex
-        if (index !in 0 until c.mediaItemCount ||
-            c.currentMediaItem?.mediaId != song.videoId ||
-            switchingAudioVersion
-        ) return
-
-        val resumeAfterResolution = pauseWhileResolving && c.playWhenReady
-        switchingAudioVersion = true
-        // Mirrors the music-only path: the bar lights up for the resolve and
-        // the service keeps it lit through the measure-and-cut, and the row
-        // stays on the audio version until that swap actually commits — see
-        // [alignmentPending] at the toggle.
-        val holdUntilAligned = AppSettings.smartVersionAlignment.value
-        if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = true
-        if (pauseWhileResolving) c.pause()
-        try {
-            TrackLog.d("Player", "video switch requested for '${song.title}'", song.videoId)
-            val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
-            val stillCurrent = c.currentMediaItemIndex == index &&
-                c.currentMediaItem?.mediaId == song.videoId
-
-            if (video == null || video.videoId == song.videoId) {
-                TrackLog.w("Player", "video switch found no distinct video", song.videoId)
-                if (song.videoId !in missingVersions) missingVersions += song.videoId
-                if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_video_version))
-                if (stillCurrent && resumeAfterResolution) c.play()
-                return
-            }
-            if (!stillCurrent) {
-                TrackLog.d("Player", "video switch discarded; listener changed track", song.videoId)
-                return
-            }
-
-            convertedFromAudio = song
-            convertedVideoId = video.videoId
-            TrackLog.d("Player", "video switch applying '${video.title}' (${video.videoId})", song.videoId)
-            val target = video.copy(
-                queueTier = song.queueTier,
-                queueEntryId = song.queueEntryId,
-                radioName = song.radioName,
-                playbackSource = song.playbackSource,
-                playbackSourceType = song.playbackSourceType,
-                playbackSourceId = song.playbackSourceId,
-            )
-            // Not while an alignment is still owed: claiming the video here
-            // would show a version the player is not playing yet, and would
-            // make the switch look finished before it had begun.
-            if (!holdUntilAligned ||
-                VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) != null ||
-                YtMusicRepository.versionTimeMap(song.videoId, target.videoId) != null
-            ) {
-                optimisticVersionSong = target
-            }
-            // Released before the handover for the same reason as the
-            // music-only path above: the service owns the flag from here, and
-            // the finally only exists for the paths that never send.
-            if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = false
-            c.swapToVersion(target)
-        } finally {
-            if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = false
-            switchingAudioVersion = false
-        }
-    }
-
-    /**
      * Shows the video's picture over the song already playing, instead of
      * swapping the queue row for the video's own stream: the catalogue audio
      * stays (its quality, synced lyrics, queue place and Automix) and nothing
@@ -1893,11 +1824,9 @@ private fun ZenithApp(
     suspend fun switchToPicture(song: Song) {
         val c = controller ?: return
         if (c.currentMediaItem?.mediaId != song.videoId || song.isVideo) return
-        // "Covers, not video" leaves no surface to draw on: the old swap it is.
-        if (AppSettings.stillVideoCovers.value) {
-            switchToVideo(song, pauseWhileResolving = false)
-            return
-        }
+        // A manual switch to the video version always shows the picture, even
+        // with "Cover instead of video" on: that setting only covers videos
+        // that start on their own.
         val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
         val stillCurrent = c.currentMediaItem?.mediaId == song.videoId
         if (video == null || video.videoId == song.videoId) {
@@ -3557,6 +3486,7 @@ private fun ZenithApp(
                         } else if (pageRoute == AppRoute.AiTranslate) {
                             AiTranslateScreen(
                                 onOpenDialog = { aiTranslateDialog = it },
+                                onOpenLanguage = { showTranslationLanguage = true },
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.Discord) {
@@ -3662,7 +3592,6 @@ private fun ZenithApp(
                                     navigator.push(AppRoute.Replay)
                                 },
                                 onLyricsSources = { showLyricsSources = true },
-                                onTranslationLanguage = { showTranslationLanguage = true },
                                 onAiTranslate = { navigator.push(AppRoute.AiTranslate) },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
@@ -4400,7 +4329,7 @@ private fun ZenithApp(
                         detail.type == BrowseType.ARTIST) &&
                     !isLocalDetail
                 val chromePageColor = if (isDetailVisible) {
-                    detailPalette.background
+                    detail?.let { PageChromeTint.of(it.browseId) } ?: detailPalette.background
                 } else {
                     MaterialTheme.colorScheme.background
                 }
@@ -4514,7 +4443,7 @@ private fun ZenithApp(
                         AppRoute.Spotify -> stringResource(R.string.spotify)
                         AppRoute.Downloads -> stringResource(R.string.downloads)
                         AppRoute.Discord -> "Discord"
-                        AppRoute.AiTranslate -> stringResource(R.string.ai_translate)
+                        AppRoute.AiTranslate -> stringResource(R.string.translation_language)
                         AppRoute.History -> stringResource(R.string.history)
                         is AppRoute.LibraryShowAll -> route.shelf.title
                         is AppRoute.ArtistShelf -> route.shelf.title
@@ -4556,7 +4485,7 @@ private fun ZenithApp(
                                 com.music.zenith.ui.screens.settingsChoiceBarTitle(route.choice)
                             AppRoute.AccountScrobbling -> stringResource(R.string.bar_title_account)
                             AppRoute.Discord -> stringResource(R.string.discord)
-                            AppRoute.AiTranslate -> stringResource(R.string.ai_translate)
+                            AppRoute.AiTranslate -> stringResource(R.string.translation_language)
                             AppRoute.Equalizer -> stringResource(R.string.equalizer)
                             AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                             AppRoute.ListenTogether -> stringResource(R.string.listen_together)
