@@ -218,6 +218,18 @@ fun PlayerPanel(
                 }
             }
             Box(Modifier.fillMaxSize().clip(shape)) {
+                // Blur cover yang sama dengan latar player, sejajar dengannya. Isi player
+                // memudar di atasnya saat panel bergerak, jadi yang tersisa di bawah adalah
+                // blur yang identik, bukan warna solid. Naik/turun bersama fill panel.
+                val panelBlur = dock?.panelBlur
+                if (dock != null && !covered && panelBlur != null) {
+                    FullArtworkBlurBackdrop(
+                        image = panelBlur,
+                        modifier = Modifier
+                            .windowSized(dock) { full }
+                            .graphicsLayer { alpha = dock.panelFill(fillUntil) },
+                    )
+                }
                 Box(
                     (if (dock != null) Modifier.windowSized(dock) { full } else Modifier.fillMaxSize())
                         .graphicsLayer {
