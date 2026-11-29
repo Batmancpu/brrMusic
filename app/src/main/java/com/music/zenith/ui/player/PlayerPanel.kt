@@ -129,6 +129,8 @@ fun PlayerPanel(
     scrimAlpha: Float,
     onLaidOut: (IntSize) -> Unit,
     modifier: Modifier = Modifier,
+    /** The page's Haze source, so the panel starts from the same frost as the non-glass pill. */
+    hazeState: dev.chrisbanes.haze.HazeState? = null,
     /** Drawn above the panel in the window, unclipped — the ⋯ menu. */
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
@@ -165,7 +167,7 @@ fun PlayerPanel(
             edgeDepth = com.music.zenith.data.settings.GlassBarMetrics.layout.edgeDepth,
         )
         glassOn -> Modifier
-        glassNeeded -> Modifier.background(MaterialTheme.colorScheme.surface, shape)
+        glassNeeded -> com.music.zenith.ui.components.navFrostModifier(shape, hazeState)
         else -> Modifier
     }
 

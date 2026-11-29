@@ -5722,6 +5722,7 @@ private fun ZenithApp(
                 onNext = { controller?.seekToNextMediaItem() },
                 onPrevious = { controller?.seekToPrevious() },
                 scrimAlpha = PLAYER_SCRIM_ALPHA,
+                hazeState = hazeState,
                 onLaidOut = { size ->
                     playerDock.sheetTravel = size.height.toFloat()
                     playerSheetMotion.laidOut = true

@@ -168,25 +168,11 @@ val haptics = rememberHaptics()
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
     // the three surfaces gets its own glass modifier and so its own shape cache.
     // The theme's own glass tint, as the liquid top bar has it — no white wash.
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val frostedColor = MaterialTheme.colorScheme.surface
     val glassSurface: @Composable () -> Modifier = {
         if (glass) {
             Modifier.liquidGlass(shape = pillShape, edgeDepth = bar.edgeDepth)
         } else {
-            Modifier
-                .clip(pillShape)
-                .then(
-                    if (reduceDynamicBlur || hazeState == null) {
-                        Modifier.background(frostedColor)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.regular(frostedColor),
-                        )
-                    },
-                )
-                .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
+            navFrostModifier(pillShape, hazeState)
         }
     }
 
@@ -661,6 +647,35 @@ fun GlassMiniPlayer(
                 .then(Modifier.liquidGlass(shape = pillShape, edgeDepth = GlassBarMetrics.layout.edgeDepth)),
         )
     }
+}
+
+/**
+ * The non-glass material of the nav bar's surfaces: Haze frost over the page, or a
+ * solid fill under "reduce dynamic blur". Also what the player panel starts from
+ * when it grows out of the pill, so the two are the same surface and the hand-off
+ * does not jump between blur and solid.
+ */
+@OptIn(ExperimentalHazeMaterialsApi::class)
+@Composable
+internal fun navFrostModifier(
+    shape: androidx.compose.ui.graphics.Shape,
+    hazeState: HazeState?,
+): Modifier {
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val color = MaterialTheme.colorScheme.surface
+    return Modifier
+        .clip(shape)
+        .then(
+            if (reduceDynamicBlur || hazeState == null) {
+                Modifier.background(color)
+            } else {
+                Modifier.optimizedHazeEffect(
+                    state = hazeState,
+                    style = HazeMaterials.regular(color),
+                )
+            },
+        )
+        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */
