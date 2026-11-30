@@ -1352,7 +1352,10 @@ private fun ReleaseHeader(
         }
         // White until the logo's colour is read, and wherever there is no logo.
         val playColor by animateColorAsState(
-            targetValue = logoColor?.takeIf { titleLogo != null } ?: Color.White,
+            // Slightly paler than the logo's ink so the buttons don't glare.
+            targetValue = logoColor?.takeIf { titleLogo != null }
+                ?.let { androidx.compose.ui.graphics.lerp(it, Color(0xFFD8D8D8), 0.25f) }
+                ?: Color.White,
             animationSpec = tween(260),
             label = "albumPlayColor",
         )
@@ -2339,7 +2342,7 @@ private fun ActionPill(
     // Black on a light fill, white on a deep one.
     val content = when {
         !filled -> MaterialTheme.colorScheme.onSurface
-        fillColor.luminance() > 0.18f -> Color.Black
+        fillColor.luminance() > 0.3f -> Color.Black
         else -> Color.White
     }
     // Label mengecil bertahap bila tidak muat (font sistem besar, pil sempit).
