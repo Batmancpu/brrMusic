@@ -111,60 +111,7 @@ A calmer identity, from the first frame to the last detail.
 
 **Screenshots:** The previous README contained screenshots captured from Zenith. Those legacy screenshots have been removed rather than presented as evidence of the new brrMusic interface. Verified screenshots from an installed release can be added after device testing.
 
-</details>
-
-<details open>
-<summary><b>Accounts and connections</b></summary>
-
-- Sign in with Google for personalized content.
-- Spotify integration for your playlists and Liked Songs.
-- Discord Rich Presence, plus scrobbling to Last.fm and ListenBrainz.
-- Listen Together for listening in sync with friends.
-- Pluggable module sources you can add, edit and test.
-
-</details>
-
-<details open>
-<summary><b>Controls</b></summary>
-
-- Separate audio quality for Wi-Fi and mobile data.
-- Playback speed from 0.5× to 2.0×, skip silence, sleep timer and system equalizer.
-- Stats for nerds: codec, bit depth and sample rate on the player screen.
-
-</details>
-
----
-
-## What's different from BitChord
-
-Zenith is my personal fork of [BitChord](https://github.com/kushagrasinghx/BitChord), rebuilt as an Android-only app with its own identity, interface and release pipeline.
-
----
-
-## Community
-
-Join the discussion, share feedback or ask for help on [r/ZenithMusic](https://www.reddit.com/r/ZenithMusic/s/gN6chb7onR). Bug reports and feature requests are still welcome as [GitHub issues](../../issues).
-
----
-
-## Credits
-
-Zenith is built on top of [BitChord](https://github.com/kushagrasinghx/BitChord) by [kushagrasinghx](https://github.com/kushagrasinghx) and its contributors. Thank you for the foundation.
-
-- **Canvas:** [Boidu](https://github.com/boidushya/artwork.boidu.dev) and [m8tec](https://github.com/m8tec/apple-music-animated-artworks).
-- **LiquidFlow** lyric effect: inspired by [Mochy Music](https://github.com/realidkroo/Mochy-Music) by [realidkroo](https://github.com/realidkroo).
-
----
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=rezapranata089-bit%2FZenith&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=rezapranata089-bit/Zenith&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=rezapranata089-bit/Zenith&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=rezapranata089-bit/Zenith&type=date&legend=top-left" />
- </picture>
-</a>
+## Install
 
 <div align="center">
 
