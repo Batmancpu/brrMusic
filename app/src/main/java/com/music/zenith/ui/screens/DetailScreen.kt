@@ -1961,11 +1961,16 @@ private fun AlbumTitleLogo(
     var attempt by remember(logo.imageUrl) { mutableIntStateOf(0) }
     var failed by remember(logo.imageUrl) { mutableStateOf(false) }
     val isSvg = logo.format == "svg"
+    val isGif = logo.format == "gif"
     val aspect = logo.aspect.coerceIn(0.4f, 6f)
     val request = remember(logo.imageUrl, attempt) {
         ImageRequest.Builder(context).data(logo.imageUrl).apply {
             if (isSvg) {
                 size(SVG_DECODE_WIDTH, (SVG_DECODE_WIDTH / aspect).roundToInt())
+            } else if (isGif) {
+                // A transformation or pixel access would flatten the GIF to
+                // a single frame, so it is decoded as-is and left animated.
+                size(coil3.size.Size.ORIGINAL)
             } else {
                 size(coil3.size.Size.ORIGINAL)
                 transformations(AlbumLogoPaperTransformation)

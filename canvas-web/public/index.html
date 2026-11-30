@@ -255,7 +255,7 @@
           </div>
           <span class="swap">Change image</span>
         </label>
-        <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+        <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" hidden>
       </div>
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
       <div id="artOpts" class="optCard" hidden>
@@ -683,15 +683,16 @@ const KIND_UI = {
   album: {
     title: "New Album Logo",
     info: "Album info",
-    drop: "PNG, JPG, WebP or SVG",
-    hint: "Use the album's title logo. A white background is removed automatically; a transparent PNG works best. After admin approval it replaces the default one."
+    drop: "PNG, JPG, WebP, SVG or GIF",
+    hint: "Use the album's title logo. A white background is removed automatically; a transparent PNG works best. An animated GIF is kept as is, so use one with a transparent background. After admin approval it replaces the default one."
   }
 };
 const ART_ERRORS = {
   unreadable: "Image could not be read",
   scan: "This does not look like a signature on white paper. Use a clear scan or a transparent PNG.",
   empty: "No ink was found in the image",
-  sparse: "Almost nothing is drawn in this image. Use a bigger, bolder one."
+  sparse: "Almost nothing is drawn in this image. Use a bigger, bolder one.",
+  badgif: "This GIF could not be read"
 };
 
 // "A, B & C" -> "A": a signature belongs to one artist.
@@ -998,6 +999,21 @@ async function processArtwork(file, forKind) {
   return fitPng(cropped.canvas);
 }
 
+const isGif = (f) => f.type === "image/gif" || /\.gif$/i.test(f.name || "");
+
+// An album logo GIF is sent untouched so its animation survives; only the
+// header is read here. The server checks the real header again.
+async function gifInfo(file) {
+  const head = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+  const sig = String.fromCharCode(...head.slice(0, 6));
+  if (head.length < 10 || (sig !== "GIF87a" && sig !== "GIF89a")) throw new Error("badgif");
+  const width = head[6] | (head[7] << 8);
+  const height = head[8] | (head[9] << 8);
+  if (!width || !height) throw new Error("badgif");
+  $("keyNote").textContent = "Background removal is skipped for animated GIFs.";
+  return { blob: file, width, height, gif: true };
+}
+
 function renderChecks(rows) {
   const list = $("checks");
   list.innerHTML = "";
@@ -1021,13 +1037,13 @@ $("artFile").onchange = async () => {
   if (!file) { setArtPreview(null); return; }
   $("status").textContent = "Processing...";
   try {
-    const out = await processArtwork(file, forKind);
+    const out = forKind === "album" && isGif(file) ? await gifInfo(file) : await processArtwork(file, forKind);
     if (forKind !== kind) return;
     setArtPreview(out.blob);
     const rules = ART_RULES[forKind];
     const aspect = out.width / out.height;
     const allOk = renderChecks([
-      ["Converted to PNG", true],
+      [out.gif ? "Animated GIF kept as is" : "Converted to PNG", true],
       ["Size " + out.width + "x" + out.height + " (width " + rules.minW + " to " + rules.maxW + ", height " + rules.minH + " to " + rules.maxH + ")",
         out.width >= rules.minW && out.width <= rules.maxW && out.height >= rules.minH && out.height <= rules.maxH],
       ["Shape " + aspect.toFixed(1) + " : 1 (" + rules.minAspect + " to " + rules.maxAspect + ")",
@@ -1035,7 +1051,7 @@ $("artFile").onchange = async () => {
       ["File " + (out.blob.size / 1048576).toFixed(2) + " MB (max 1 MB)", out.blob.size <= ART_MAX_BYTES]
     ]);
     $("status").textContent = "";
-    if (allOk) { picked = { blob: out.blob, width: out.width, height: out.height }; updateSend(); }
+    if (allOk) { picked = { blob: out.blob, width: out.width, height: out.height, gif: !!out.gif }; updateSend(); }
   } catch (error) {
     if (forKind !== kind) return;
     setArtPreview(null);
@@ -1071,7 +1087,7 @@ async function sendArtwork() {
   $("send").disabled = true;
   $("status").textContent = "Uploading...";
   try {
-    const name = await uploadVideo(picked.blob, kind);
+    const name = await uploadVideo(picked.blob, kind, picked.gif);
     await api("upload", {
       action: "submit",
       kind,
@@ -1200,8 +1216,8 @@ function inspect(file) {
   });
 }
 
-async function uploadVideo(file, kind) {
-  const ticket = await api("upload", kind ? { action: "ticket", kind } : { action: "ticket" });
+async function uploadVideo(file, kind, gif) {
+  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : "png" } : { action: "ticket" });
   if (DEV && ticket.name === "dev.mp4") return ticket.name;
   if (!ticket.uploadUrl || !ticket.name) throw new Error("upload permission was not granted");
   const prog = $("prog");
@@ -1212,7 +1228,7 @@ async function uploadVideo(file, kind) {
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", ticket.uploadUrl);
-      xhr.setRequestHeader("Content-Type", kind ? "image/png" : "video/mp4");
+      xhr.setRequestHeader("Content-Type", kind ? (gif ? "image/gif" : "image/png") : "video/mp4");
       xhr.setRequestHeader("cache-control", "max-age=31536000");
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable) return;

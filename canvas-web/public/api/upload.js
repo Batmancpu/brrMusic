@@ -353,6 +353,16 @@ async function pngSize(url) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
+// GIF width and height are little-endian 16-bit fields right after the signature.
+async function gifSize(url) {
+  const res = await fetch(url, { headers: { Range: "bytes=0-31" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return null;
+  const buf = Buffer.from(await res.arrayBuffer());
+  const sig = buf.toString("ascii", 0, 6);
+  if (buf.length < 10 || (sig !== "GIF87a" && sig !== "GIF89a")) return null;
+  return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
+}
+
 // Rejected and never-approved artworks go away like canvases do.
 async function purgeArtworks(headers) {
   const res = await fetch(FS + ":runQuery", {
@@ -379,7 +389,7 @@ async function purgeArtworks(headers) {
     const rejected = f.status && f.status.stringValue === "rejected";
     if (!created || created > Date.now() - (rejected ? REJECTED_TTL_MS : STALE_TTL_MS)) continue;
     const name = (f.url && f.url.stringValue ? f.url.stringValue : "").split("/").pop();
-    if (!/^\d+-[0-9a-f-]{36}\.png$/.test(name)) continue;
+    if (!/^\d+-[0-9a-f-]{36}\.(png|gif)$/.test(name)) continue;
     const gone = await fetch(
       "https://firestore.googleapis.com/v1/" + doc.name + "?currentDocument.updateTime=" + encodeURIComponent(doc.updateTime),
       { method: "DELETE", headers, signal: AbortSignal.timeout(8000) }
@@ -430,7 +440,7 @@ async function purgeArtworkOrphans(headers, cutoff) {
     for (const file of files) {
       if (removed >= 5) break;
       const name = String(file.name || "");
-      if (!/^\d+-[0-9a-f-]{36}\.png$/.test(name) || known.has(name)) continue;
+      if (!/^\d+-[0-9a-f-]{36}\.(png|gif)$/.test(name) || known.has(name)) continue;
       const made = Date.parse(file.created_at || "");
       if (!made || made > cutoff) continue;
       const gone = await fetch(SUPABASE_URL + "/storage/v1/object/" + ART_BUCKET + "/" + name, {
@@ -474,7 +484,10 @@ async function notifyArtwork(docId, item) {
       });
       return r.json();
     };
-    const sent = await send("sendPhoto", { photo: item.url, caption: text });
+    const animated = /\.gif$/i.test(item.url);
+    const sent = animated
+      ? await send("sendAnimation", { animation: item.url, caption: text })
+      : await send("sendPhoto", { photo: item.url, caption: text });
     if (!sent.ok) await send("sendMessage", { text, disable_web_page_preview: false });
   } catch (error) {}
 }
@@ -484,7 +497,8 @@ async function artworkAction(body, session, used, res, role) {
 
   if (body.action === "ticket") {
     await purgeStale();
-    const name = session.uid + "-" + crypto.randomUUID() + ".png";
+    const ext = kind === "album" && body.ext === "gif" ? "gif" : "png";
+    const name = session.uid + "-" + crypto.randomUUID() + "." + ext;
     const r = await fetch(SUPABASE_URL + "/storage/v1/object/upload/sign/" + ART_BUCKET + "/" + name, {
       method: "POST",
       headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json" },
@@ -499,7 +513,8 @@ async function artworkAction(body, session, used, res, role) {
 
   if (body.action === "submit") {
     const name = String(body.name || "");
-    if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.png$").test(name)) {
+    if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif)$").test(name) ||
+        (name.endsWith(".gif") && kind !== "album")) {
       res.status(400).json({ error: "bad_file" });
       return;
     }
@@ -522,11 +537,12 @@ async function artworkAction(body, session, used, res, role) {
     const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(8000) });
     const size = Number(head.headers.get("content-length") || 0);
     const type = head.headers.get("content-type") || "";
-    if (!head.ok || !size || size > ART_MAX_BYTES || !type.startsWith("image/png")) {
+    const isGif = name.endsWith(".gif");
+    if (!head.ok || !size || size > ART_MAX_BYTES || !type.startsWith(isGif ? "image/gif" : "image/png")) {
       res.status(400).json({ error: "file_invalid" });
       return;
     }
-    const dims = await pngSize(url);
+    const dims = isGif ? await gifSize(url) : await pngSize(url);
     const spec = ART_SPEC[kind];
     const aspect = dims ? dims.width / dims.height : 0;
     if (!dims || dims.width < spec.minW || dims.width > spec.maxW || dims.height < spec.minH ||
@@ -572,7 +588,7 @@ async function artworkAction(body, session, used, res, role) {
           album: { stringValue: album },
           key: { stringValue: key },
           url: { stringValue: url },
-          format: { stringValue: "png" },
+          format: { stringValue: isGif ? "gif" : "png" },
           status: { stringValue: "pending" },
           likes: { integerValue: "0" },
           createdAt: { timestampValue: new Date().toISOString() },

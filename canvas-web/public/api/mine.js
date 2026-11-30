@@ -147,7 +147,7 @@ module.exports = async (req, res) => {
         }).catch(() => {});
       }
       const fileName = str(df.url).split("/").pop();
-      if (/^\d+-[0-9a-f-]{36}\.(mp4|png)$/.test(fileName)) {
+      if (/^\d+-[0-9a-f-]{36}\.(mp4|png|gif)$/.test(fileName)) {
         await fetch(SUPABASE_URL + "/storage/v1/object/" + (coll === "artworks" ? "artwork" : "canvas") + "/" + fileName, {
           method: "DELETE",
           headers: { apikey: process.env.SUPABASE_SECRET_KEY },
