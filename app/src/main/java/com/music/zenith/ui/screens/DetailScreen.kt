@@ -329,6 +329,9 @@ private const val SVG_DECODE_WIDTH = 1600
 private const val ALBUM_LOGO_WIDTH = 0.7f
 private const val ALBUM_LOGO_MAX_HEIGHT_DP = 96
 
+/** A GIF logo is a full 16:9 frame the uploader already framed, so it gets the whole width and a taller cap. */
+private const val ALBUM_GIF_MAX_HEIGHT_DP = 220
+
 private val CREDIT_SEPARATOR = Regex(""",\s|\s&\s|\s(?:x|and|feat\.?|ft\.?|with)\s""", RegexOption.IGNORE_CASE)
 
 /** Whether this reads as several artists credited together rather than one name. */
@@ -2014,8 +2017,9 @@ private fun AlbumTitleLogo(
             }
         },
         modifier = modifier.layout { measurable, constraints ->
-            val widest = constraints.maxWidth * ALBUM_LOGO_WIDTH
-            val height = minOf(widest / aspect, ALBUM_LOGO_MAX_HEIGHT_DP.dp.toPx()).roundToInt()
+            val widest = if (isGif) constraints.maxWidth.toFloat() else constraints.maxWidth * ALBUM_LOGO_WIDTH
+            val maxHeight = (if (isGif) ALBUM_GIF_MAX_HEIGHT_DP else ALBUM_LOGO_MAX_HEIGHT_DP).dp.toPx()
+            val height = minOf(widest / aspect, maxHeight).roundToInt()
             val width = (height * aspect).roundToInt()
             val placeable = measurable.measure(Constraints.fixed(width, height))
             layout(width, height) { placeable.place(0, 0) }
