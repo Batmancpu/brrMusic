@@ -185,6 +185,9 @@
   .drop.art.bgDark { background: #08080b; }
   .drop.art.bgCheck { background: repeating-conic-gradient(#34343a 0% 25%, #232328 0% 50%) 50% / 18px 18px; }
   .drop.art.bgLight { background: #f2f2f6; }
+  #artStage { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #artGifImg { inset: auto; padding: 0; object-fit: fill; max-width: none; pointer-events: none; }
+  #artGrid { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(255,255,255,0.4), rgba(255,255,255,0.4)) center / 1px 100% no-repeat, linear-gradient(rgba(255,255,255,0.4), rgba(255,255,255,0.4)) center / 100% 1px no-repeat; }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
@@ -247,6 +250,9 @@
       <input id="file" type="file" accept="video/mp4" hidden>
       <div id="artBox" hidden>
         <label id="artDrop" class="drop art bgCheck" for="artFile">
+          <img id="artGifImg" alt="" hidden>
+          <canvas id="artStage" hidden></canvas>
+          <div id="artGrid" hidden></div>
           <img id="artPreview" alt="" hidden>
           <div id="artDropHint" class="dropHint">
             <div class="plusBig">+</div>
@@ -263,6 +269,10 @@
         <label class="optRow keyRow" hidden><span>Remove background</span><input id="optBg" type="checkbox" checked></label>
         <label class="optRow keyRow" hidden><span>Strength</span><input id="optTol" type="range" min="0" max="100" value="35"></label>
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
+        <div id="artEdit" hidden>
+          <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
+          <div class="optRow"><span>Position</span><div class="chips"><button id="artCenter" type="button">Center</button><button id="artReset" type="button">Reset</button><button id="artGridBtn" type="button" class="on">Grid</button></div></div>
+        </div>
       </div>
       <p id="keyNote" class="hint"></p>
       <p id="artRules" class="hint" hidden></p>
@@ -716,6 +726,10 @@ let artUrl = "";
 function setArtPreview(blob) {
   const img = $("artPreview");
   if (artUrl) { URL.revokeObjectURL(artUrl); artUrl = ""; }
+  $("artStage").hidden = true;
+  $("artGifImg").hidden = true;
+  $("artGrid").hidden = true;
+  $("artEdit").hidden = true;
   if (!blob) {
     img.removeAttribute("src");
     img.hidden = true;
@@ -978,6 +992,8 @@ async function svgImage(file) {
 }
 
 async function processArtwork(file, forKind) {
+  const srcKey = [file.name, file.size, file.lastModified, forKind, artBgState.on, artBgState.tol, artBgState.holes].join("|");
+  if (forKind === "album" && artSrc && srcKey === artSrcKey) return composeArt();
   const img = isSvg(file) ? await svgImage(file) : await readImage(file);
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
@@ -999,6 +1015,11 @@ async function processArtwork(file, forKind) {
   const cropped = cropToInk(cv);
   if (!cropped) throw new Error("empty");
   if (cropped.coverage < 0.004) throw new Error("sparse");
+  if (forKind === "album") {
+    artSrc = cropped.canvas;
+    artSrcKey = srcKey;
+    return composeArt();
+  }
   return fitPng(cropped.canvas);
 }
 
@@ -1014,8 +1035,14 @@ async function gifInfo(file) {
   const width = head[6] | (head[7] << 8);
   const height = head[8] | (head[9] << 8);
   if (!width || !height) throw new Error("badgif");
-  $("keyNote").textContent = "Background removal is skipped for animated GIFs.";
-  return { blob: file, width, height, gif: true };
+  $("keyNote").textContent = "Background removal is skipped for animated GIFs. Drag to move, zoom out to add room.";
+  const key = [file.name, file.size, file.lastModified].join("|");
+  if (!artGif || artGif.key !== key) {
+    if (artGif) URL.revokeObjectURL(artGif.url);
+    const fit = 0.96 * Math.min(16 / width, 9 / height);
+    artGif = { key, buf: await file.arrayBuffer(), w: width, h: height, url: URL.createObjectURL(file), zMin: Math.min(1, 1 / (fit * 150)) };
+  }
+  return composeGif();
 }
 
 function renderChecks(rows) {
@@ -1043,7 +1070,7 @@ $("artFile").onchange = async () => {
   try {
     const out = forKind === "album" && isGif(file) ? await gifInfo(file) : await processArtwork(file, forKind);
     if (forKind !== kind) return;
-    setArtPreview(out.blob);
+    if (forKind !== "album") setArtPreview(out.blob); else showArtStage(out.gif);
     const rules = ART_RULES[forKind];
     const aspect = out.width / out.height;
     const allOk = renderChecks([
@@ -1077,6 +1104,183 @@ function reprocessArt() {
 $("optBg").onchange = () => { artBgState.on = $("optBg").checked; reprocessArt(); };
 $("optTol").oninput = () => { artBgState.tol = Number($("optTol").value); reprocessArt(); };
 $("optHoles").onchange = () => { artBgState.holes = $("optHoles").checked; reprocessArt(); };
+
+// Album logo placement: the ink image sits on a fixed 16:9 transparent frame
+// that the user pans and zooms; the frame is what gets baked into the PNG.
+const artStage = $("artStage");
+const ART_FRAME_W = 1280;
+const ART_FRAME_H = 720;
+const ART_SNAP = 0.015;
+const artView = { x: 0, y: 0, z: 1 };
+let artSrc = null;
+let artSrcKey = "";
+let artGridOn = true;
+let artDrag = null;
+let artGif = null;
+let artIsGif = false;
+
+// A GIF is never re-encoded: the logical screen is enlarged to a 16:9 frame
+// and every frame's left/top is shifted, so the animation stays untouched.
+function gifLayout() {
+  const g = artGif;
+  const fit = 0.96 * Math.min(16 / g.w, 9 / g.h);
+  const z = Math.min(1, Math.max(artView.z, g.zMin));
+  const t = Math.max(1 / (z * fit), g.w / 16, g.h / 9);
+  const fw = Math.ceil(16 * t);
+  const fh = Math.ceil(9 * t);
+  const ox = Math.round(Math.min(fw - g.w, Math.max(0, (fw - g.w) / 2 + artView.x * fw)));
+  const oy = Math.round(Math.min(fh - g.h, Math.max(0, (fh - g.h) / 2 + artView.y * fh)));
+  return { fw, fh, ox, oy };
+}
+
+function drawGifPreview() {
+  if (!artGif) return;
+  const lay = gifLayout();
+  const img = $("artGifImg");
+  img.style.left = (lay.ox / lay.fw * 100) + "%";
+  img.style.top = (lay.oy / lay.fh * 100) + "%";
+  img.style.width = (artGif.w / lay.fw * 100) + "%";
+  img.style.height = (artGif.h / lay.fh * 100) + "%";
+}
+
+function patchGif(buf, lay) {
+  const d = new Uint8Array(buf.slice(0));
+  d[6] = lay.fw & 255; d[7] = lay.fw >> 8;
+  d[8] = lay.fh & 255; d[9] = lay.fh >> 8;
+  let p = 13;
+  if (d[10] & 0x80) p += 3 * (1 << ((d[10] & 7) + 1));
+  while (p < d.length) {
+    const b = d[p];
+    if (b === 0x3b) break;
+    if (b === 0x21) {
+      p += 2;
+      while (p < d.length && d[p]) p += d[p] + 1;
+      p += 1;
+    } else if (b === 0x2c) {
+      const left = (d[p + 1] | (d[p + 2] << 8)) + lay.ox;
+      const top = (d[p + 3] | (d[p + 4] << 8)) + lay.oy;
+      d[p + 1] = left & 255; d[p + 2] = left >> 8;
+      d[p + 3] = top & 255; d[p + 4] = top >> 8;
+      const packed = d[p + 9];
+      p += 10;
+      if (packed & 0x80) p += 3 * (1 << ((packed & 7) + 1));
+      p += 1;
+      while (p < d.length && d[p]) p += d[p] + 1;
+      p += 1;
+    } else break;
+  }
+  return d;
+}
+
+function composeGif() {
+  const lay = gifLayout();
+  return { blob: new Blob([patchGif(artGif.buf, lay)], { type: "image/gif" }), width: lay.fw, height: lay.fh, gif: true };
+}
+
+function drawArtFrame(cv) {
+  if (artIsGif) {
+    if (cv === artStage) drawGifPreview();
+    return;
+  }
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!artSrc) return;
+  const k = Math.min(cv.width * 0.96 / artSrc.width, cv.height * 0.96 / artSrc.height) * artView.z;
+  const w = artSrc.width * k;
+  const h = artSrc.height * k;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(artSrc, cv.width / 2 + artView.x * cv.width - w / 2, cv.height / 2 + artView.y * cv.height - h / 2, w, h);
+}
+
+function composeArt() {
+  const frame = document.createElement("canvas");
+  frame.width = ART_FRAME_W;
+  frame.height = ART_FRAME_H;
+  drawArtFrame(frame);
+  return fitPng(frame);
+}
+
+function showArtStage(gif) {
+  artIsGif = !!gif;
+  const gi = $("artGifImg");
+  if (artIsGif) {
+    if (gi.dataset.key !== artGif.key) { gi.src = artGif.url; gi.dataset.key = artGif.key; }
+    gi.hidden = false;
+    $("optZoom").min = Math.ceil(artGif.zMin * 100);
+    $("optZoom").max = 100;
+  } else {
+    gi.hidden = true;
+    $("optZoom").min = 20;
+    $("optZoom").max = 400;
+  }
+  if (artUrl) { URL.revokeObjectURL(artUrl); artUrl = ""; }
+  $("artPreview").hidden = true;
+  $("artDropHint").hidden = true;
+  artStage.width = ART_FRAME_W;
+  artStage.height = ART_FRAME_H;
+  artStage.hidden = false;
+  $("artGrid").hidden = !artGridOn;
+  $("artEdit").hidden = false;
+  drawArtFrame(artStage);
+}
+
+function setArtZoom(z) {
+  artView.z = Math.min(artIsGif ? 1 : 4, Math.max(artIsGif ? artGif.zMin : 0.2, z));
+  $("optZoom").value = Math.round(artView.z * 100);
+  drawArtFrame(artStage);
+  reprocessArt();
+}
+
+$("artFile").addEventListener("change", () => {
+  artView.x = 0;
+  artView.y = 0;
+  artView.z = 1;
+  $("optZoom").value = 100;
+});
+$("artDrop").addEventListener("click", (e) => {
+  if (!artStage.hidden && !e.target.closest(".swap")) e.preventDefault();
+});
+artStage.onpointerdown = (e) => {
+  artStage.setPointerCapture(e.pointerId);
+  artDrag = { px: e.clientX, py: e.clientY, x: artView.x, y: artView.y };
+};
+artStage.onpointermove = (e) => {
+  if (!artDrag) return;
+  const r = artStage.getBoundingClientRect();
+  const x = Math.max(-0.5, Math.min(0.5, artDrag.x + (e.clientX - artDrag.px) / r.width));
+  const y = Math.max(-0.5, Math.min(0.5, artDrag.y + (e.clientY - artDrag.py) / r.height));
+  artView.x = Math.abs(x) < ART_SNAP ? 0 : x;
+  artView.y = Math.abs(y) < ART_SNAP ? 0 : y;
+  drawArtFrame(artStage);
+};
+const artDragEnd = () => {
+  if (!artDrag) return;
+  artDrag = null;
+  reprocessArt();
+};
+artStage.onpointerup = artDragEnd;
+artStage.onpointercancel = artDragEnd;
+artStage.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  setArtZoom(artView.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+}, { passive: false });
+$("optZoom").oninput = () => setArtZoom(Number($("optZoom").value) / 100);
+$("artCenter").onclick = () => {
+  artView.x = 0;
+  artView.y = 0;
+  drawArtFrame(artStage);
+  reprocessArt();
+};
+$("artReset").onclick = () => {
+  artView.x = 0;
+  artView.y = 0;
+  setArtZoom(1);
+};
+$("artGridBtn").onclick = () => {
+  artGridOn = !artGridOn;
+  $("artGridBtn").classList.toggle("on", artGridOn);
+  $("artGrid").hidden = !artGridOn;
+};
 for (const chip of document.querySelectorAll("#bgChips button")) {
   chip.onclick = () => {
     for (const other of document.querySelectorAll("#bgChips button")) other.classList.toggle("on", other === chip);
