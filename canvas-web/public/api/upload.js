@@ -497,6 +497,10 @@ async function artworkAction(body, session, used, res, role) {
 
   if (body.action === "ticket") {
     await purgeStale();
+    if (body.ext === "gif" && role !== "admin") {
+      res.status(403).json({ error: "gif_admin_only" });
+      return;
+    }
     const ext = kind === "album" && body.ext === "gif" ? "gif" : "png";
     const name = session.uid + "-" + crypto.randomUUID() + "." + ext;
     const r = await fetch(SUPABASE_URL + "/storage/v1/object/upload/sign/" + ART_BUCKET + "/" + name, {
@@ -513,6 +517,10 @@ async function artworkAction(body, session, used, res, role) {
 
   if (body.action === "submit") {
     const name = String(body.name || "");
+    if (name.endsWith(".gif") && role !== "admin") {
+      res.status(403).json({ error: "gif_admin_only" });
+      return;
+    }
     if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif)$").test(name) ||
         (name.endsWith(".gif") && kind !== "album")) {
       res.status(400).json({ error: "bad_file" });

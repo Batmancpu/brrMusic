@@ -255,7 +255,7 @@
           </div>
           <span class="swap">Change image</span>
         </label>
-        <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" hidden>
+        <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
       </div>
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
       <div id="artOpts" class="optCard" hidden>
@@ -439,6 +439,7 @@ function refreshRole() {
     const next = !!(d && d.admin);
     if (next !== isAdmin) {
       isAdmin = next;
+      $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
       if (feedLoaded) renderFeed();
     }
   }).catch(() => {});
@@ -683,8 +684,8 @@ const KIND_UI = {
   album: {
     title: "New Album Logo",
     info: "Album info",
-    drop: "PNG, JPG, WebP, SVG or GIF",
-    hint: "Use the album's title logo. A white background is removed automatically; a transparent PNG works best. An animated GIF is kept as is, so use one with a transparent background. After admin approval it replaces the default one."
+    drop: "PNG, JPG, WebP or SVG",
+    hint: "Use the album's title logo. A white background is removed automatically; a transparent PNG works best. After admin approval it replaces the default one."
   }
 };
 const ART_ERRORS = {
@@ -692,7 +693,8 @@ const ART_ERRORS = {
   scan: "This does not look like a signature on white paper. Use a clear scan or a transparent PNG.",
   empty: "No ink was found in the image",
   sparse: "Almost nothing is drawn in this image. Use a bigger, bolder one.",
-  badgif: "This GIF could not be read"
+  badgif: "This GIF could not be read",
+  gifadmin: "GIF upload is admin only for now"
 };
 
 // "A, B & C" -> "A": a signature belongs to one artist.
@@ -1004,6 +1006,7 @@ const isGif = (f) => f.type === "image/gif" || /\.gif$/i.test(f.name || "");
 // An album logo GIF is sent untouched so its animation survives; only the
 // header is read here. The server checks the real header again.
 async function gifInfo(file) {
+  if (!isAdmin) throw new Error("gifadmin");
   const head = new Uint8Array(await file.slice(0, 10).arrayBuffer());
   const sig = String.fromCharCode(...head.slice(0, 6));
   if (head.length < 10 || (sig !== "GIF87a" && sig !== "GIF89a")) throw new Error("badgif");
