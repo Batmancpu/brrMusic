@@ -44,6 +44,15 @@
   .feedSearch { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); left: 14px; right: 14px; z-index: 5; }
   .feedSearch input { display: block; width: 100%; margin: 0; padding: 9px 14px 9px 38px; font: inherit; color: var(--text); border: 0; border-radius: 10px; outline: none; background: rgba(120,120,128,0.32) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9aab' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center / 17px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .feedMsg { position: absolute; top: 50%; left: 0; right: 0; margin: 0; text-align: center; color: var(--muted); pointer-events: none; }
+  .seg.admSeg { position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); left: 14px; right: 14px; z-index: 5; grid-template-columns: repeat(4, 1fr); margin: 0; background: rgba(40,40,46,0.88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .admList { position: absolute; inset: 0; z-index: 4; overflow-y: auto; overscroll-behavior: contain; padding: calc(100px + env(safe-area-inset-top, 0px)) 0 16px; background: #000; }
+  .admList .note { text-align: center; padding: 8px 16px; }
+  .admList .artCell { cursor: pointer; }
+  .admUsers { padding: 0 12px; }
+  .admUser { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; width: 100%; margin: 0 0 8px; padding: 10px 12px; border-radius: 14px; text-align: left; background: var(--card); }
+  .admUser i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; font-style: normal; font-size: 18px; font-weight: 700; color: #fff; background: var(--accent); }
+  .admUser b { display: block; font-size: 15px; font-weight: 600; }
+  .admUser span { display: block; color: var(--muted); font-size: 12.5px; }
   .gateBox { position: relative; z-index: 2; display: grid; justify-items: center; gap: 10px; width: min(86%, 320px); text-align: center; }
   .gateBox b { font-size: 20px; font-weight: 700; }
   .gateBox span { color: var(--muted); font-size: 14px; }
@@ -293,6 +302,13 @@
 
   <section id="browse" hidden>
     <div class="feedSearch"><input id="qSearch" placeholder="Search title or artist"></div>
+    <div id="admSeg" class="seg admSeg" hidden>
+      <button type="button" class="on" data-mode="canvas">Canvas</button>
+      <button type="button" data-mode="signature">Signature</button>
+      <button type="button" data-mode="album">Logo</button>
+      <button type="button" data-mode="user">User</button>
+    </div>
+    <div id="admList" class="admList" hidden></div>
     <div id="feed" class="feed"></div>
     <p id="findStatus" class="feedMsg"></p>
   </section>
@@ -444,11 +460,12 @@ function session() {
 let isAdmin = false;
 
 function refreshRole() {
-  if (!session()) { isAdmin = false; return; }
+  if (!session()) { isAdmin = false; syncAdminSearch(); return; }
   api("mine", { action: "role" }).then((d) => {
     const next = !!(d && d.admin);
     if (next !== isAdmin) {
       isAdmin = next;
+      syncAdminSearch();
       $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
       if (feedLoaded) renderFeed();
     }
@@ -1813,7 +1830,147 @@ function renderFeed() {
   }
   if (locked) feed.appendChild(gateSlide());
 }
-$("qSearch").oninput = renderFeed;
+$("qSearch").oninput = () => {
+  if (admMode !== "canvas") { admSearchSoon(); return; }
+  renderFeed();
+};
+
+var admMode = "canvas";
+var admTimer = 0;
+var admRun = 0;
+
+const ADM_HINT = {
+  canvas: "Search title or artist",
+  signature: "Search signature by artist",
+  album: "Search album logo by artist or album",
+  user: "Search user by name or ID"
+};
+
+function syncAdminSearch() {
+  $("admSeg").hidden = !isAdmin;
+  if (!isAdmin && admMode && admMode !== "canvas") setAdmMode("canvas");
+}
+
+function setAdmMode(mode) {
+  admMode = mode;
+  admRun++;
+  clearTimeout(admTimer);
+  for (const b of document.querySelectorAll("#admSeg button")) b.classList.toggle("on", b.dataset.mode === mode);
+  $("qSearch").placeholder = ADM_HINT[mode];
+  $("qSearch").value = "";
+  $("admList").innerHTML = "";
+  $("admList").hidden = mode === "canvas";
+  $("feed").hidden = mode !== "canvas";
+  if (mode === "canvas") renderFeed();
+  else { $("findStatus").textContent = ""; admSearch(); }
+}
+
+for (const b of document.querySelectorAll("#admSeg button")) {
+  b.onclick = () => { if (b.dataset.mode !== admMode) setAdmMode(b.dataset.mode); };
+}
+
+function admSearchSoon() {
+  clearTimeout(admTimer);
+  admTimer = setTimeout(admSearch, 300);
+}
+
+function admNote(text) {
+  const p = document.createElement("p");
+  p.className = "note";
+  p.textContent = text;
+  return p;
+}
+
+async function admSearch() {
+  if (!isAdmin) return;
+  const run = ++admRun;
+  const mode = admMode;
+  const box = $("admList");
+  box.innerHTML = "";
+  box.appendChild(admNote("Searching..."));
+  try {
+    const data = await api("mine", { action: "find", type: mode, q: $("qSearch").value.trim() });
+    if (run !== admRun) return;
+    box.innerHTML = "";
+    const items = data.items || [];
+    if (!items.length) { box.appendChild(admNote("No results.")); return; }
+    box.appendChild(mode === "user" ? admUserList(items) : admArtGrid(items));
+  } catch (error) {
+    if (run !== admRun) return;
+    box.innerHTML = "";
+    box.appendChild(admNote("Failed to load: " + error.message));
+  }
+}
+
+function admUserList(items) {
+  const wrap = document.createElement("div");
+  wrap.className = "admUsers";
+  for (const u of items) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "admUser";
+    const av = document.createElement("i");
+    av.textContent = (u.name || "Z").slice(0, 1).toUpperCase();
+    const txt = document.createElement("div");
+    const nm = document.createElement("b");
+    nm.textContent = u.name || u.uid;
+    const sub = document.createElement("span");
+    sub.textContent = "ID " + u.uid + " \u00B7 " + u.canvases + " canvases \u00B7 " + u.artworks + " images";
+    txt.append(nm, sub);
+    row.append(av, txt);
+    row.onclick = () => openUser(u.uid, u.name || "");
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
+function admArtGrid(items) {
+  const grid = document.createElement("div");
+  grid.className = "artGrid";
+  const labels = { approved: "Approved", pending: "Pending", rejected: "Rejected" };
+  for (const it of items) {
+    const cell = document.createElement("div");
+    cell.className = "artCell";
+    const img = document.createElement("img");
+    img.src = it.url;
+    img.alt = "";
+    img.loading = "lazy";
+    const cap = document.createElement("span");
+    cap.className = "artCap";
+    cap.textContent = (it.kind === "album" ? it.album + " \u00B7 " : "") + it.artist + (it.uname ? " \u00B7 @" + it.uname : "");
+    cell.append(img, cap);
+    if (it.status && it.status !== "approved") {
+      const badge = document.createElement("span");
+      badge.className = "badge " + it.status;
+      badge.textContent = labels[it.status] || it.status;
+      cell.appendChild(badge);
+    }
+    if (it.uid) cell.onclick = () => openUser(it.uid, it.uname || "");
+    const del = document.createElement("button");
+    del.className = "delBtn";
+    del.setAttribute("aria-label", "Delete");
+    del.textContent = "\u00D7";
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      const sure = await askConfirm({
+        title: "Delete this image?",
+        text: "Admin action. It will be permanently removed.",
+        ok: "Delete"
+      });
+      if (!sure) return;
+      del.disabled = true;
+      try {
+        await api("mine", { action: "delete", id: it.id, coll: "artworks" });
+        cell.remove();
+      } catch (error) {
+        del.disabled = false;
+      }
+    };
+    cell.appendChild(del);
+    grid.appendChild(cell);
+  }
+  return grid;
+}
 
 function gateSlide() {
   const box = document.createElement("div");

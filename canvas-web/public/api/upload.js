@@ -278,9 +278,9 @@ async function notifyGroup(docId, item) {
     const base = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN;
     const text = "\uD83C\uDFAC <b>New canvas awaiting approval</b>\n\n" +
       "<b>Title:</b> " + esc(item.song) + "\n" +
-      "<b>Artist:</b> " + esc(item.artist) + "\n" +
-      "<b>Album:</b> " + esc(item.album || "-") + "\n" +
-      "<b>Uploader:</b> " + esc(item.uname || "-") + "\n" +
+      "<b>Artist:</b> <code>" + esc(item.artist) + "</code>\n" +
+      "<b>Album:</b> <code>" + esc(item.album || "-") + "</code>\n" +
+      "<b>Uploader:</b> <code>" + esc(item.uname || "-") + "</code>\n" +
       "<b>Duration:</b> " + item.duration + " seconds\n\n" +
       '<a href="' + esc(item.url) + '">Open video</a>';
     const common = {
@@ -460,9 +460,9 @@ async function notifyArtwork(docId, item) {
     const base = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN;
     const label = item.kind === "album" ? "album logo" : "signature";
     const text = "\uD83C\uDFA8 <b>New " + label + " awaiting approval</b>\n\n" +
-      "<b>Artist:</b> " + esc(item.artist) + "\n" +
-      (item.kind === "album" ? "<b>Album:</b> " + esc(item.album) + "\n" : "") +
-      "<b>Uploader:</b> " + esc(item.uname || "-") + "\n" +
+      "<b>Artist:</b> <code>" + esc(item.artist) + "</code>\n" +
+      (item.kind === "album" ? "<b>Album:</b> <code>" + esc(item.album) + "</code>\n" : "") +
+      "<b>Uploader:</b> <code>" + esc(item.uname || "-") + "</code>\n" +
       "<b>Size:</b> " + item.width + "x" + item.height + "\n\n" +
       '<a href="' + esc(item.url) + '">Open image</a>';
     const common = {
