@@ -617,7 +617,22 @@ replace_once(MENU, menu_matches[0],
     "                )\n"
     "            }\n",
 )
-replace_once(MENU, "onToggleSpatialAudio != null", "onSetSpatialAudioPreference != null")
+# Upstream added a More-page visibility predicate in addition to the player
+# group predicate. Rename both reviewed references, retaining fail-closed
+# behavior for unknown menu layouts.
+menu_source = read(MENU)
+legacy_predicate = "onToggleSpatialAudio != null"
+more_predicate = "onCopyLog != null || onToggleSpatialAudio != null || onRemoveFromCache != null"
+player_predicate = "showSleepTimer || onLyricsOffset != null || onCopyLog != null || onToggleSpatialAudio != null"
+count = menu_source.count(legacy_predicate)
+if count == 1:
+    replace_once(MENU, legacy_predicate, "onSetSpatialAudioPreference != null")
+elif count == 2 and menu_source.count(more_predicate) == 1 and menu_source.count(player_predicate) == 1:
+    write(MENU, menu_source.replace(legacy_predicate, "onSetSpatialAudioPreference != null"))
+else:
+    raise SystemExit(f"Spatial Audio menu visibility predicates changed beyond reviewed variants: {count}")
+if "onToggleSpatialAudio" in read(MENU):
+    raise SystemExit("Spatial Audio menu still references the retired callback")
 MAIN = "app/src/main/java/com/music/zenith/MainActivity.kt"
 insert_after(MAIN, "import com.music.zenith.data.settings.AppSettings\n", "import com.music.zenith.playback.SpatialAudioPreference\n")
 replace_once(MAIN,
