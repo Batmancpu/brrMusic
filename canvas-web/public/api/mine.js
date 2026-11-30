@@ -176,7 +176,7 @@ module.exports = async (req, res) => {
       return;
     }
     let queryUid = String(session.uid);
-    if (body.action === "user") {
+    if (body.action === "user" || (body.action === "artworks" && body.uid)) {
       const target = String(body.uid || "");
       if (!/^\d{1,20}$/.test(target)) {
         res.status(400).json({ error: "bad_uid" });

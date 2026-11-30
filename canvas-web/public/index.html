@@ -368,6 +368,8 @@
     </div>
     <p id="userStatus" class="note"></p>
     <div id="userList" class="grid"></div>
+    <div id="userArtTitle" class="secTitle" hidden>Signatures and album logos</div>
+    <div id="userArt"></div>
   </section>
 </main>
 
@@ -1924,7 +1926,7 @@ function admUserList(items) {
   return wrap;
 }
 
-function admArtGrid(items) {
+function admArtGrid(items, noOpen) {
   const grid = document.createElement("div");
   grid.className = "artGrid";
   const labels = { approved: "Approved", pending: "Pending", rejected: "Rejected" };
@@ -1945,7 +1947,7 @@ function admArtGrid(items) {
       badge.textContent = labels[it.status] || it.status;
       cell.appendChild(badge);
     }
-    if (it.uid) cell.onclick = () => openUser(it.uid, it.uname || "");
+    if (it.uid && !noOpen) cell.onclick = () => openUser(it.uid, it.uname || "");
     const del = document.createElement("button");
     del.className = "delBtn";
     del.setAttribute("aria-label", "Delete");
@@ -2044,6 +2046,8 @@ async function openUser(uid, name) {
   $("userName").textContent = name || uid;
   $("userAvatar").textContent = (name || "Z").slice(0, 1).toUpperCase();
   $("userList").innerHTML = "";
+  $("userArt").innerHTML = "";
+  $("userArtTitle").hidden = true;
   $("userStatus").textContent = "Loading...";
   if ($("userView").hidden) history.pushState({ zc: current, user: 1 }, "");
   $("userView").hidden = false;
@@ -2103,6 +2107,13 @@ async function openUser(uid, name) {
       cell.appendChild(likeEl);
       $("userList").appendChild(cell);
     });
+    const arts = await api("mine", { action: "artworks", uid }).catch(() => ({ items: [] }));
+    if (run !== userRun) return;
+    const artItems = (arts.items || []).filter((i) => i.kind);
+    $("userArtTitle").hidden = !artItems.length;
+    $("userArt").innerHTML = "";
+    if (artItems.length) $("userArt").appendChild(admArtGrid(artItems, true));
+    if (!data.items.length && artItems.length) $("userStatus").textContent = artItems.length + " images";
   } catch (error) {
     if (run !== userRun) return;
     $("userStatus").textContent = "Failed to load: " + error.message;
@@ -2111,6 +2122,7 @@ async function openUser(uid, name) {
 
 function closeUser() {
   userRun++;
+  $("userArt").innerHTML = "";
   $("userView").hidden = true;
   $("userList").innerHTML = "";
   for (const v of document.querySelectorAll("#feed .slide video")) if (v.getAttribute("src")) v.play().catch(() => {});
