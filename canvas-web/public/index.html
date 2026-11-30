@@ -673,6 +673,7 @@ const ART_RULES = {
 };
 const ART_MAX_SIDE = 1600;
 const ART_MAX_BYTES = 1024 * 1024;
+const ART_GIF_MAX_BYTES = 3 * 1024 * 1024;
 const KIND_UI = {
   canvas: { title: "New Canvas", info: "Song info" },
   signature: {
@@ -1051,7 +1052,7 @@ $("artFile").onchange = async () => {
         out.width >= rules.minW && out.width <= rules.maxW && out.height >= rules.minH && out.height <= rules.maxH],
       ["Shape " + aspect.toFixed(1) + " : 1 (" + rules.minAspect + " to " + rules.maxAspect + ")",
         aspect >= rules.minAspect && aspect <= rules.maxAspect],
-      ["File " + (out.blob.size / 1048576).toFixed(2) + " MB (max 1 MB)", out.blob.size <= ART_MAX_BYTES]
+      ["File " + (out.blob.size / 1048576).toFixed(2) + " MB (max " + (out.gif ? 3 : 1) + " MB)", out.blob.size <= (out.gif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES)]
     ]);
     $("status").textContent = "";
     if (allOk) { picked = { blob: out.blob, width: out.width, height: out.height, gif: !!out.gif }; updateSend(); }

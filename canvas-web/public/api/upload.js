@@ -310,6 +310,7 @@ async function notifyGroup(docId, item) {
 
 const ART_BUCKET = "artwork";
 const ART_MAX_BYTES = 1024 * 1024;
+const ART_GIF_MAX_BYTES = 3 * 1024 * 1024;
 const ART_SPEC = {
   signature: { minW: 150, maxW: 2400, minH: 40, maxH: 1600, minAspect: 0.8, maxAspect: 10 },
   album: { minW: 100, maxW: 2400, minH: 30, maxH: 1600, minAspect: 0.3, maxAspect: 12 }
@@ -546,7 +547,7 @@ async function artworkAction(body, session, used, res, role) {
     const size = Number(head.headers.get("content-length") || 0);
     const type = head.headers.get("content-type") || "";
     const isGif = name.endsWith(".gif");
-    if (!head.ok || !size || size > ART_MAX_BYTES || !type.startsWith(isGif ? "image/gif" : "image/png")) {
+    if (!head.ok || !size || size > (isGif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES) || !type.startsWith(isGif ? "image/gif" : "image/png")) {
       res.status(400).json({ error: "file_invalid" });
       return;
     }
