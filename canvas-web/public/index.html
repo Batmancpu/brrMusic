@@ -1319,7 +1319,7 @@ $("send").onclick = async () => {
       spec_invalid: "Video specifications do not match.",
       file_invalid: "Invalid video file.",
       bad_text: "Title, artist, or album is too long.",
-      duplicate: "You already uploaded a canvas for this song."
+      duplicate: "A canvas for this song already exists."
     };
     $("status").textContent = "Failed: " + (known[error.message] || error.message);
     $("send").disabled = false;
