@@ -138,6 +138,14 @@ module.exports = async (req, res) => {
         { method: "DELETE", headers: dh, signal: AbortSignal.timeout(8000) }
       );
       if (!gone.ok) throw new Error("firestore delete " + gone.status);
+      if (coll === "artworks") {
+        await fetch(FS + "/meta/artworks?updateMask.fieldPaths=v", {
+          method: "PATCH",
+          headers: dh,
+          body: JSON.stringify({ fields: { v: { stringValue: String(Date.now()) } } }),
+          signal: AbortSignal.timeout(8000)
+        }).catch(() => {});
+      }
       const fileName = str(df.url).split("/").pop();
       if (/^\d+-[0-9a-f-]{36}\.(mp4|png)$/.test(fileName)) {
         await fetch(SUPABASE_URL + "/storage/v1/object/" + (coll === "artworks" ? "artwork" : "canvas") + "/" + fileName, {
