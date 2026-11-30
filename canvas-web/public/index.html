@@ -526,7 +526,8 @@ function endLogin() {
 async function pollLogin(code) {
   const run = ++loginRun;
   const until = Date.now() + 5 * 60 * 1000;
-  loginState("busy", "Waiting for confirmation in Telegram...");
+  let failed = 0;
+  loginState("busy", "Waiting for confirmation in Telegram... Code: " + code.slice(-4).toUpperCase());
   while (run === loginRun && Date.now() < until) {
     await new Promise((r) => setTimeout(r, 2000));
     if (run !== loginRun) return;
@@ -539,10 +540,14 @@ async function pollLogin(code) {
         renderAuth();
         return;
       }
+      failed = 0;
     } catch (error) {
-      endLogin();
-      loginState("err", loginErrors[error.message] || "Login failed: " + error.message);
-      return;
+      failed += 1;
+      if (error.message === "login_expired" || error.message === "bad_code" || failed >= 5) {
+        endLogin();
+        loginState("err", loginErrors[error.message] || "Login failed: " + error.message);
+        return;
+      }
     }
   }
   if (run === loginRun) {
@@ -580,8 +585,8 @@ function liked() {
 }
 
 function norm(text) {
-  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
 let current = "browse";

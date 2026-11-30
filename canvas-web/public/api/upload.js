@@ -14,8 +14,8 @@ function b64u(obj) {
 }
 
 function norm(text) {
-  return String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  return String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
 async function googleToken() {
@@ -119,6 +119,25 @@ async function recentUploads(uid) {
   return active;
 }
 
+async function urlTaken(coll, url) {
+  const token = await googleToken();
+  const res = await fetch(FS + ":runQuery", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: coll }],
+        where: { fieldFilter: { field: { fieldPath: "url" }, op: "EQUAL", value: { stringValue: url } } },
+        limit: 1
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) throw new Error("firestore query " + res.status);
+  const rows = await res.json();
+  return rows.some((row) => row.document);
+}
+
 async function hasDuplicate(uid, key) {
   const token = await googleToken();
   const res = await fetch(FS + ":runQuery", {
@@ -202,6 +221,7 @@ async function purgeStale() {
     }
     await purgeOrphans(headers, cutoff);
     await purgeArtworks(headers);
+    await purgeArtworkOrphans(headers, cutoff);
   } catch (error) {}
 }
 
@@ -388,6 +408,56 @@ async function purgeArtworks(headers) {
   }
 }
 
+async function purgeArtworkOrphans(headers, cutoff) {
+  const res = await fetch(FS + ":runQuery", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "artworks" }],
+        select: { fields: [{ fieldPath: "url" }] },
+        limit: 5000
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) return;
+  const rows = await res.json();
+  if (!Array.isArray(rows) || rows.length >= 5000) return;
+  const known = new Set();
+  for (const row of rows) {
+    const field = row.document && row.document.fields && row.document.fields.url;
+    if (field && field.stringValue) known.add(field.stringValue.split("/").pop());
+  }
+  const storageHeaders = { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json" };
+  let removed = 0;
+  for (let offset = 0; offset < 500 && removed < 5; offset += 100) {
+    const list = await fetch(SUPABASE_URL + "/storage/v1/object/list/" + ART_BUCKET, {
+      method: "POST",
+      headers: storageHeaders,
+      body: JSON.stringify({ prefix: "", limit: 100, offset, sortBy: { column: "created_at", order: "asc" } }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!list.ok) return;
+    const files = await list.json();
+    if (!Array.isArray(files) || !files.length) return;
+    for (const file of files) {
+      if (removed >= 5) break;
+      const name = String(file.name || "");
+      if (!/^\d+-[0-9a-f-]{36}\.png$/.test(name) || known.has(name)) continue;
+      const made = Date.parse(file.created_at || "");
+      if (!made || made > cutoff) continue;
+      const gone = await fetch(SUPABASE_URL + "/storage/v1/object/" + ART_BUCKET + "/" + name, {
+        method: "DELETE",
+        headers: { apikey: process.env.SUPABASE_SECRET_KEY },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (gone.ok) removed += 1;
+    }
+    if (files.length < 100) return;
+  }
+}
+
 async function notifyArtwork(docId, item) {
   try {
     const base = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN;
@@ -423,7 +493,7 @@ async function notifyArtwork(docId, item) {
   } catch (error) {}
 }
 
-async function artworkAction(body, session, used, res) {
+async function artworkAction(body, session, used, res, role) {
   const kind = body.kind;
 
   if (body.action === "ticket") {
@@ -458,6 +528,10 @@ async function artworkAction(body, session, used, res) {
       res.status(409).json({ error: "duplicate" });
       return;
     }
+    if (await urlTaken("artworks", SUPABASE_URL + "/storage/v1/object/public/" + ART_BUCKET + "/" + name)) {
+      res.status(409).json({ error: "duplicate" });
+      return;
+    }
     const url = SUPABASE_URL + "/storage/v1/object/public/" + ART_BUCKET + "/" + name;
     const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(8000) });
     const size = Number(head.headers.get("content-length") || 0);
@@ -487,6 +561,20 @@ async function artworkAction(body, session, used, res) {
       signal: AbortSignal.timeout(8000)
     });
     if (!logged.ok) throw new Error("firestore log " + logged.status);
+    if (role !== "admin") {
+      const loggedDoc = await logged.json();
+      if ((await recentUploads(session.uid)) > DAILY_LIMIT) {
+        try {
+          await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
+            method: "DELETE",
+            headers: { Authorization: "Bearer " + token },
+            signal: AbortSignal.timeout(8000)
+          });
+        } catch (error) {}
+        res.status(429).json({ error: "limit_reached", limit: DAILY_LIMIT });
+        return;
+      }
+    }
     const created = await fetch(FS + "/artworks", {
       method: "POST",
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -559,7 +647,7 @@ module.exports = async (req, res) => {
     }
 
     if (body.kind === "signature" || body.kind === "album") {
-      await artworkAction(body, session, used, res);
+      await artworkAction(body, session, used, res, role);
       return;
     }
 
@@ -595,6 +683,10 @@ module.exports = async (req, res) => {
         res.status(409).json({ error: "duplicate" });
         return;
       }
+      if (await urlTaken("canvases", SUPABASE_URL + "/storage/v1/object/public/canvas/" + name)) {
+        res.status(409).json({ error: "duplicate" });
+        return;
+      }
       const duration = Number(body.duration);
       const width = Number(body.width);
       const height = Number(body.height);
@@ -623,6 +715,20 @@ module.exports = async (req, res) => {
         signal: AbortSignal.timeout(8000)
       });
       if (!logged.ok) throw new Error("firestore log " + logged.status);
+      if (role !== "admin") {
+        const loggedDoc = await logged.json();
+        if ((await recentUploads(session.uid)) > DAILY_LIMIT) {
+          try {
+            await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
+              method: "DELETE",
+              headers: { Authorization: "Bearer " + token },
+              signal: AbortSignal.timeout(8000)
+            });
+          } catch (error) {}
+          res.status(429).json({ error: "limit_reached", limit: DAILY_LIMIT });
+          return;
+        }
+      }
       const created = await fetch(FS + "/canvases", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
