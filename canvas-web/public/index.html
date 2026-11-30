@@ -1092,7 +1092,7 @@ async function sendArtwork() {
       spec_invalid: "Image size does not match the requirements.",
       file_invalid: "Invalid image file.",
       bad_text: "Artist or album is missing or too long.",
-      duplicate: "You already uploaded one for this artist or album. Delete it first to replace it."
+      duplicate: "A signature or album logo for this artist or album already exists."
     };
     $("status").textContent = "Failed: " + (known[error.message] || error.message);
     $("send").disabled = false;

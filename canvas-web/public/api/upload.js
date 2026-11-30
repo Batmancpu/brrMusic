@@ -335,15 +335,7 @@ async function artworkDuplicate(uid, key) {
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId: "artworks" }],
-        where: {
-          compositeFilter: {
-            op: "AND",
-            filters: [
-              { fieldFilter: { field: { fieldPath: "uid" }, op: "EQUAL", value: { stringValue: uid } } },
-              { fieldFilter: { field: { fieldPath: "key" }, op: "EQUAL", value: { stringValue: key } } }
-            ]
-          }
-        },
+        where: { fieldFilter: { field: { fieldPath: "key" }, op: "EQUAL", value: { stringValue: key } } },
         limit: 20
       }
     }),
