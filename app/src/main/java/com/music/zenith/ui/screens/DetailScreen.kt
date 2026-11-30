@@ -1907,6 +1907,38 @@ private fun ArtistHeader(
     }
 }
 
+/**
+ * Top and bottom of the visible rows of a GIF's first frame, as fractions of its
+ * height. Null when nothing can be read or there is nothing worth trimming.
+ */
+private fun gifVisibleRows(bitmap: androidx.compose.ui.graphics.ImageBitmap): Pair<Float, Float>? {
+    val pixels = bitmap.toPixelMap()
+    if (pixels.width <= 0 || pixels.height <= 0) return null
+    val stepX = (pixels.width / 200).coerceAtLeast(1)
+    var first = -1
+    var last = -1
+    for (y in 0 until pixels.height) {
+        var seen = false
+        var x = 0
+        while (x < pixels.width) {
+            if (pixels[x, y].alpha > 0.1f) {
+                seen = true
+                break
+            }
+            x += stepX
+        }
+        if (seen) {
+            if (first < 0) first = y
+            last = y
+        }
+    }
+    if (first < 0) return null
+    val pad = 0.03f
+    val top = (first.toFloat() / pixels.height - pad).coerceAtLeast(0f)
+    val bottom = ((last + 1).toFloat() / pixels.height + pad).coerceAtMost(1f)
+    return if (bottom - top < 0.15f) null else top to bottom
+}
+
 /** Title logo colours already read, so a revisited album starts tinted. */
 private val LogoColors = androidx.compose.runtime.mutableStateMapOf<String, Color>()
 
@@ -1966,6 +1998,9 @@ private fun AlbumTitleLogo(
     val isSvg = logo.format == "svg"
     val isGif = logo.format == "gif"
     val aspect = logo.aspect.coerceIn(0.4f, 6f)
+    // A GIF logo is a 16:9 frame with transparent padding; only its visible rows
+    // should take up room on the page.
+    var gifTrim by remember(logo.imageUrl) { mutableStateOf<Pair<Float, Float>?>(null) }
     val request = remember(logo.imageUrl, attempt) {
         ImageRequest.Builder(context).data(logo.imageUrl).apply {
             if (isSvg) {
@@ -1993,6 +2028,11 @@ private fun AlbumTitleLogo(
     }
     LaunchedEffect(shownImage) {
         val image = shownImage ?: return@LaunchedEffect
+        if (isGif) {
+            gifTrim = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                gifVisibleRows(image.toImageBitmap())
+            }
+        }
         // A vector is drawn in the page's text colour, so it has none of its own.
         if (isSvg) return@LaunchedEffect
         val color = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -2022,8 +2062,15 @@ private fun AlbumTitleLogo(
             val height = minOf(widest / aspect, maxHeight).roundToInt()
             val width = (height * aspect).roundToInt()
             val placeable = measurable.measure(Constraints.fixed(width, height))
-            layout(width, height) { placeable.place(0, 0) }
-        },
+            val trim = gifTrim
+            if (isGif && trim != null) {
+                val top = (trim.first * height).roundToInt()
+                val shown = ((trim.second - trim.first) * height).roundToInt().coerceIn(1, height)
+                layout(width, shown) { placeable.place(0, -top) }
+            } else {
+                layout(width, height) { placeable.place(0, 0) }
+            }
+        }.clipToBounds(),
     )
 }
 
