@@ -6,6 +6,7 @@ const PROJECT_ID = "zenith-canvas-17133";
 const SUPABASE_URL = "https://ljckgisqhlypvszlckvf.supabase.co";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 const DAILY_LIMIT = 3;
+const ART_DAILY_LIMIT = 5;
 const MAX_BYTES = 3 * 1024 * 1024;
 const tokenCache = { value: "", exp: 0 };
 
@@ -76,7 +77,7 @@ async function isMember(userId) {
   return member ? "member" : "";
 }
 
-async function recentUploads(uid) {
+async function recentUploads(uid, type) {
   const token = await googleToken();
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
   const res = await fetch(FS + ":runQuery", {
@@ -102,7 +103,8 @@ async function recentUploads(uid) {
     const field = doc.fields && doc.fields.at;
     const at = field && field.timestampValue ? Date.parse(field.timestampValue) : 0;
     if (at >= since) {
-      active += 1;
+      const t = doc.fields && doc.fields.type && doc.fields.type.stringValue ? doc.fields.type.stringValue : "canvas";
+      if (t === (type || "canvas")) active += 1;
       continue;
     }
     if (removed < 10) {
@@ -491,7 +493,7 @@ async function artworkAction(body, session, used, res, role) {
     });
     if (!r.ok) throw new Error("supabase sign " + r.status);
     const data = await r.json();
-    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: DAILY_LIMIT - used });
+    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: ART_DAILY_LIMIT - used });
     return;
   }
 
@@ -539,7 +541,8 @@ async function artworkAction(body, session, used, res, role) {
       body: JSON.stringify({
         fields: {
           uid: { stringValue: session.uid },
-          at: { timestampValue: new Date().toISOString() }
+          at: { timestampValue: new Date().toISOString() },
+          type: { stringValue: "art" }
         }
       }),
       signal: AbortSignal.timeout(8000)
@@ -547,7 +550,7 @@ async function artworkAction(body, session, used, res, role) {
     if (!logged.ok) throw new Error("firestore log " + logged.status);
     if (role !== "admin") {
       const loggedDoc = await logged.json();
-      if ((await recentUploads(session.uid)) > DAILY_LIMIT) {
+      if ((await recentUploads(session.uid, "art")) > ART_DAILY_LIMIT) {
         try {
           await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
             method: "DELETE",
@@ -555,7 +558,7 @@ async function artworkAction(body, session, used, res, role) {
             signal: AbortSignal.timeout(8000)
           });
         } catch (error) {}
-        res.status(429).json({ error: "limit_reached", limit: DAILY_LIMIT });
+        res.status(429).json({ error: "limit_reached", limit: ART_DAILY_LIMIT });
         return;
       }
     }
@@ -624,9 +627,11 @@ module.exports = async (req, res) => {
       res.status(403).json({ error: "not_member" });
       return;
     }
-    const used = role === "admin" ? 0 : await recentUploads(session.uid);
-    if (role !== "admin" && used >= DAILY_LIMIT) {
-      res.status(429).json({ error: "limit_reached", limit: DAILY_LIMIT });
+    const isArt = body.kind === "signature" || body.kind === "album";
+    const limit = isArt ? ART_DAILY_LIMIT : DAILY_LIMIT;
+    const used = role === "admin" ? 0 : await recentUploads(session.uid, isArt ? "art" : "canvas");
+    if (role !== "admin" && used >= limit) {
+      res.status(429).json({ error: "limit_reached", limit });
       return;
     }
 
@@ -693,7 +698,8 @@ module.exports = async (req, res) => {
         body: JSON.stringify({
           fields: {
             uid: { stringValue: session.uid },
-            at: { timestampValue: new Date().toISOString() }
+            at: { timestampValue: new Date().toISOString() },
+            type: { stringValue: "canvas" }
           }
         }),
         signal: AbortSignal.timeout(8000)
