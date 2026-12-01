@@ -2,6 +2,10 @@ package com.music.zenith.ui.replay
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -113,6 +117,8 @@ private fun StorySoundPlayer(
     val scope = rememberCoroutineScope()
     val silencedNow by rememberUpdatedState(silenced)
     val main by rememberUpdatedState(mainPlayer)
+    // True while the app is not visible: nothing may be heard then.
+    val background = remember { mutableStateOf(false) }
     // Two gains multiplied together: [level] is each clip's own fade in and
     // out, [duck] is the hold/share silence over the top of it.
     val level = remember { Animatable(0f) }
@@ -151,12 +157,28 @@ private fun StorySoundPlayer(
             scope.async { ReplayBestParts.startFor(context, song) }
         }
 
+    // Paused straight from the lifecycle: nothing recomposes while stopped.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                background.value = true
+                player.pause()
+            } else if (event == Lifecycle.Event.ON_START && background.value) {
+                background.value = false
+                if (!silencedNow && player.mediaItemCount > 0) player.play()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     DisposableEffect(player) {
         val resumeMain = main?.isPlaying == true
         if (resumeMain) main?.pause()
         onDispose {
             val last = player.volume
-            val resume = if (resumeMain) main else null
+            val resume = if (resumeMain && !background.value) main else null
             // Outlives the composition on purpose: leaving the Replay must
             // fade the sound out rather than cut it.
             CoroutineScope(Dispatchers.Main.immediate).launch {
@@ -184,7 +206,7 @@ private fun StorySoundPlayer(
             duck.animateTo(0f, tween(DUCK_MS, easing = LinearEasing))
             player.pause()
         } else {
-            if (player.mediaItemCount > 0) player.play()
+            if (player.mediaItemCount > 0 && !background.value) player.play()
             duck.animateTo(1f, tween(DUCK_MS, easing = LinearEasing))
         }
     }
@@ -233,7 +255,7 @@ private fun StorySoundPlayer(
                     )
                 first = false
                 active[0] = key
-                if (playClip(player, level, { silencedNow }, song, source, begin.startMs)) {
+                if (playClip(player, level, { silencedNow || background.value }, song, source, begin.startMs)) {
                     return@LaunchedEffect
                 }
                 active[0] = null

@@ -128,6 +128,7 @@ import com.music.zenith.ui.icons.SfIcons
 import com.music.zenith.ui.player.MeshPalette
 import com.music.zenith.ui.player.rememberArtworkColors
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
@@ -186,6 +187,18 @@ fun ReplayStories(
     val clockStopped = held || paused || dragging || moving
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val motion = !reduceAnimation
+
+    // Halaman yang berhenti di tengah geseran dikembalikan ke posisi pas.
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow {
+            !pagerState.isScrollInProgress && abs(pagerState.currentPageOffsetFraction) > 0.001f
+        }.collectLatest { stuck ->
+            if (stuck) {
+                delay(200)
+                pagerState.scrollToPage(pagerState.currentPage)
+            }
+        }
+    }
 
     DisposableEffect(Unit) { onDispose { ReplayCapture.clear() } }
 
