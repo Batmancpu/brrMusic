@@ -156,9 +156,10 @@ fun ReplayScreen(
                 if (fade.value < 1f) fade.animateTo(1f, tween(durationMillis = 200))
             }
             else -> {
-                fade.animateTo(0f, tween(durationMillis = 140))
+                // Hanya meredup, tidak sampai kosong, supaya halaman tidak berkedip putih.
+                fade.animateTo(0.35f, tween(durationMillis = 120))
                 shown = target
-                fade.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
+                fade.animateTo(1f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
             }
         }
     }
@@ -201,7 +202,6 @@ fun ReplayScreen(
 
     val revealModifier = Modifier.graphicsLayer {
         alpha = fade.value
-        translationY = (1f - fade.value) * 10.dp.toPx()
     }
 
     Box(modifier.fillMaxSize().replayMenuRoot(menu)) {
@@ -224,12 +224,12 @@ fun ReplayScreen(
             item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
             // Item selalu ada (tinggi nol saat All time) supaya bisa dianimasikan.
             item("tabs") {
-                // Tinggi baris tab berubah tepat saat isi ditukar (isi sedang transparan),
-                // tanpa animasi ukuran, supaya konten di bawahnya tidak bergeser saat muncul.
+                // Mengikuti ringkasan yang sedang ditampilkan, jadi baris tab mengembang
+                // atau menyusut bersamaan dengan pergantian isi, bukan lebih dulu atau terlambat.
                 AnimatedVisibility(
                     visible = (summary?.period ?: state.period) != ReplayPeriod.ALL_TIME,
-                    enter = fadeIn(tween(300)),
-                    exit = androidx.compose.animation.ExitTransition.None,
+                    enter = expandVertically(tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(260)),
+                    exit = shrinkVertically(tween(260, easing = FastOutSlowInEasing)) + fadeOut(tween(160)),
                 ) {
                     ReplayMonthTabs(
                         state = state,
