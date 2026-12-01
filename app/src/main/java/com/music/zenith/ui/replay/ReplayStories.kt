@@ -195,8 +195,9 @@ fun ReplayStories(
     HideStatusBar(true)
     HideSystemBars(true)
 
-    ReplayBacksound(
+    ReplayStorySound(
         summary = summary,
+        page = pages[current.coerceIn(0, pages.lastIndex)],
         silenced = held || paused,
         mainPlayer = mainPlayer,
     )
