@@ -363,8 +363,9 @@ internal fun ReplayPeriodDropdown(
                     Column(
                         Modifier
                             .wrapContentHeight(Alignment.Top, unbounded = true)
-                            .padding(bottom = 6.dp)
-                            .onSizeChanged { listHeight = with(density) { it.height.toDp() } },
+                            // Measured before the padding, so the bottom inset counts in the height.
+                            .onSizeChanged { listHeight = with(density) { it.height.toDp() } }
+                            .padding(bottom = 8.dp),
                     ) {
                         PeriodMenuDivider(colors)
                         years.forEach { year ->
