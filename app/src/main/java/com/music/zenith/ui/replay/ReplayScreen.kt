@@ -692,7 +692,7 @@ private const val ARTIST_CARD_COUNT = 10
 private const val SONG_COUNT = 9
 private const val SONGS_PER_COLUMN = 3
 private const val CARD_IMAGE_PX = 640
-private val BACKDROP_HEIGHT = 640.dp
+private val BACKDROP_HEIGHT = 520.dp
 private val ReplayTint = Color(0xFFB45CF0)
 
 /**
@@ -731,20 +731,12 @@ private fun ReplayBackdrop(dark: Boolean, listState: LazyListState) {
                         ),
                     )
                 }
-                glow(Color(0xFF6FE8C4), 0.00f, 0.03f, 0.85f, 1.00f)
-                glow(Color(0xFF3E9BF2), 0.42f, 0.00f, 0.70f, 0.90f)
-                glow(Color(0xFF5A4CF0), 0.92f, 0.08f, 0.85f, 1.00f)
-                glow(Color(0xFFA24DF0), 0.62f, 0.26f, 0.60f, 0.70f)
-                glow(Color(0xFFF0407A), 1.04f, 0.30f, 0.62f, 1.00f)
-                drawRect(
-                    Brush.linearGradient(
-                        0.45f to page.copy(alpha = 0f),
-                        1f to page.copy(alpha = if (dark) 0.8f else 0.95f),
-                        start = Offset(w, 0f),
-                        end = Offset(0f, h * 0.62f),
-                    ),
-                )
-                drawRect(Brush.verticalGradient(0.38f to page.copy(alpha = 0f), 0.82f to page))
+                // Digambar dari lapisan terbawah: merah muda dulu, hijau mint paling atas.
+                glow(Color(0xFFF0407A), 1.04f, 0.36f, 0.74f, 1.00f)
+                glow(Color(0xFF5A4CF0), 0.92f, 0.08f, 1.00f, 1.00f)
+                glow(Color(0xFF3E9BF2), 0.42f, 0.00f, 0.80f, 0.90f)
+                glow(Color(0xFF6FE8C4), 0.00f, 0.03f, 1.14f, 1.00f)
+                drawRect(Brush.verticalGradient(0.35f to page.copy(alpha = 0f), 0.92f to page))
             },
     )
 }
