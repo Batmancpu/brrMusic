@@ -2587,7 +2587,7 @@ private fun ColumnScope.JourneyStory(
                 color = Color.White.copy(alpha = if (i == focus) 1f else 0.35f),
                 topLeft = Offset(i * (barWidth + gap), size.height - h),
                 size = Size(barWidth, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(barWidth / 2f, 8.dp.toPx())),
             )
         }
     }
