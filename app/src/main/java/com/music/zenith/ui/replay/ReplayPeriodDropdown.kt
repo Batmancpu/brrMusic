@@ -266,7 +266,7 @@ internal fun ReplayPeriodDropdown(
     val touch = rememberJellyMenuTouch()
 
     val currentYear = java.time.LocalDate.now().year
-    val label = if (selected == ReplayPeriod.THIS_YEAR) {
+    val label = if (selected == ReplayPeriod.THIS_YEAR || selected == ReplayPeriod.THIS_MONTH) {
         if (selectedYear == currentYear) context.getString(R.string.this_year) else selectedYear.toString()
     } else {
         selected.localizedChip(context)
@@ -374,7 +374,8 @@ internal fun ReplayPeriodDropdown(
                                 } else {
                                     year.toString()
                                 },
-                                selected = selected == ReplayPeriod.THIS_YEAR && year == selectedYear,
+                                selected = (selected == ReplayPeriod.THIS_YEAR || selected == ReplayPeriod.THIS_MONTH) &&
+                                    year == selectedYear,
                                 colors = colors,
                                 onClick = { onPickYear(year) },
                             )

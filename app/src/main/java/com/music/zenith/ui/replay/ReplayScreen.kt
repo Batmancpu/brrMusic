@@ -176,6 +176,19 @@ fun ReplayScreen(
             contentPadding = contentPadding,
         ) {
             item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
+            if (state.period != ReplayPeriod.ALL_TIME) {
+                item("tabs") {
+                    ReplayMonthTabs(
+                        state = state,
+                        textColor = textColor,
+                        onPickYear = { onPeriodChange(ReplayPeriod.THIS_YEAR) },
+                        onPickMonth = { month ->
+                            state.onAnchorChange(java.time.LocalDate.of(state.anchor.year, month, 1))
+                            onPeriodChange(ReplayPeriod.THIS_MONTH)
+                        },
+                    )
+                }
+            }
 
 
             when {
@@ -186,6 +199,16 @@ fun ReplayScreen(
                 }
                 summary == null || summary.isEmpty -> item("empty") { EmptyReplay(state.period, dark) }
                 else -> {
+                    item("headline") {
+                        Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {
+                            Spacer(Modifier.height(18.dp))
+                            ReplayHeadline(summary, dark)
+                            Spacer(Modifier.height(22.dp))
+                        }
+                    }
+                    item("highlight") {
+                        ReplayHighlightCard(summary.period) { onOpenStory(ReplayStoryPage.INTRO) }
+                    }
                     if (summary.artists.isNotEmpty()) {
                         item("artists-title") {
                             ReplaySectionHeader(artistsTitle, dark) { onOpenStory(ReplayStoryPage.ARTISTS) }
@@ -282,11 +305,7 @@ private fun Heading(
             )
             PeriodPicker(periodAnchor)
         }
-        state.summary?.takeIf { !it.isEmpty }?.let {
-            Spacer(Modifier.height(26.dp))
-            ReplayHeadline(it, dark)
-        }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(14.dp))
     }
 }
 
@@ -405,10 +424,12 @@ private fun replayChartIndex(summary: ReplaySummary, page: ReplayStoryPage): Int
     // title row plus one carousel row.
     fun span(present: Boolean): Int = if (present) 2 else 0
 
+    // Heading, tab bulan (kecuali All time), headline, lalu kartu Highlight Reel.
+    val base = if (summary.period == ReplayPeriod.ALL_TIME) 3 else 4
     return when (page) {
-        ReplayStoryPage.ARTISTS -> 2
-        ReplayStoryPage.SONGS -> 2 + span(artists)
-        ReplayStoryPage.ALBUMS -> 2 + span(artists) + span(songs)
+        ReplayStoryPage.ARTISTS -> base
+        ReplayStoryPage.SONGS -> base + span(artists)
+        ReplayStoryPage.ALBUMS -> base + span(artists) + span(songs)
         else -> 0
     }
 }
@@ -838,6 +859,158 @@ private fun GenreCarousel(rows: List<ReplayRow>) {
     ) {
         items(rows, key = { it.key }) { row ->
             GenreCard(row, cardWidth)
+        }
+    }
+}
+
+/**
+ * Baris tab seperti Apple Music: tahun penuh, lalu Jan sampai Des. Bulan yang
+ * belum terjadi atau sebelum data pertama dipudarkan dan tidak bisa dipilih.
+ */
+@Composable
+private fun ReplayMonthTabs(
+    state: ReplayState,
+    textColor: Color,
+    onPickYear: () -> Unit,
+    onPickMonth: (Int) -> Unit,
+) {
+    val year = state.anchor.year
+    val now = java.time.YearMonth.now()
+    val first = state.firstMonth
+    val selectedMonth = if (state.period == ReplayPeriod.THIS_MONTH) state.anchor.monthValue else 0
+    val names = remember {
+        java.time.Month.values().map {
+            it.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
+                .replaceFirstChar { c -> c.uppercase() }
+        }
+    }
+    val tabsState = rememberLazyListState()
+    LaunchedEffect(selectedMonth) { tabsState.animateScrollToItem(selectedMonth) }
+    LazyRow(
+        state = tabsState,
+        contentPadding = PaddingValues(horizontal = PAGE_GUTTER + 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "year") {
+            ReplayTab(
+                label = year.toString(),
+                selected = state.period == ReplayPeriod.THIS_YEAR,
+                enabled = true,
+                textColor = textColor,
+                onClick = onPickYear,
+            )
+        }
+        items(12, key = { "month-$it" }) { index ->
+            val month = index + 1
+            val ym = java.time.YearMonth.of(year, month)
+            val enabled = !ym.isAfter(now) && (first == null || !ym.isBefore(first))
+            ReplayTab(
+                label = names[index],
+                selected = selectedMonth == month,
+                enabled = enabled,
+                textColor = textColor,
+                onClick = { onPickMonth(month) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReplayTab(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    textColor: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.W700,
+        color = textColor.copy(
+            alpha = when {
+                selected -> 1f
+                enabled -> 0.38f
+                else -> 0.16f
+            },
+        ),
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 4.dp),
+    )
+}
+
+/** Kartu besar berwarna di bawah tab, pengganti tombol "Play your Replay". Tap membuka story. */
+@Composable
+private fun ReplayHighlightCard(period: ReplayPeriod, onClick: () -> Unit) {
+    val noun = when (period) {
+        ReplayPeriod.THIS_WEEK -> "week"
+        ReplayPeriod.THIS_MONTH -> "month"
+        ReplayPeriod.THIS_YEAR -> "year"
+        ReplayPeriod.ALL_TIME -> "listening"
+    }
+    val shape = RoundedCornerShape(30.dp)
+    Box(
+        Modifier
+            .padding(horizontal = PAGE_GUTTER + 4.dp)
+            .padding(top = 4.dp, bottom = 8.dp)
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF7C8CF8), Color(0xFFB45CF0), Color(0xFFF0629A)),
+                ),
+            )
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                ),
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.W800, color = Color.White)) {
+                        append("Replay")
+                    }
+                    withStyle(SpanStyle(fontWeight = FontWeight.W700, color = Color.White.copy(alpha = 0.78f))) {
+                        append(" your $noun in music.")
+                    }
+                },
+                fontSize = 34.sp,
+                lineHeight = 40.sp,
+                letterSpacing = (-0.5).sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 36.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.16f))
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ZenithIcons.Play,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Highlight Reel",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.W700,
+                    color = Color.White,
+                )
+            }
         }
     }
 }
