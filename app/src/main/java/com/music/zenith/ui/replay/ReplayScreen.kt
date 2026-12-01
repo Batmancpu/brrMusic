@@ -187,8 +187,8 @@ fun ReplayScreen(
     // this page composes it again, and landing a second time threw away
     // wherever it had been scrolled to. Saveable, so it outlives that trip —
     // the page's state is kept while it is on the back stack.
-    var landed by rememberSaveable(landingPage, state.period) { mutableStateOf(false) }
-    LaunchedEffect(landingPage, state.period, summary == null) {
+    var landed by rememberSaveable(landingPage) { mutableStateOf(false) }
+    LaunchedEffect(landingPage, summary == null) {
         if (landed) return@LaunchedEffect
         val target = when {
             landingPage == ReplayStoryPage.INTRO || landingPage == ReplayStoryPage.MINUTES -> 0
@@ -224,10 +224,12 @@ fun ReplayScreen(
             item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
             // Item selalu ada (tinggi nol saat All time) supaya bisa dianimasikan.
             item("tabs") {
+                // Tinggi baris tab berubah tepat saat isi ditukar (isi sedang transparan),
+                // tanpa animasi ukuran, supaya konten di bawahnya tidak bergeser saat muncul.
                 AnimatedVisibility(
-                    visible = state.period != ReplayPeriod.ALL_TIME,
-                    enter = expandVertically(tween(320, easing = FastOutSlowInEasing)) + fadeIn(tween(320)),
-                    exit = shrinkVertically(tween(260, easing = FastOutSlowInEasing)) + fadeOut(tween(180)),
+                    visible = (summary?.period ?: state.period) != ReplayPeriod.ALL_TIME,
+                    enter = fadeIn(tween(300)),
+                    exit = androidx.compose.animation.ExitTransition.None,
                 ) {
                     ReplayMonthTabs(
                         state = state,
@@ -251,7 +253,9 @@ fun ReplayScreen(
                 summary == null || summary.isEmpty -> item("empty") { EmptyReplay(state.period, dark) }
                 else -> {
                     fun section(key: String, content: @Composable () -> Unit) {
-                        item(key) { Box(revealModifier) { content() } }
+                        // Kunci memuat periode, supaya carousel mulai dari awal
+                        // dan tidak mewarisi posisi scroll dari periode sebelumnya.
+                        item("$key-${summary.period}-${summary.anchor}") { Box(revealModifier) { content() } }
                     }
                     section("headline") {
                         Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {
@@ -944,7 +948,7 @@ private fun ReplayMonthTabs(
                 .replaceFirstChar { c -> c.uppercase() }
         }
     }
-    val tabsState = rememberLazyListState()
+    val tabsState = rememberLazyListState(initialFirstVisibleItemIndex = selectedMonth)
     LaunchedEffect(selectedMonth) { tabsState.animateScrollToItem(selectedMonth) }
     LazyRow(
         state = tabsState,
