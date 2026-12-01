@@ -96,6 +96,8 @@ import com.music.zenith.ui.components.iosMenuColors
 import com.music.zenith.ui.components.iosMenuJelly
 import com.music.zenith.ui.components.iosMenuTouchHost
 import com.music.zenith.ui.components.isGlassSupported
+import com.music.zenith.ui.components.LocalLiquidGlassEnabled
+import com.music.zenith.ui.components.liquidGlass
 import com.music.zenith.ui.components.liquidGlassRim
 import com.music.zenith.ui.components.menuBackdropFrost
 import com.music.zenith.ui.components.rememberJellyMenuTouch
@@ -187,6 +189,7 @@ internal fun BoxScope.ReplayPeriodOverlay(
     onSelect: (ReplayPeriod) -> Unit,
     onSelectYear: (Int) -> Unit,
     backdrop: Backdrop?,
+    glassSource: Backdrop?,
     onMenuOpenChange: (Boolean) -> Unit,
 ) {
     val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -227,6 +230,7 @@ internal fun BoxScope.ReplayPeriodOverlay(
                     onSelectYear(it)
                 },
                 backdrop = backdrop,
+                glassSource = glassSource,
             )
         }
     }
@@ -247,6 +251,8 @@ internal fun ReplayPeriodDropdown(
     onPickYear: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    /** Latar halaman yang dibiaskan pill saat tertutup. */
+    glassSource: Backdrop? = null,
 ) {
     val context = LocalContext.current
     val colors = iosMenuColors()
@@ -264,6 +270,8 @@ internal fun ReplayPeriodDropdown(
     val p = progress.coerceIn(0f, 1f)
     BackHandler(enabled = expanded) { onExpandedChange(false) }
     val touch = rememberJellyMenuTouch()
+    val useGlass = glassSource != null && LocalLiquidGlassEnabled.current &&
+        isGlassSupported() && !reduceDynamicBlur
 
     val currentYear = java.time.LocalDate.now().year
     val label = if (selected == ReplayPeriod.THIS_YEAR || selected == ReplayPeriod.THIS_MONTH) {
@@ -292,22 +300,30 @@ internal fun ReplayPeriodDropdown(
             .shadow(lerpDp(0.dp, 20.dp, p), shape, clip = false)
             .clip(shape)
             .then(
-                if (frost && p > 0f && backdrop != null) {
-                    Modifier.menuBackdropFrost(backdrop, shape, fill)
+                if (useGlass && p == 0f) {
+                    // Liquid glass penuh: sudah membawa tint, kilap, dan rim sendiri.
+                    Modifier.liquidGlass(shape = shape, surfaceTint = glassFill, source = glassSource)
                 } else {
-                    Modifier.background(fill, shape)
+                    Modifier
+                        .then(
+                            if (frost && p > 0f && backdrop != null) {
+                                Modifier.menuBackdropFrost(backdrop, shape, fill)
+                            } else {
+                                Modifier.background(fill, shape)
+                            },
+                        )
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = (if (dark) 0.12f else 0.22f) * sheen),
+                                    Color.White.copy(alpha = (if (dark) 0.02f else 0.04f) * sheen),
+                                ),
+                            ),
+                            shape,
+                        )
+                        .border(0.5.dp, edge, shape)
                 },
             )
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = (if (dark) 0.12f else 0.22f) * sheen),
-                        Color.White.copy(alpha = (if (dark) 0.02f else 0.04f) * sheen),
-                    ),
-                ),
-                shape,
-            )
-            .border(0.5.dp, edge, shape)
             .touchGlow()
             .iosMenuTouchHost(touch, colors.pressed),
     ) {

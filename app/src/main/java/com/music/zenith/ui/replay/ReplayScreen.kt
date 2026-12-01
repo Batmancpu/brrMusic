@@ -73,6 +73,8 @@ import com.music.zenith.data.stats.ArtistFacts
 import com.music.zenith.data.stats.ReplayPeriod
 import com.music.zenith.data.stats.ReplaySummary
 import com.music.zenith.ui.components.GlassSegmentedControl
+import com.music.zenith.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.zenith.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.zenith.ui.components.PAGE_GUTTER
 import com.music.zenith.ui.icons.ZenithIcons
 import com.music.zenith.ui.player.MeshGradientBackground
@@ -165,8 +167,12 @@ fun ReplayScreen(
 
     Box(modifier.fillMaxSize().replayMenuRoot(menu)) {
         val dark = isDarkMode()
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        ReplayBackdrop(dark, listState)
+        // Hanya latar yang direkam, jadi pill periode (sibling di atasnya) bisa membiaskannya.
+        val glassSource = rememberLayerBackdrop()
+        Box(Modifier.fillMaxSize().layerBackdrop(glassSource)) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            ReplayBackdrop(dark, listState)
+        }
 
         val textColor = if (dark) Color.White else Color.Black
         val textVariant = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
@@ -280,6 +286,7 @@ fun ReplayScreen(
                 onPeriodChange(ReplayPeriod.THIS_YEAR)
             },
             backdrop = backdrop,
+            glassSource = glassSource,
             onMenuOpenChange = onMenuOpenChange,
         )
     }
