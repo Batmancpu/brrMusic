@@ -952,16 +952,14 @@ private fun ReplayTab(
 /** Tombol pill berwarna di bawah headline. Tap membuka story. */
 @Composable
 private fun ReplayHighlightCard(onClick: () -> Unit) {
+    // Netral dan transparan: ikut tema terang/gelap, warna latar tetap tembus.
+    val content = MaterialTheme.colorScheme.onBackground
     Row(
         Modifier
             .padding(horizontal = PAGE_GUTTER + 4.dp)
             .padding(top = 4.dp, bottom = 8.dp)
             .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF7C8CF8), Color(0xFFB45CF0), Color(0xFFF0629A)),
-                ),
-            )
+            .background(content.copy(alpha = 0.07f))
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -969,7 +967,7 @@ private fun ReplayHighlightCard(onClick: () -> Unit) {
         Icon(
             imageVector = ZenithIcons.Play,
             contentDescription = null,
-            tint = Color.White,
+            tint = content,
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(8.dp))
@@ -977,7 +975,7 @@ private fun ReplayHighlightCard(onClick: () -> Unit) {
             text = "Highlight Reel",
             fontSize = 16.sp,
             fontWeight = FontWeight.W700,
-            color = Color.White,
+            color = content,
         )
     }
 }
