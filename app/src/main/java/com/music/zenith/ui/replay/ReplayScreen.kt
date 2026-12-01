@@ -136,7 +136,33 @@ fun ReplayScreen(
     onMenuOpenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val summary = state.summary
+    val target = state.summary
+    // Ringkasan yang sedang digambar. Saat periode berganti, isi lama dipudarkan
+    // dulu, baru ditukar, jadi halaman tidak berkedip ketika data baru tiba.
+    var shown by remember { mutableStateOf(target) }
+    val fade = remember { Animatable(0f) }
+    LaunchedEffect(target) {
+        val current = shown
+        when {
+            target == null -> Unit
+            current == null -> {
+                shown = target
+                fade.snapTo(0f)
+                fade.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
+            }
+            current.period == target.period && current.anchor == target.anchor -> {
+                // Data periode yang sama diperbarui: tukar tanpa animasi.
+                shown = target
+                if (fade.value < 1f) fade.animateTo(1f, tween(durationMillis = 200))
+            }
+            else -> {
+                fade.animateTo(0f, tween(durationMillis = 140))
+                shown = target
+                fade.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
+            }
+        }
+    }
+    val summary = shown
     val menu = remember { ReplayPeriodMenuState() }
     // Replay always opens on All time; the period picked last time is not carried over.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -173,15 +199,9 @@ fun ReplayScreen(
         if (summary != null) landed = true
     }
 
-    // Berubah hanya saat ringkasan periode lain tiba, bukan saat data periode yang sama diperbarui.
-    val contentKey = summary?.let { it.period to it.anchor }
-    val reveal = remember(contentKey) { Animatable(0f) }
-    LaunchedEffect(reveal) {
-        reveal.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
-    }
     val revealModifier = Modifier.graphicsLayer {
-        alpha = reveal.value
-        translationY = (1f - reveal.value) * 18.dp.toPx()
+        alpha = fade.value
+        translationY = (1f - fade.value) * 10.dp.toPx()
     }
 
     Box(modifier.fillMaxSize().replayMenuRoot(menu)) {
