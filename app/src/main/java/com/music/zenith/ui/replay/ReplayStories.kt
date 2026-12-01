@@ -259,6 +259,17 @@ fun ReplayStories(
 
 // Frame 9:16 dihapus: story kini edge-to-edge dan menyesuaikan tinggi layar.
 
+/**
+ * Area aman (status bar, cutout, navigation bar) untuk konten story. Hanya
+ * dipakai pada konten, bukan pada halaman, supaya latar tiap halaman (potret
+ * artis, glow recap) tetap menembus sampai tepi atas layar.
+ */
+@Composable
+private fun storySafeInsets(): WindowInsets =
+    WindowInsets.statusBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout)
+        .union(WindowInsets.navigationBarsIgnoringVisibility)
+
 @Composable
 private fun Stage(
     pages: List<ReplayStoryPage>,
@@ -405,7 +416,7 @@ private fun Stage(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize().windowInsetsPadding(safe),
+                modifier = Modifier.fillMaxSize(),
             ) { index ->
                 StoryPage(
                     page = pages[index],
@@ -831,6 +842,7 @@ private fun StoryPage(
         } else Column(
             Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(storySafeInsets())
                 .padding(horizontal = 20.dp)
                 .padding(top = CHROME_HEIGHT, bottom = 18.dp),
         ) {
@@ -953,7 +965,7 @@ private fun IntroPage(
         else -> 38.sp
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(storySafeInsets())) {
         val headlineSize = when {
             maxHeight < 560.dp -> 44
             maxHeight < 680.dp -> 52
