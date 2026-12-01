@@ -208,7 +208,7 @@ fun ReplayScreen(
                         }
                     }
                     item("highlight") {
-                        ReplayHighlightCard(summary.period) { onOpenStory(ReplayStoryPage.INTRO) }
+                        ReplayHighlightCard { onOpenStory(ReplayStoryPage.INTRO) }
                     }
                     if (summary.artists.isNotEmpty()) {
                         item("artists-title") {
@@ -949,75 +949,36 @@ private fun ReplayTab(
     )
 }
 
-/** Kartu besar berwarna di bawah tab, pengganti tombol "Play your Replay". Tap membuka story. */
+/** Tombol pill berwarna di bawah headline. Tap membuka story. */
 @Composable
-private fun ReplayHighlightCard(period: ReplayPeriod, onClick: () -> Unit) {
-    val noun = when (period) {
-        ReplayPeriod.THIS_WEEK -> "week"
-        ReplayPeriod.THIS_MONTH -> "month"
-        ReplayPeriod.THIS_YEAR -> "year"
-        ReplayPeriod.ALL_TIME -> "listening"
-    }
-    val shape = RoundedCornerShape(30.dp)
-    Box(
+private fun ReplayHighlightCard(onClick: () -> Unit) {
+    Row(
         Modifier
             .padding(horizontal = PAGE_GUTTER + 4.dp)
             .padding(top = 4.dp, bottom = 8.dp)
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(shape)
+            .clip(CircleShape)
             .background(
                 Brush.linearGradient(
                     listOf(Color(0xFF7C8CF8), Color(0xFFB45CF0), Color(0xFFF0629A)),
                 ),
             )
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
-                ),
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.W800, color = Color.White)) {
-                        append("Replay")
-                    }
-                    withStyle(SpanStyle(fontWeight = FontWeight.W700, color = Color.White.copy(alpha = 0.78f))) {
-                        append(" your $noun in music.")
-                    }
-                },
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
-                letterSpacing = (-0.5).sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 36.dp),
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.16f))
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = ZenithIcons.Play,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Highlight Reel",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.W700,
-                    color = Color.White,
-                )
-            }
-        }
+        Icon(
+            imageVector = ZenithIcons.Play,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Highlight Reel",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.W700,
+            color = Color.White,
+        )
     }
 }
 
