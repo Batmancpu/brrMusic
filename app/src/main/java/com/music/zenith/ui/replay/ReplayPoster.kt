@@ -208,8 +208,15 @@ private fun drawRecapPoster(
     val title = if (label.length == 4 && label.all { it.isDigit() }) "Replay'${label.takeLast(2)}" else "Replay · $label"
     canvas.drawText(title, MARGIN, 150f, type.heading(62f, Color.WHITE))
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply { textAlign = Paint.Align.RIGHT }
-    canvas.drawText("Zenith", w - MARGIN, 150f, brand)
-    drawLogo(canvas, context, w - MARGIN - brand.measureText("Zenith") - LOGO_GAP, 150f)
+    canvas.drawText("Music", w - MARGIN, 150f, brand)
+    drawLogo(
+        canvas,
+        context,
+        w - MARGIN - brand.measureText("Music") - LOGO_GAP,
+        155f,
+        width = 66f,
+        height = 44f,
+    )
 
     val year = type.heading(190f, Color.WHITE).apply { textAlign = Paint.Align.CENTER }
     canvas.drawText(ellipsised(label, year, CONTENT_W), w / 2f, 430f, year)
