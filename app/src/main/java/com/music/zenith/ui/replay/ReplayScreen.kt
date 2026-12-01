@@ -183,7 +183,7 @@ fun ReplayScreen(
                             .fillMaxWidth()
                             .padding(horizontal = PAGE_GUTTER + 4.dp)
                             .padding(bottom = 10.dp),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         AnchorStepper(state, textColor)
                     }
@@ -198,9 +198,6 @@ fun ReplayScreen(
                 }
                 summary == null || summary.isEmpty -> item("empty") { EmptyReplay(state.period, dark) }
                 else -> {
-                    item("play") {
-                        ReplayPlayButton { onOpenStory(ReplayStoryPage.INTRO) }
-                    }
                     if (summary.artists.isNotEmpty()) {
                         item("artists-title") {
                             ReplaySectionHeader(artistsTitle, dark) { onOpenStory(ReplayStoryPage.ARTISTS) }
@@ -781,33 +778,7 @@ private fun ReplayHeadline(summary: ReplaySummary, dark: Boolean) {
     )
 }
 
-@Composable
-private fun ReplayPlayButton(onClick: () -> Unit) {
-    Row(
-        Modifier
-            .padding(horizontal = PAGE_GUTTER + 4.dp, vertical = 4.dp)
-            .fillMaxWidth()
-            .height(54.dp)
-            .replayGlass(CircleShape, isDarkMode(), tint = AccentRed, tintAlpha = 1f, sheen = 0.5f, wide = true)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = ZenithIcons.Play,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = stringResource(R.string.play_your_replay),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.W700,
-            color = Color.White,
-        )
-    }
-}
+
 
 @Composable
 private fun ReplaySectionHeader(title: String, dark: Boolean, onClick: () -> Unit) {
