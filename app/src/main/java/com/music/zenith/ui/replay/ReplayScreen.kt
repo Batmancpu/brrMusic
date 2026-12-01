@@ -703,16 +703,21 @@ private val ReplayTint = Color(0xFFB45CF0)
 private fun ReplayBackdrop(dark: Boolean, listState: LazyListState) {
     val page = MaterialTheme.colorScheme.background
     val strength = if (dark) 0.8f else 1f
+    // Heights of the items seen so far, to turn the list position into a scroll distance.
+    val itemSizes = remember(listState) { mutableMapOf<Int, Int>() }
     Box(
         Modifier
             .fillMaxWidth()
             .height(BACKDROP_HEIGHT)
             .graphicsLayer {
-                translationY = if (listState.firstVisibleItemIndex == 0) {
-                    -listState.firstVisibleItemScrollOffset.toFloat()
-                } else {
-                    -size.height
+                listState.layoutInfo.visibleItemsInfo.forEach { itemSizes[it.index] = it.size }
+                var scrolled = listState.firstVisibleItemScrollOffset.toFloat()
+                for (index in 0 until listState.firstVisibleItemIndex) {
+                    // An item never measured means the list jumped far past the backdrop.
+                    scrolled += itemSizes[index]?.toFloat() ?: size.height
+                    if (scrolled >= size.height) break
                 }
+                translationY = -scrolled.coerceAtMost(size.height)
             }
             .drawBehind {
                 val w = size.width
