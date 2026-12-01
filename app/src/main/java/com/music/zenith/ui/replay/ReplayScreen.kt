@@ -315,16 +315,22 @@ private fun AnchorStepper(state: ReplayState, textColor: Color) {
         else -> state.anchor.year > first.year
     }
     val canNext = !period.stepAnchor(state.anchor, 1L).isAfter(today)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier
+            .height(PERIOD_PILL_HEIGHT)
+            .replayGlass(CircleShape, isDarkMode(), tintAlpha = 0.22f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         StepButton(rotated = true, enabled = canPrev, tint = textColor) {
             state.onAnchorChange(period.stepAnchor(state.anchor, -1L))
         }
         Text(
             text = period.anchorLabel(state.anchor),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.W700,
             color = textColor,
-            modifier = Modifier.padding(horizontal = 12.dp),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
         StepButton(rotated = false, enabled = canNext, tint = textColor) {
             state.onAnchorChange(period.stepAnchor(state.anchor, 1L))
@@ -334,17 +340,18 @@ private fun AnchorStepper(state: ReplayState, textColor: Color) {
 
 @Composable
 private fun StepButton(rotated: Boolean, enabled: Boolean, tint: Color, onClick: () -> Unit) {
+    // Panah tanpa kaca sendiri: kaca ada di kapsul induk (AnchorStepper).
     Box(
         Modifier
-            .size(30.dp)
-            .replayGlass(CircleShape, isDarkMode(), tintAlpha = 0.18f)
+            .size(width = 34.dp, height = PERIOD_PILL_HEIGHT)
+            .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = SfIcons.ChevronRight,
             contentDescription = null,
-            tint = tint.copy(alpha = if (enabled) 0.9f else 0.3f),
+            tint = tint.copy(alpha = if (enabled) 0.9f else 0.28f),
             modifier = Modifier
                 .size(14.dp)
                 .then(if (rotated) Modifier.rotate(180f) else Modifier),
