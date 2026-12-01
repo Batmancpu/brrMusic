@@ -2,7 +2,6 @@ package com.music.zenith.ui.replay
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -71,7 +70,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -291,20 +289,7 @@ internal fun ReplayPeriodDropdown(
     } else {
         selected.localizedChip(context)
     }
-    // Lebar pill tertutup dihitung dari teksnya dan dianimasikan, bukan diukur
-    // ulang setiap label berganti, supaya pill tidak melompat saat menutup.
-    val measurer = rememberTextMeasurer()
-    val labelStyle = remember {
-        TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-    }
-    val labelWidth = with(density) {
-        measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp()
-    }
-    val collapsedWidth by animateDpAsState(
-        targetValue = labelWidth + 53.dp,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
-        label = "replayPillWidth",
-    )
+    var collapsedWidth by remember(label) { mutableStateOf(0.dp) }
     var listHeight by remember { mutableStateOf(ESTIMATED_LIST_HEIGHT) }
     val shape = remember { RoundedCornerShape(24.dp) }
     val slab = if (frost) colors.fill.copy(alpha = 0.55f) else colors.fill
@@ -360,7 +345,10 @@ internal fun ReplayPeriodDropdown(
         IosMenuScrollEnvironment(touch) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .onSizeChanged {
+                        if (collapsedWidth == 0.dp) collapsedWidth = with(density) { it.width.toDp() }
+                    }
+                    .then(if (collapsedWidth > 0.dp) Modifier.fillMaxWidth() else Modifier)
                     .height(PERIOD_PILL_HEIGHT)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
