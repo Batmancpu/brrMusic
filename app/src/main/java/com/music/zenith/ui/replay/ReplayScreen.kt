@@ -176,6 +176,19 @@ fun ReplayScreen(
             contentPadding = contentPadding,
         ) {
             item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
+            if (state.period == ReplayPeriod.THIS_MONTH || state.period == ReplayPeriod.THIS_YEAR) {
+                item("stepper") {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PAGE_GUTTER + 4.dp)
+                            .padding(bottom = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AnchorStepper(state, textColor)
+                    }
+                }
+            }
 
             when {
                 state.loading && summary == null -> item("loading") {
@@ -272,10 +285,6 @@ private fun Heading(
             )
             PeriodPicker(periodAnchor)
         }
-        if (state.period == ReplayPeriod.THIS_MONTH || state.period == ReplayPeriod.THIS_YEAR) {
-            Spacer(Modifier.height(10.dp))
-            AnchorStepper(state, textColor)
-        }
         state.summary?.takeIf { !it.isEmpty }?.let {
             Spacer(Modifier.height(26.dp))
             ReplayHeadline(it, dark)
@@ -315,22 +324,16 @@ private fun AnchorStepper(state: ReplayState, textColor: Color) {
         else -> state.anchor.year > first.year
     }
     val canNext = !period.stepAnchor(state.anchor, 1L).isAfter(today)
-    Row(
-        modifier = Modifier
-            .height(PERIOD_PILL_HEIGHT)
-            .replayGlass(CircleShape, isDarkMode(), tintAlpha = 0.22f),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         StepButton(rotated = true, enabled = canPrev, tint = textColor) {
             state.onAnchorChange(period.stepAnchor(state.anchor, -1L))
         }
         Text(
             text = period.anchorLabel(state.anchor),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.W700,
             color = textColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
         StepButton(rotated = false, enabled = canNext, tint = textColor) {
             state.onAnchorChange(period.stepAnchor(state.anchor, 1L))
@@ -340,18 +343,17 @@ private fun AnchorStepper(state: ReplayState, textColor: Color) {
 
 @Composable
 private fun StepButton(rotated: Boolean, enabled: Boolean, tint: Color, onClick: () -> Unit) {
-    // Panah tanpa kaca sendiri: kaca ada di kapsul induk (AnchorStepper).
     Box(
         Modifier
-            .size(width = 34.dp, height = PERIOD_PILL_HEIGHT)
-            .clip(CircleShape)
+            .size(30.dp)
+            .replayGlass(CircleShape, isDarkMode(), tintAlpha = 0.18f)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = SfIcons.ChevronRight,
             contentDescription = null,
-            tint = tint.copy(alpha = if (enabled) 0.9f else 0.28f),
+            tint = tint.copy(alpha = if (enabled) 0.9f else 0.3f),
             modifier = Modifier
                 .size(14.dp)
                 .then(if (rotated) Modifier.rotate(180f) else Modifier),
