@@ -307,10 +307,16 @@ fun ReplayScreen(
             years = (thisYear downTo firstYear).toList(),
             onSelect = onPeriodChange,
             onSelectYear = { year ->
-                state.onAnchorChange(
-                    if (year == thisYear) java.time.LocalDate.now() else java.time.LocalDate.of(year, 1, 1),
-                )
-                onPeriodChange(ReplayPeriod.THIS_YEAR)
+                if (replayYearOpen(year)) {
+                    state.onAnchorChange(
+                        if (year == thisYear) java.time.LocalDate.now() else java.time.LocalDate.of(year, 1, 1),
+                    )
+                    onPeriodChange(ReplayPeriod.THIS_YEAR)
+                } else {
+                    // Tahun berjalan belum dibuka: masuk lewat bulan saja.
+                    state.onAnchorChange(java.time.LocalDate.now())
+                    onPeriodChange(ReplayPeriod.THIS_MONTH)
+                }
             },
             backdrop = backdrop,
             glassSource = glassSource,
@@ -928,7 +934,7 @@ private fun ReplayMonthTabs(
             ReplayTab(
                 label = year.toString(),
                 selected = state.period == ReplayPeriod.THIS_YEAR,
-                enabled = true,
+                enabled = replayYearOpen(year),
                 textColor = textColor,
                 onClick = onPickYear,
             )

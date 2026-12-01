@@ -332,6 +332,16 @@ fun ReplayPeriod.stepAnchor(anchor: LocalDate, delta: Long): LocalDate = when (t
     else -> anchor
 }
 
+/**
+ * Whether the full-year Replay of [year] can be opened yet.
+ *
+ * Like Apple Music, the yearly Replay is not shown while the year is still
+ * running: it unlocks on 30 November of that year, and every earlier year is
+ * always open. Months and All time are not affected.
+ */
+fun replayYearOpen(year: Int, today: LocalDate = LocalDate.now()): Boolean =
+    year < today.year || (year == today.year && !today.isBefore(LocalDate.of(year, 11, 30)))
+
 /** Which page of the story view something opens onto. */
 enum class ReplayStoryPage {
     INTRO, MINUTES, ARTISTS, SONGS, ALBUMS, GENRES, HABITS, SUMMARY;
