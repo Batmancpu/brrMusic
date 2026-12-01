@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
 import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.R
@@ -113,6 +114,9 @@ internal val ReplayGlassTint = Color(0xFFB45CF0)
 
 private val PERIOD_MENU_WIDTH = 216.dp
 private val ESTIMATED_LIST_HEIGHT = 192.dp
+
+/** Waktu popup menutup sebelum periode yang dipilih diterapkan. */
+private const val CLOSE_SETTLE_MS = 280L
 
 /**
  * Where the period pill sits, and whether its menu is open.
@@ -195,6 +199,7 @@ internal fun BoxScope.ReplayPeriodOverlay(
     glassSource: Backdrop?,
     onMenuOpenChange: (Boolean) -> Unit,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val scrolling = listState.isScrollInProgress
     LaunchedEffect(scrolling) { if (scrolling) menu.open = false }
     LaunchedEffect(menu.open) { onMenuOpenChange(menu.open) }
@@ -228,13 +233,21 @@ internal fun BoxScope.ReplayPeriodOverlay(
                 years = years,
                 expanded = menu.open,
                 onExpandedChange = { menu.open = it },
+                // Popup menutup dulu, baru periode berganti: label dan isi halaman yang
+                // berubah di tengah animasi tutup membuat lebar popup melompat dan patah-patah.
                 onPick = {
                     menu.open = false
-                    onSelect(it)
+                    scope.launch {
+                        kotlinx.coroutines.delay(CLOSE_SETTLE_MS)
+                        onSelect(it)
+                    }
                 },
                 onPickYear = {
                     menu.open = false
-                    onSelectYear(it)
+                    scope.launch {
+                        kotlinx.coroutines.delay(CLOSE_SETTLE_MS)
+                        onSelectYear(it)
+                    }
                 },
                 backdrop = backdrop,
                 glassSource = glassSource,
@@ -266,11 +279,12 @@ internal fun ReplayPeriodDropdown(
     val dark = colors.dark
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val still = backdrop as? SnapshotBackdrop
-    // Latar hidup dari halaman dipakai lebih dulu, jadi pill tertutup dan menu
-    // terbuka membiaskan sumber yang sama dengan material yang sama.
-    val frostSource: Backdrop? = glassSource ?: backdrop
+    // Tertutup, hanya latar halaman yang ada di bawah pill, jadi sumber latar yang
+    // ringan cukup. Selama menu terbuka dan menutup, foto halaman dipakai supaya
+    // teks di bawahnya ikut dibiaskan. Materialnya sama di kedua keadaan.
+    val frostSource: Backdrop? = if (still != null && still.hasStill) backdrop else glassSource ?: backdrop
     val frost = frostSource != null && !reduceDynamicBlur && isGlassSupported() &&
-        (glassSource != null || still == null || still.hasStill)
+        (frostSource !== backdrop || still == null || still.hasStill)
     val density = LocalDensity.current
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
