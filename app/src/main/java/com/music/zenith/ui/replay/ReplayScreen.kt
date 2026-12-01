@@ -1073,10 +1073,10 @@ private fun ReplayHighlightCard(progress: Float?, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "Highlight Reel",
+            text = if (progress == null) "Highlight Reel" else stringResource(R.string.replay_preparing_audio),
             fontSize = 16.sp,
             fontWeight = FontWeight.W700,
-            color = if (progress == null) content else content.copy(alpha = 0.5f),
+            color = if (progress == null) content else content.copy(alpha = 0.7f),
         )
     }
 }
