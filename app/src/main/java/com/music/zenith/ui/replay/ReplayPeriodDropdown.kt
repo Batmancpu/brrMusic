@@ -156,14 +156,22 @@ internal fun Modifier.replayGlass(
     .background(
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (if (dark) 0.16f else 0.40f) * sheen),
-                Color.White.copy(alpha = (if (dark) 0.02f else 0.06f) * sheen),
+                Color.White.copy(alpha = (if (dark) 0.12f else 0.22f) * sheen),
+                Color.White.copy(alpha = (if (dark) 0.02f else 0.04f) * sheen),
             ),
         ),
         shape,
     )
-    .liquidGlassRim(shape)
-    .border(0.6.dp, Color.White.copy(alpha = if (dark) 0.26f else 0.70f), shape)
+    .border(
+        0.5.dp,
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (dark) 0.16f else 0.34f),
+                Color.White.copy(alpha = if (dark) 0.05f else 0.10f),
+            ),
+        ),
+        shape,
+    )
 
 /** The page's period menu, its scrim and its position, drawn over the list. */
 @Composable
@@ -250,7 +258,7 @@ internal fun ReplayPeriodDropdown(
     val glassFill = ReplayGlassTint.copy(alpha = if (dark) 0.34f else 0.26f)
     val fill = lerpColor(glassFill, slab, p)
     val sheen = 1f - p
-    val edge = lerpColor(Color.White.copy(alpha = if (dark) 0.26f else 0.70f), colors.rim, p)
+    val edge = lerpColor(Color.White.copy(alpha = if (dark) 0.14f else 0.32f), colors.rim, p)
     val widthModifier = if (collapsedWidth > 0.dp) {
         Modifier.width(lerpDp(collapsedWidth, maxOf(collapsedWidth, PERIOD_MENU_WIDTH), p))
     } else {
@@ -273,14 +281,13 @@ internal fun ReplayPeriodDropdown(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = (if (dark) 0.16f else 0.40f) * sheen),
-                        Color.White.copy(alpha = (if (dark) 0.02f else 0.06f) * sheen),
+                        Color.White.copy(alpha = (if (dark) 0.12f else 0.22f) * sheen),
+                        Color.White.copy(alpha = (if (dark) 0.02f else 0.04f) * sheen),
                     ),
                 ),
                 shape,
             )
-            .liquidGlassRim(shape)
-            .border(0.6.dp, edge, shape)
+            .border(0.5.dp, edge, shape)
             .touchGlow()
             .iosMenuTouchHost(touch, colors.pressed),
     ) {
