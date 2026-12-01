@@ -183,6 +183,10 @@ jobs:
             # A new stable series starts at .1; new main commits in that series increment the FC revision.
             python3 fc/bump-version.py "$UPSTREAM_VERSION"
             should_release=true
+          elif [[ "$release_asset_exists" == "true" ]] && ! git merge-base --is-ancestor a64be5c7d6fef48db35a77ed48a6441a2ab09464 "refs/tags/v$VERSION_NAME^{commit}"; then
+            # Publish the local startup fix even when upstream and branding are unchanged.
+            python3 fc/bump-version.py "$UPSTREAM_VERSION"
+            should_release=true
           elif [[ "$release_asset_exists" == "false" ]]; then
             # When switching branding, publish a higher Android versionCode.
             if grep -Eq '\.apk$' <<< "$release_assets"; then
