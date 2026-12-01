@@ -213,6 +213,13 @@
   .apRow { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); margin: calc(var(--u) * 18) calc(var(--u) * 24) 0; padding-bottom: calc(var(--u) * 20); }
   .apRow i { flex: none; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(255,255,255,0.15); }
   .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: #111; background: #fff; }
+  #artBox:has(#artPreview[hidden]) .sigPrev { display: none; }
+  .sigPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
+  .sgPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; border-radius: 18px; overflow: hidden; color: #fff; }
+  .sgArt { position: relative; height: calc(var(--u) * 379); background: linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%), linear-gradient(180deg, #8a7a9c 0%, #5b4a66 55%, #2a2030 100%); }
+  .sgCol { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; }
+  .sgCol img { display: block; max-width: none; margin: calc(var(--u) * 14) 0 calc(var(--u) * 6); }
+  .sgCap { margin-bottom: calc(var(--u) * 20); font-size: calc(var(--u) * 14); opacity: 0.8; }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
@@ -298,6 +305,14 @@
             <div class="apRow"><i></i><b>▶ Play</b><i></i></div>
           </div>
         </div>
+        <div class="sigPrev">
+          <div class="apTitle">App preview (rough): artist page header. Zoom below 100% makes the signature smaller.</div>
+          <div id="sgPhone" class="sgPhone">
+            <div class="sgArt">
+              <div class="sgCol"><img id="sgImg" alt=""><div id="sgCap" class="sgCap">Signed by Artist</div></div>
+            </div>
+          </div>
+        </div>
       </div>
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
       <div id="artOpts" class="optCard" hidden>
@@ -307,7 +322,7 @@
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
         <div id="artEdit" hidden>
           <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
-          <div class="optRow"><span>Position</span><div class="chips"><button id="artCenter" type="button">Center</button><button id="artReset" type="button">Reset</button><button id="artGridBtn" type="button" class="on">Grid</button></div></div>
+          <div id="posRow" class="optRow"><span>Position</span><div class="chips"><button id="artCenter" type="button">Center</button><button id="artReset" type="button">Reset</button><button id="artGridBtn" type="button" class="on">Grid</button></div></div>
         </div>
       </div>
       <p id="keyNote" class="hint"></p>
@@ -1040,6 +1055,7 @@ async function svgImage(file) {
 async function processArtwork(file, forKind) {
   const srcKey = [file.name, file.size, file.lastModified, forKind, artBgState.on, artBgState.tol, artBgState.holes].join("|");
   if (forKind === "album" && artSrc && srcKey === artSrcKey) return composeArt();
+  if (forKind === "signature" && sigSrc && srcKey === sigKey) return composeSig();
   const img = isSvg(file) ? await svgImage(file) : await readImage(file);
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
@@ -1065,6 +1081,11 @@ async function processArtwork(file, forKind) {
     artSrc = cropped.canvas;
     artSrcKey = srcKey;
     return composeArt();
+  }
+  if (forKind === "signature") {
+    sigSrc = cropped.canvas;
+    sigKey = srcKey;
+    return composeSig();
   }
   return fitPng(cropped.canvas);
 }
@@ -1116,7 +1137,12 @@ $("artFile").onchange = async () => {
   try {
     const out = forKind === "album" && isGif(file) ? await gifInfo(file) : await processArtwork(file, forKind);
     if (forKind !== kind) return;
-    if (forKind !== "album") setArtPreview(out.blob); else showArtStage(out.gif);
+    if (forKind !== "album") {
+      setArtPreview(out.blob);
+      if (forKind === "signature") showSigEdit(out);
+    } else {
+      showArtStage(out.gif);
+    }
     const rules = ART_RULES[forKind];
     const aspect = out.width / out.height;
     const allOk = renderChecks([
@@ -1171,6 +1197,56 @@ const AP_GUTTER = 24;
 const AP_MAX_H = 200;
 const AP_SLOT = 40;
 const AP_TRIM = 0.08;
+
+// Signature preview and zoom. Keep these in sync with the artist header in the app.
+const SG_SCREEN = 360;
+const SG_PHOTO_RATIO = 0.95;
+const SG_WIDTH = 0.82;
+const SG_SCALE = 0.9;
+const SG_MAX_H = 0.30;
+let sigSrc = null;
+let sigKey = "";
+let sigZoom = 1;
+
+// The ink is drawn smaller inside the same canvas, so the shape stays valid and
+// the app, which sizes a signature by its width, shows it smaller.
+function composeSig() {
+  const z = Math.min(1, Math.max(0.3, sigZoom));
+  const cv = document.createElement("canvas");
+  cv.width = sigSrc.width;
+  cv.height = sigSrc.height;
+  const ctx = cv.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  const w = sigSrc.width * z;
+  const h = sigSrc.height * z;
+  ctx.drawImage(sigSrc, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+  return fitPng(cv);
+}
+
+function updateSigPreview(aspect) {
+  const ph = $("sgPhone");
+  const img = $("sgImg");
+  if (!ph || !artUrl) return;
+  const u = ph.clientWidth / SG_SCREEN;
+  if (!u) return;
+  ph.style.setProperty("--u", u + "px");
+  const art = SG_SCREEN / SG_PHOTO_RATIO;
+  const a = Math.min(6, Math.max(0.4, aspect));
+  const h = Math.min(SG_SCREEN * SG_WIDTH * SG_SCALE / a, art * SG_MAX_H * SG_SCALE);
+  img.style.width = h * a * u + "px";
+  img.style.height = h * u + "px";
+  if (img.dataset.src !== artUrl) { img.src = artUrl; img.dataset.src = artUrl; }
+  $("sgCap").textContent = "Signed by " + ((info && info.artist) || "Artist");
+}
+
+function showSigEdit(out) {
+  $("optZoom").min = 30;
+  $("optZoom").max = 100;
+  $("optZoom").value = Math.round(sigZoom * 100);
+  $("posRow").hidden = true;
+  $("artEdit").hidden = false;
+  updateSigPreview(out.width / out.height);
+}
 
 function updateAppPreview() {
   const ph = $("apPhone");
@@ -1450,10 +1526,17 @@ function showArtStage(gif) {
   artStage.hidden = false;
   $("artGrid").hidden = !artGridOn;
   $("artEdit").hidden = false;
+  $("posRow").hidden = false;
   drawArtFrame(artStage);
 }
 
 function setArtZoom(z) {
+  if (kind === "signature") {
+    sigZoom = Math.min(1, Math.max(0.3, z));
+    $("optZoom").value = Math.round(sigZoom * 100);
+    reprocessArt();
+    return;
+  }
   artView.z = Math.min(4, Math.max(artIsGif ? artGif.zMin : 0.2, z));
   $("optZoom").value = Math.round(artView.z * 100);
   drawArtFrame(artStage);
@@ -1461,6 +1544,7 @@ function setArtZoom(z) {
 }
 
 $("artFile").addEventListener("change", () => {
+  sigZoom = 1;
   artView.x = 0;
   artView.y = 0;
   artView.z = 1;
