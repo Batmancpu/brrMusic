@@ -572,6 +572,13 @@
     <string name="replay_story_final_a">Setiap lagu </string>
     <string name="replay_story_final_b">punya cerita.</string>
     <string name="replay_story_final_sub">Ini milik Anda.</string>
+    <string name="replay_story_discovery_a">Anda menemukan </string>
+    <string name="replay_story_discovery_b">favorit baru.</string>
+    <string name="replay_story_journey_a">Tahun Anda, </string>
+    <string name="replay_story_journey_b">bulan demi bulan.</string>
+    <string name="replay_kicker_discovery">Artis baru yang Anda temukan</string>
+    <string name="replay_kicker_journey">Perjalanan mendengarkan Anda</string>
+    <string name="replay_stat_new_artists">Artis baru</string>
     <string name="replay_total_minutes">Total menit mendengarkan</string>
     <string name="replay_stat_hours">Jam</string>
     <string name="replay_stat_per_day">Per hari</string>

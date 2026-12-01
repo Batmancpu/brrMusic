@@ -84,7 +84,7 @@ suspend fun renderReplayPoster(
     val songs = summary.songRows(POSTER_ROWS)
     val artists = summary.artistRows(POSTER_ROWS)
     val albums = summary.albumRows(POSTER_ALBUMS)
-    val covers = (songs + artists + albums)
+    val covers = (songs + artists + albums + summary.newArtistRows(POSTER_ROWS))
         .mapNotNull { it.artworkUrl }
         .distinct()
         .associateWith { url -> async(Dispatchers.IO) { loadBitmap(context, url) } }
@@ -160,6 +160,9 @@ private fun drawCard(
         ReplayStoryPage.ALBUMS ->
             drawAlbumCard(canvas, context, type, summary.albumRows(CARD_ROWS), covers, top)
         ReplayStoryPage.GENRES -> drawPersonalityCard(canvas, context, type, summary, top)
+        ReplayStoryPage.DISCOVERY ->
+            drawArtistsCard(canvas, context, type, summary.newArtistRows(CARD_ROWS), covers, top)
+        ReplayStoryPage.JOURNEY -> drawHabitCards(canvas, context, type, summary, top)
         ReplayStoryPage.HABITS -> drawHabitCards(canvas, context, type, summary, top)
         ReplayStoryPage.SUMMARY -> drawLinerNotes(canvas, context, type, summary, top)
     }
@@ -485,7 +488,7 @@ private fun drawAtmosphere(canvas: Canvas, page: ReplayStoryPage?) {
                 r += 39f
             }
         }
-        ReplayStoryPage.GENRES -> {
+        ReplayStoryPage.GENRES, ReplayStoryPage.DISCOVERY -> {
             val dot = fillPaint(0x1AFFFFFF)
             val step = 72f
             var row = 0
@@ -502,7 +505,7 @@ private fun drawAtmosphere(canvas: Canvas, page: ReplayStoryPage?) {
                 row++
             }
         }
-        ReplayStoryPage.HABITS -> {
+        ReplayStoryPage.HABITS, ReplayStoryPage.JOURNEY -> {
             val rule = strokePaint(0x12FFFFFF, 3f)
             var y = h * 0.26f
             while (y < h) {

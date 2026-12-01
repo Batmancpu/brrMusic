@@ -975,6 +975,13 @@
     <string name="replay_story_final_a">Every song </string>
     <string name="replay_story_final_b">tells a story.</string>
     <string name="replay_story_final_sub">This was yours.</string>
+    <string name="replay_story_discovery_a">You found </string>
+    <string name="replay_story_discovery_b">new favorites.</string>
+    <string name="replay_story_journey_a">Your year, </string>
+    <string name="replay_story_journey_b">month by month.</string>
+    <string name="replay_kicker_discovery">New artists you found</string>
+    <string name="replay_kicker_journey">Your listening journey</string>
+    <string name="replay_stat_new_artists">New artists</string>
     <string name="replay_total_minutes">Total listening minutes</string>
     <string name="replay_stat_hours">Hours</string>
     <string name="replay_stat_per_day">Per day</string>
