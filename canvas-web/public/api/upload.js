@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const zlib = require("zlib");
 const { guard } = require("./_guard");
 const { isMaintenance } = require("./_maintenance");
 
@@ -455,6 +456,102 @@ async function purgeArtworkOrphans(headers, cutoff) {
   }
 }
 
+// Telegram fills transparency with white, so a white logo vanishes in the chat.
+// The preview is the logo flattened onto a background that contrasts with it.
+// Handles what the site uploads (8-bit RGBA, not interlaced); else null.
+function previewPng(buf) {
+  if (buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47 || buf[24] !== 8 || buf[25] !== 6 || buf[28] !== 0) return null;
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (!width || !height || width > 2400 || height > 1600) return null;
+  const data = [];
+  for (let at = 8; at + 8 <= buf.length; at += buf.readUInt32BE(at) + 12) {
+    if (buf.toString("ascii", at + 4, at + 8) === "IDAT") data.push(buf.subarray(at + 8, at + 8 + buf.readUInt32BE(at)));
+  }
+  const stride = width * 4;
+  const raw = zlib.inflateSync(Buffer.concat(data), { maxOutputLength: (stride + 1) * height });
+  if (raw.length !== (stride + 1) * height) return null;
+  const px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const i = y * stride + x;
+      const a = x >= 4 ? px[i - 4] : 0;
+      const b = y ? px[i - stride] : 0;
+      const c = x >= 4 && y ? px[i - stride - 4] : 0;
+      let add = 0;
+      if (filter === 1) add = a;
+      else if (filter === 2) add = b;
+      else if (filter === 3) add = (a + b) >> 1;
+      else if (filter === 4) {
+        const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+        add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      px[i] = raw[y * (stride + 1) + 1 + x] + add;
+    }
+  }
+  let light = 0, weight = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    light += (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) * px[i + 3];
+    weight += px[i + 3];
+  }
+  const back = weight && light / weight > 127 ? 30 : 240;
+  const out = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = y * stride + x * 4;
+      const to = y * (width * 3 + 1) + 1 + x * 3;
+      const alpha = px[from + 3] / 255;
+      for (let k = 0; k < 3; k++) out[to + k] = Math.round(px[from + k] * alpha + back * (1 - alpha));
+    }
+  }
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8;
+  head[9] = 2;
+  return Buffer.concat([
+    buf.subarray(0, 8),
+    pngChunk("IHDR", head),
+    pngChunk("IDAT", zlib.deflateSync(out)),
+    pngChunk("IEND", Buffer.alloc(0))
+  ]);
+}
+
+function pngChunk(type, body) {
+  const data = Buffer.concat([Buffer.from(type, "ascii"), body]);
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  const out = Buffer.alloc(data.length + 8);
+  out.writeUInt32BE(body.length, 0);
+  data.copy(out, 4);
+  out.writeUInt32BE((crc ^ 0xffffffff) >>> 0, data.length + 4);
+  return out;
+}
+
+// Uploads the flattened preview; null means the caller sends the original.
+async function sendPreview(base, common, caption, url) {
+  try {
+    const file = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!file.ok) return null;
+    const png = previewPng(Buffer.from(await file.arrayBuffer()));
+    if (!png) return null;
+    const form = new FormData();
+    for (const [key, value] of Object.entries(Object.assign({ caption }, common))) {
+      form.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
+    }
+    form.append("photo", new Blob([png], { type: "image/png" }), "preview.png");
+    const res = await fetch(base + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(8000) });
+    const sent = await res.json();
+    return sent.ok ? sent : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 async function notifyArtwork(docId, item) {
   try {
     const base = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN;
@@ -488,7 +585,8 @@ async function notifyArtwork(docId, item) {
     const animated = /\.gif$/i.test(item.url);
     const sent = animated
       ? await send("sendAnimation", { animation: item.url, caption: text })
-      : await send("sendPhoto", { photo: item.url, caption: text });
+      : (await sendPreview(base, common, text, item.url)) ||
+        (await send("sendPhoto", { photo: item.url, caption: text }));
     if (!sent.ok) await send("sendMessage", { text, disable_web_page_preview: false });
   } catch (error) {}
 }
