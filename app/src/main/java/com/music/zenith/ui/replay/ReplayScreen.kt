@@ -2,6 +2,14 @@ package com.music.zenith.ui.replay
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -130,13 +138,13 @@ fun ReplayScreen(
     val context = LocalContext.current
     val summary = state.summary
     val menu = remember { ReplayPeriodMenuState() }
-    // Replay always opens on This year; the period picked last time is not carried over.
+    // Replay always opens on All time; the period picked last time is not carried over.
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (opened) return@LaunchedEffect
         opened = true
         state.onAnchorChange(java.time.LocalDate.now())
-        if (state.period != ReplayPeriod.THIS_YEAR) onPeriodChange(ReplayPeriod.THIS_YEAR)
+        if (state.period != ReplayPeriod.ALL_TIME) onPeriodChange(ReplayPeriod.ALL_TIME)
     }
     val periodLabel = summary?.localizedLabel(context).orEmpty()
     val artistsTitle = stringResource(R.string.replay_section_artists, periodLabel)
@@ -165,6 +173,17 @@ fun ReplayScreen(
         if (summary != null) landed = true
     }
 
+    // Berubah hanya saat ringkasan periode lain tiba, bukan saat data periode yang sama diperbarui.
+    val contentKey = summary?.let { it.period to it.anchor }
+    val reveal = remember(contentKey) { Animatable(0f) }
+    LaunchedEffect(reveal) {
+        reveal.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
+    }
+    val revealModifier = Modifier.graphicsLayer {
+        alpha = reveal.value
+        translationY = (1f - reveal.value) * 18.dp.toPx()
+    }
+
     Box(modifier.fillMaxSize().replayMenuRoot(menu)) {
         val dark = isDarkMode()
         // Hanya latar yang direkam, jadi pill periode (sibling di atasnya) bisa membiaskannya.
@@ -183,8 +202,13 @@ fun ReplayScreen(
             contentPadding = contentPadding,
         ) {
             item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
-            if (state.period != ReplayPeriod.ALL_TIME) {
-                item("tabs") {
+            // Item selalu ada (tinggi nol saat All time) supaya bisa dianimasikan.
+            item("tabs") {
+                AnimatedVisibility(
+                    visible = state.period != ReplayPeriod.ALL_TIME,
+                    enter = expandVertically(tween(320, easing = FastOutSlowInEasing)) + fadeIn(tween(320)),
+                    exit = shrinkVertically(tween(260, easing = FastOutSlowInEasing)) + fadeOut(tween(180)),
+                ) {
                     ReplayMonthTabs(
                         state = state,
                         textColor = textColor,
@@ -206,41 +230,44 @@ fun ReplayScreen(
                 }
                 summary == null || summary.isEmpty -> item("empty") { EmptyReplay(state.period, dark) }
                 else -> {
-                    item("headline") {
+                    fun section(key: String, content: @Composable () -> Unit) {
+                        item(key) { Box(revealModifier) { content() } }
+                    }
+                    section("headline") {
                         Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {
                             Spacer(Modifier.height(18.dp))
                             ReplayHeadline(summary, dark)
                             Spacer(Modifier.height(22.dp))
                         }
                     }
-                    item("highlight") {
+                    section("highlight") {
                         ReplayHighlightCard { onOpenStory(ReplayStoryPage.INTRO) }
                     }
                     if (summary.artists.isNotEmpty()) {
-                        item("artists-title") {
+                        section("artists-title") {
                             ReplaySectionHeader(artistsTitle, dark) { onOpenStory(ReplayStoryPage.ARTISTS) }
                         }
-                        item("artists-row") {
+                        section("artists-row") {
                             ArtistCarousel(summary.artistRows(ARTIST_CARD_COUNT)) { index ->
                                 summary.artists.getOrNull(index)?.let { onOpenArtist(it.browseId, it.title) }
                             }
                         }
                     }
                     if (summary.songs.isNotEmpty()) {
-                        item("songs-title") {
+                        section("songs-title") {
                             ReplaySectionHeader(songsTitle, dark) { onOpenStory(ReplayStoryPage.SONGS) }
                         }
-                        item("songs-row") {
+                        section("songs-row") {
                             SongCarousel(summary.songRows(SONG_COUNT), dark) { index ->
                                 summary.songs.getOrNull(index)?.let { onPlaySong(it.song) }
                             }
                         }
                     }
                     if (summary.albums.isNotEmpty()) {
-                        item("albums-title") {
+                        section("albums-title") {
                             ReplaySectionHeader(albumsTitle, dark) { onOpenStory(ReplayStoryPage.ALBUMS) }
                         }
-                        item("albums-row") {
+                        section("albums-row") {
                             AlbumCarousel(summary.albumRows(CHART_LENGTH * 2), dark) { index ->
                                 summary.albums.getOrNull(index)?.let {
                                     onOpenAlbum(it.browseId, it.title, it.subtitle, it.artworkUrl)
@@ -249,13 +276,13 @@ fun ReplayScreen(
                         }
                     }
                     if (summary.genres.isNotEmpty()) {
-                        item("genres-title") {
+                        section("genres-title") {
                             ReplaySectionHeader(topGenres, dark) { onOpenStory(ReplayStoryPage.GENRES) }
                         }
-                        item("genres-row") { GenreCarousel(summary.genreRows(CHART_LENGTH)) }
-                        item("genres-gap") { Spacer(Modifier.height(20.dp)) }
+                        section("genres-row") { GenreCarousel(summary.genreRows(CHART_LENGTH)) }
+                        section("genres-gap") { Spacer(Modifier.height(20.dp)) }
                     } else if (ArtistFacts.genresAvailable) {
-                        item("genres-pending") {
+                        section("genres-pending") {
                             Note(
                                 text = stringResource(R.string.genres_pending),
                                 dark = dark,
@@ -264,7 +291,7 @@ fun ReplayScreen(
                         }
                     }
 
-                    item("habits") { Habits(summary, dark) }
+                    section("habits") { Habits(summary, dark) }
                     item("end") { Spacer(Modifier.height(24.dp)) }
                 }
             }
@@ -432,8 +459,8 @@ private fun replayChartIndex(summary: ReplaySummary, page: ReplayStoryPage): Int
     // title row plus one carousel row.
     fun span(present: Boolean): Int = if (present) 2 else 0
 
-    // Heading, tab bulan (kecuali All time), headline, lalu kartu Highlight Reel.
-    val base = if (summary.period == ReplayPeriod.ALL_TIME) 3 else 4
+    // Heading, tab bulan (tinggi nol saat All time), headline, lalu tombol Highlight Reel.
+    val base = 4
     return when (page) {
         ReplayStoryPage.ARTISTS -> base
         ReplayStoryPage.SONGS -> base + span(artists)
