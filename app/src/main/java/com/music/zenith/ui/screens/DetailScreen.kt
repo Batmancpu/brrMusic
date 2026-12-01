@@ -2060,21 +2060,16 @@ private fun AlbumTitleLogo(
                 else -> Unit
             }
         },
-        modifier = modifier.layout { measurable, constraints ->
+        modifier = modifier.clipToBounds().layout { measurable, constraints ->
             val widest = if (isGif) constraints.maxWidth.toFloat() else constraints.maxWidth * ALBUM_LOGO_WIDTH
             val maxHeight = (if (isGif) ALBUM_GIF_MAX_HEIGHT_DP else ALBUM_LOGO_MAX_HEIGHT_DP).dp.toPx()
             val height = minOf(widest / aspect, maxHeight).roundToInt()
             val width = (height * aspect).roundToInt()
             val placeable = measurable.measure(Constraints.fixed(width, height))
-            val trim = gifTrim
-            if (isGif && trim != null) {
-                val top = (trim.first * height).roundToInt()
-                val shown = ((trim.second - trim.first) * height).roundToInt().coerceIn(1, height)
-                layout(width, shown) { placeable.place(0, -top) }
-            } else {
-                layout(width, height) { placeable.place(0, 0) }
-            }
-        }.clipToBounds(),
+            // No row trim for GIFs: the first frame is not the largest one, so a
+            // trim from it cuts or overflows the later frames.
+            layout(width, height) { placeable.place(0, 0) }
+        },
     )
 }
 
