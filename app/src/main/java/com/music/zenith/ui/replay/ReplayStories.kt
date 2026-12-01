@@ -119,6 +119,11 @@ import com.music.zenith.data.model.ROW_ART_PX
 import com.music.zenith.data.model.artworkAt
 import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.data.stats.ReplaySummary
+import com.music.zenith.ui.components.backdrop.Backdrop
+import com.music.zenith.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.zenith.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.music.zenith.ui.components.isGlassSupported
+import com.music.zenith.ui.components.liquidGlass
 import com.music.zenith.ui.icons.SfIcons
 import com.music.zenith.ui.player.MeshPalette
 import com.music.zenith.ui.player.rememberArtworkColors
@@ -289,6 +294,9 @@ private fun Stage(
     val step by rememberUpdatedState(onStep)
     val drift = rememberDrift(motion)
     val layer = rememberGraphicsLayer()
+    // Merekam latar story (di luar chrome) supaya tombol glass di header
+    // membiaskan latar yang sama, bukan LocalAppBackdrop.
+    val chromeBackdrop = rememberLayerBackdrop()
     // Area aman untuk konten dan header; latar tetap menembus seluruh layar.
     val safe = WindowInsets.statusBarsIgnoringVisibility
         .union(WindowInsets.displayCutout)
@@ -353,7 +361,8 @@ private fun Stage(
                 .drawWithContent {
                     layer.record { this@drawWithContent.drawContent() }
                     drawLayer(layer)
-                },
+                }
+                .layerBackdrop(chromeBackdrop),
         ) {
             StoryBackdrop(
                 colors = hued,
@@ -443,7 +452,7 @@ private fun Stage(
                 current = current,
                 shown = shown,
                 progress = { progress.value },
-                onClose = onClose,
+                backdrop = chromeBackdrop,
                 onShare = { shareCard(pages[shown.coerceIn(0, pages.lastIndex)]) },
                 enter = { chromeIn.value },
             )
@@ -615,7 +624,7 @@ private fun StoryChrome(
     current: Int,
     shown: Int,
     progress: () -> Float,
-    onClose: () -> Unit,
+    backdrop: Backdrop,
     onShare: () -> Unit,
     enter: () -> Float = { 1f },
 ) {
@@ -681,7 +690,7 @@ private fun StoryChrome(
                 color = Color.White.copy(alpha = 0.92f),
             )
             Spacer(Modifier.width(14.dp))
-            ChromeButton(onShare) {
+            ChromeButton(backdrop, onShare) {
                 Icon(
                     imageVector = SfIcons.Share,
                     contentDescription = stringResource(R.string.share_my_replay),
@@ -689,31 +698,38 @@ private fun StoryChrome(
                     modifier = Modifier.size(15.dp),
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            ChromeButton(onClose) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.close_replay),
-                    tint = Color.White,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun ChromeButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ChromeButton(
+    backdrop: Backdrop,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val glass = isGlassSupported()
     Box(
-        Modifier
+        (
+            if (glass) {
+                Modifier.liquidGlass(
+                    shape = CircleShape,
+                    surfaceTint = Color.White.copy(alpha = 0.14f),
+                    source = backdrop,
+                )
+            } else {
+                Modifier
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.14f)),
+                        ),
+                    )
+                    .border(0.7.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+            }
+            )
             .size(34.dp)
             .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.14f)),
-                ),
-            )
-            .border(0.7.dp, Color.White.copy(alpha = 0.28f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
