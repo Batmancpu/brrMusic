@@ -186,12 +186,12 @@ fun ReplayScreen(
 
     Box(modifier.fillMaxSize().replayMenuRoot(menu)) {
         val dark = isDarkMode()
-        // Hanya latar yang direkam, jadi pill periode (sibling di atasnya) bisa membiaskannya.
+        // Latar dan daftar direkam, jadi pill periode (sibling di atasnya) membiaskan
+        // keduanya, termasuk teks yang lewat di bawahnya saat pill menempel.
         val glassSource = rememberLayerBackdrop()
         Box(Modifier.fillMaxSize().layerBackdrop(glassSource)) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
             ReplayBackdrop(dark, listState)
-        }
 
         val textColor = if (dark) Color.White else Color.Black
         val textVariant = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
@@ -297,10 +297,13 @@ fun ReplayScreen(
             }
         }
 
+        }
+
         val thisYear = java.time.LocalDate.now().year
         val firstYear = (state.firstMonth?.year ?: thisYear).coerceAtMost(thisYear)
         ReplayPeriodOverlay(
             menu = menu,
+            stickyTop = contentPadding.calculateTopPadding(),
             listState = listState,
             selected = state.period,
             selectedYear = state.anchor.year,

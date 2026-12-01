@@ -191,9 +191,12 @@ internal fun BoxScope.ReplayPeriodOverlay(
     backdrop: Backdrop?,
     glassSource: Backdrop?,
     onMenuOpenChange: (Boolean) -> Unit,
+    /** Jarak dari atas tempat pill menempel saat halaman di-scroll (bawah top bar). */
+    stickyTop: Dp = 0.dp,
 ) {
     val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
-    LaunchedEffect(atTop) { if (!atTop) menu.open = false }
+    val scrolling = listState.isScrollInProgress
+    LaunchedEffect(scrolling) { if (scrolling) menu.open = false }
     LaunchedEffect(menu.open) { onMenuOpenChange(menu.open) }
     DisposableEffect(Unit) { onDispose { onMenuOpenChange(false) } }
     if (menu.open) {
@@ -203,16 +206,20 @@ internal fun BoxScope.ReplayPeriodOverlay(
                 .pointerInput(Unit) { detectTapGestures { menu.open = false } },
         )
     }
-    if (atTop && menu.restY >= 0f) {
+    if (!atTop || menu.restY >= 0f) {
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = PAGE_GUTTER + 4.dp)
                 .offset {
-                    IntOffset(
-                        0,
-                        (menu.restY - menu.rootY - listState.firstVisibleItemScrollOffset).roundToInt(),
-                    )
+                    // Ikut bergeser bersama heading, lalu menempel di bawah top bar.
+                    val pinned = (stickyTop + 4.dp).roundToPx()
+                    val rest = if (atTop && menu.restY >= 0f) {
+                        (menu.restY - menu.rootY - listState.firstVisibleItemScrollOffset).roundToInt()
+                    } else {
+                        pinned
+                    }
+                    IntOffset(0, maxOf(rest, pinned))
                 },
         ) {
             ReplayPeriodDropdown(
@@ -259,8 +266,11 @@ internal fun ReplayPeriodDropdown(
     val dark = colors.dark
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val still = backdrop as? SnapshotBackdrop
-    val frost = backdrop != null && !reduceDynamicBlur && isGlassSupported() &&
-        (still == null || still.hasStill)
+    // Latar hidup dari halaman dipakai lebih dulu, jadi pill tertutup dan menu
+    // terbuka membiaskan sumber yang sama dengan material yang sama.
+    val frostSource: Backdrop? = glassSource ?: backdrop
+    val frost = frostSource != null && !reduceDynamicBlur && isGlassSupported() &&
+        (glassSource != null || still == null || still.hasStill)
     val density = LocalDensity.current
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
@@ -285,9 +295,13 @@ internal fun ReplayPeriodDropdown(
     val slab = if (frost) colors.fill.copy(alpha = 0.55f) else colors.fill
     // Netral, bukan ungu: warna latar di belakang pill yang menentukan rona tombol.
     val glassFill = Color.White.copy(alpha = if (dark) 0.12f else 0.26f)
-    val fill = lerpColor(glassFill, slab, p)
-    val sheen = 1f - p
-    val edge = lerpColor(Color.White.copy(alpha = if (dark) 0.14f else 0.32f), colors.rim, p)
+    val fill = if (frost) slab else lerpColor(glassFill, slab, p)
+    val sheen = if (frost) 0f else 1f - p
+    val edge = if (frost) {
+        colors.rim
+    } else {
+        lerpColor(Color.White.copy(alpha = if (dark) 0.14f else 0.32f), colors.rim, p)
+    }
     val widthModifier = if (collapsedWidth > 0.dp) {
         Modifier.width(lerpDp(collapsedWidth, maxOf(collapsedWidth, PERIOD_MENU_WIDTH), p))
     } else {
@@ -301,14 +315,14 @@ internal fun ReplayPeriodDropdown(
             .shadow(lerpDp(0.dp, 20.dp, p), shape, clip = false)
             .clip(shape)
             .then(
-                if (useGlass && p == 0f) {
+                if (useGlass && !frost) {
                     // Liquid glass penuh: sudah membawa tint, kilap, dan rim sendiri.
                     Modifier.liquidGlass(shape = shape, surfaceTint = glassFill, source = glassSource)
                 } else {
                     Modifier
                         .then(
-                            if (frost && p > 0f && backdrop != null) {
-                                Modifier.menuBackdropFrost(backdrop, shape, fill)
+                            if (frost && frostSource != null) {
+                                Modifier.menuBackdropFrost(frostSource, shape, fill)
                             } else {
                                 Modifier.background(fill, shape)
                             },
