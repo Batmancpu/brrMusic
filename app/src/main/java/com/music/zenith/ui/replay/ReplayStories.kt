@@ -426,6 +426,21 @@ private fun Stage(
                     )
                 }
             }
+            // Latar rangkuman diam di belakang dan hanya memudar, jadi tidak ada
+            // sambungan tegas saat kontennya digeser.
+            val recapAt = pages.indexOf(ReplayStoryPage.SUMMARY)
+            if (recapAt >= 0) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val pos = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                            alpha = (1f - abs(pos - recapAt)).coerceIn(0f, 1f)
+                        },
+                ) {
+                    RecapGlow(hued[recapAt])
+                }
+            }
             FilmGrain()
             // Fade-in latar: tinta menutup lalu memudar, digambar tanpa layer.
             Box(
@@ -859,7 +874,6 @@ private fun StoryPage(
                 scaleY = 1f - a * 0.04f
             },
     ) {
-        if (page == ReplayStoryPage.SUMMARY) RecapGlow(colors)
         if (page == ReplayStoryPage.ARTISTS) ArtistPortraitBackdrop(summary, reveal, pageOffset, motion)
         if (page == ReplayStoryPage.INTRO) {
             IntroPage(
