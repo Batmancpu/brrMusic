@@ -299,11 +299,7 @@ internal fun ReplayPeriodDropdown(
     val touch = rememberJellyMenuTouch()
     val useGlass = glassSource != null && LocalLiquidGlassEnabled.current &&
         isGlassSupported() && !reduceDynamicBlur
-    val appGlass by AppSettings.glassCustom.collectAsStateWithLifecycle()
-    // Material sama dengan tombol back; blur menebal saat popup terbuka agar teks menu terbaca.
-    val glassCustom = appGlass.copy(blur = appGlass.blur * (1f + 1.4f * p))
-    // Popup terbuka membiaskan foto halaman, pill tertutup cukup latar halaman.
-    val glassBackdrop: Backdrop? = if (p > 0f && still != null && still.hasStill) still else glassSource
+
 
     val currentYear = java.time.LocalDate.now().year
     val label = if (selected == ReplayPeriod.THIS_YEAR || selected == ReplayPeriod.THIS_MONTH) {
@@ -331,7 +327,8 @@ internal fun ReplayPeriodDropdown(
     val slab = if (frost) colors.fill.copy(alpha = 0.55f) else colors.fill
     // Netral, bukan ungu: warna latar di belakang pill yang menentukan rona tombol.
     val glassFill = Color.White.copy(alpha = if (dark) 0.12f else 0.26f)
-    val fill = if (frost) slab else lerpColor(glassFill, slab, p)
+    // Tertutup memakai tint tipis, menebal menjadi slab saat popup terbuka.
+    val fill = lerpColor(glassFill, slab, p)
     val sheen = if (frost) 0f else 1f - p
     val edge = if (frost) {
         colors.rim
@@ -351,17 +348,7 @@ internal fun ReplayPeriodDropdown(
             .shadow(lerpDp(0.dp, 20.dp, p), shape, clip = false)
             .clip(shape)
             .then(
-                if (useGlass) {
-                    // Resep tombol back: tint, blur, lensa, kilap, dan rim spekular.
-                    Modifier
-                        .liquidGlass(
-                            shape = shape,
-                            source = glassBackdrop,
-                            customOverride = glassCustom,
-                            edgeDepth = com.music.zenith.data.settings.GlassBarMetrics.layout.edgeDepth,
-                        )
-                        .background(colors.fill.copy(alpha = 0.40f * p), shape)
-                } else {
+                    // Pill dan popup: blur saja tanpa lensa, rim tetap.
                     Modifier
                         .then(
                             if (frost && frostSource != null) {
@@ -380,7 +367,25 @@ internal fun ReplayPeriodDropdown(
                             shape,
                         )
                         .border(0.5.dp, edge, shape)
-                },
+                        .then(
+                            if (useGlass) {
+                                // Rim yang sama dengan tombol back.
+                                Modifier
+                                    .liquidGlassRim(shape)
+                                    .border(
+                                        0.6.dp,
+                                        Brush.linearGradient(
+                                            0.00f to Color.White.copy(alpha = if (dark) 0.55f else 0.9f),
+                                            0.20f to Color.Transparent,
+                                            0.80f to Color.Transparent,
+                                            1.00f to Color.White.copy(alpha = if (dark) 0.38f else 0.63f),
+                                        ),
+                                        shape,
+                                    )
+                            } else {
+                                Modifier
+                            },
+                        ),
             )
             .touchGlow()
             .iosMenuTouchHost(touch, colors.pressed),
