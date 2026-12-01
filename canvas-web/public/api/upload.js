@@ -560,7 +560,8 @@ async function notifyArtwork(docId, item) {
       "<b>Artist:</b> <code>" + esc(item.artist) + "</code>\n" +
       (item.kind === "album" ? "<b>Album:</b> <code>" + esc(item.album) + "</code>\n" : "") +
       "<b>Uploader:</b> <code>" + esc(item.uname || "-") + "</code>\n" +
-      "<b>Size:</b> " + item.width + "x" + item.height + "\n\n" +
+      "<b>Size:</b> " + item.width + "x" + item.height + "\n" +
+      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "") + "\n" +
       '<a href="' + esc(item.url) + '">Open image</a>';
     const common = {
       chat_id: process.env.TELEGRAM_CHAT_ID,
@@ -627,6 +628,9 @@ async function artworkAction(body, session, used, res, role) {
     }
     const artist = String(body.artist || "").trim();
     const album = kind === "album" ? String(body.album || "").trim() : "";
+    const accent = kind === "album" && /^#[0-9a-fA-F]{6}$/.test(String(body.accent || ""))
+      ? String(body.accent).toLowerCase()
+      : "";
     if (!artist || artist.length >= 120 || (kind === "album" && (!album || album.length >= 120))) {
       res.status(400).json({ error: "bad_text" });
       return;
@@ -704,7 +708,8 @@ async function artworkAction(body, session, used, res, role) {
           height: { integerValue: String(dims.height) },
           specVersion: { integerValue: "1" },
           uid: { stringValue: session.uid },
-          uname: { stringValue: String(session.name || "") }
+          uname: { stringValue: String(session.name || "") },
+          ...(accent ? { accent: { stringValue: accent } } : {})
         }
       }),
       signal: AbortSignal.timeout(8000)
@@ -713,7 +718,7 @@ async function artworkAction(body, session, used, res, role) {
     const createdDoc = await created.json();
     const docId = String(createdDoc.name || "").split("/").pop();
     if (docId) {
-      await notifyArtwork(docId, { kind, artist, album, url, width: dims.width, height: dims.height, uname: session.name });
+      await notifyArtwork(docId, { kind, artist, album, url, accent, width: dims.width, height: dims.height, uname: session.name });
     }
     res.status(200).json({ ok: true });
     return;

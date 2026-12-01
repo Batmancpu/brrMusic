@@ -212,7 +212,8 @@
   .apMeta { margin-top: calc(var(--u) * 4); font-size: calc(var(--u) * 12); opacity: 0.75; }
   .apRow { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); margin: calc(var(--u) * 18) calc(var(--u) * 24) 0; padding-bottom: calc(var(--u) * 20); }
   .apRow i { flex: none; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(255,255,255,0.15); }
-  .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: #111; background: #fff; }
+  .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: var(--accText, #111); background: var(--acc, #fff); }
+  .accInput { width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; }
   #artBox:has(#artPreview[hidden]) .sigPrev { display: none; }
   .sigPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
   .sgPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; border-radius: 18px; overflow: hidden; color: #fff; }
@@ -320,6 +321,10 @@
         <label class="optRow keyRow" hidden><span>Remove background</span><input id="optBg" type="checkbox" checked></label>
         <label class="optRow keyRow" hidden><span>Strength</span><input id="optTol" type="range" min="0" max="100" value="35"></label>
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
+        <div id="accRow" hidden>
+          <label class="optRow"><span>Custom button color</span><input id="optAccentOn" type="checkbox"></label>
+          <label id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><input id="optAccent" class="accInput" type="color" value="#ffffff"></label>
+        </div>
         <div id="artEdit" hidden>
           <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
           <div id="posRow" class="optRow"><span>Position</span><div class="chips"><button id="artCenter" type="button">Center</button><button id="artReset" type="button">Reset</button><button id="artGridBtn" type="button" class="on">Grid</button></div></div>
@@ -804,6 +809,8 @@ function setArtPreview(blob) {
 }
 
 function resetUpload() {
+  $("optAccentOn").checked = false;
+  applyAccent();
   $("file").value = "";
   $("artFile").value = "";
   $("checks").innerHTML = "";
@@ -827,6 +834,7 @@ function applyKind(next) {
   $("artRules").hidden = !art;
   $("artRules").textContent = art ? ui.hint : "";
   $("artOpts").hidden = !art;
+  $("accRow").hidden = next !== "album";
   for (const row of document.querySelectorAll(".keyRow")) row.hidden = !art;
   $("keyNote").textContent = "";
   $("artDropText").textContent = art ? ui.drop : "";
@@ -1176,6 +1184,28 @@ function reprocessArt() {
 $("optBg").onchange = () => { artBgState.on = $("optBg").checked; reprocessArt(); };
 $("optTol").oninput = () => { artBgState.tol = Number($("optTol").value); reprocessArt(); };
 $("optHoles").onchange = () => { artBgState.holes = $("optHoles").checked; reprocessArt(); };
+
+// Manual album accent: when on, the app uses this colour for the play button
+// and tints instead of the colour read from the logo (PNG, SVG and GIF alike).
+function accentValue() {
+  return kind === "album" && $("optAccentOn").checked ? $("optAccent").value.toLowerCase() : "";
+}
+function applyAccent() {
+  $("accPick").hidden = !$("optAccentOn").checked;
+  const phone = $("apPhone");
+  const hex = accentValue();
+  if (hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    phone.style.setProperty("--acc", hex);
+    phone.style.setProperty("--accText", lum < 0.55 ? "#fff" : "#111");
+  } else {
+    phone.style.removeProperty("--acc");
+    phone.style.removeProperty("--accText");
+  }
+}
+$("optAccentOn").onchange = applyAccent;
+$("optAccent").oninput = applyAccent;
 
 // Album logo placement: the ink image sits on a fixed 16:9 transparent frame
 // that the user pans and zooms; the frame is what gets baked into the PNG.
@@ -1614,7 +1644,8 @@ async function sendArtwork() {
       kind,
       name,
       artist: info.artist,
-      album: kind === "album" ? info.album : ""
+      album: kind === "album" ? info.album : "",
+      accent: accentValue()
     });
     $("status").textContent = "";
     info = null;

@@ -23,6 +23,8 @@ data class AlbumLogo(
     val format: String = "",
     /** A community upload: a pre-framed 16:9 canvas the uploader positioned. */
     val framed: Boolean = false,
+    /** Manual button colour (opaque ARGB) set on the web; null means read it from the logo. */
+    val accent: Int? = null,
 )
 
 /**
@@ -34,6 +36,7 @@ object AlbumLogoRepository {
     private const val TAG = "AlbumLogo"
     private const val CACHE_SIZE = 64
     private const val MISS_TTL_MS = 3 * 60 * 1000L
+    private val ACCENT_HEX = Regex("^#[0-9a-fA-F]{6}$")
 
     private val APP_KEY: String by lazy { com.music.zenith.ui.performance.FrameTuning.budget() }
 
@@ -120,7 +123,9 @@ object AlbumLogoRepository {
                 .lowercase(Locale.ROOT)
                 .ifBlank { url.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.ROOT) }
             val framed = item.optJSONObject("license")?.optString("name") == "Community upload"
-            return AlbumLogo(imageUrl = url, aspect = aspect, format = format, framed = framed)
+            val accent = item.optString("accent").takeIf { ACCENT_HEX.matches(it) }
+                ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() }
+            return AlbumLogo(imageUrl = url, aspect = aspect, format = format, framed = framed, accent = accent)
         }
         return null
     }

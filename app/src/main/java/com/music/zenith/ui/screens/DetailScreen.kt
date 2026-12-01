@@ -992,7 +992,7 @@ fun DetailScreen(
                             // what the filter — or a sort — left standing.
                             trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
                             popular = numbered && song.videoId in popularIds,
-                            popularTint = albumLogo?.takeIf { isCatalogAlbumPage }?.let { LogoColors[it.imageUrl] },
+                            popularTint = albumLogo?.takeIf { isCatalogAlbumPage }?.let { logoInkOf(it) },
                             subtitleColor = palette.onBackgroundVariant,
                             // Apple Music: no artist line when it is the album's own
                             // artist, and no per-row duration on an album.
@@ -1006,7 +1006,7 @@ fun DetailScreen(
                             swipeTint = if (isArtist) {
                                 appleArt?.keyColor?.let { Color(it) }
                             } else {
-                                albumLogo?.takeIf { isCatalogAlbumPage }?.let { LogoColors[it.imageUrl] }
+                                albumLogo?.takeIf { isCatalogAlbumPage }?.let { logoInkOf(it) }
                             },
                         )
                         if (position < matches.lastIndex) {
@@ -1357,14 +1357,18 @@ private fun ReleaseHeader(
         var logoShown by remember(albumLogo?.imageUrl) { mutableStateOf(false) }
         var logoFailed by remember(albumLogo?.imageUrl) { mutableStateOf(false) }
         val titleLogo = albumLogo.takeIf { isCatalogAlbum && !logoFailed }
-        var logoColor by remember(albumLogo?.imageUrl) {
-            mutableStateOf(albumLogo?.imageUrl?.let { LogoColors[it] })
+        var logoColor by remember(albumLogo?.imageUrl, albumLogo?.accent) {
+            mutableStateOf(albumLogo?.let { logoInkOf(it) })
         }
         // White until the logo's colour is read, and wherever there is no logo.
         val playColor by animateColorAsState(
             // Slightly paler than the logo's ink so the buttons don't glare.
             targetValue = logoColor?.takeIf { titleLogo != null }
-                ?.let { androidx.compose.ui.graphics.lerp(it, Color(0xFFD8D8D8), 0.25f) }
+                ?.let { ink ->
+                    // A manual colour from the web is used exactly as set.
+                    if (albumLogo?.accent != null) ink
+                    else androidx.compose.ui.graphics.lerp(ink, Color(0xFFD8D8D8), 0.25f)
+                }
                 ?: Color.White,
             animationSpec = tween(260),
             label = "albumPlayColor",
@@ -1949,6 +1953,10 @@ private fun gifVisibleRows(bitmap: androidx.compose.ui.graphics.ImageBitmap): Pa
 /** Title logo colours already read, so a revisited album starts tinted. */
 private val LogoColors = androidx.compose.runtime.mutableStateMapOf<String, Color>()
 
+/** The manual accent set on the web when present, else the colour read from the logo. */
+private fun logoInkOf(logo: AlbumLogo): Color? =
+    logo.accent?.let { Color(it) } ?: LogoColors[logo.imageUrl]
+
 /**
  * The dominant ink of a logo, favouring saturated colours over its white or
  * black trim. Null when that ink is too dark to fill a button on a dark page.
@@ -2041,6 +2049,11 @@ private fun AlbumTitleLogo(
             gifTrim = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 gifVisibleRows(image.toImageBitmap())
             }
+        }
+        // A manual colour wins over reading one (SVG, PNG and GIF alike).
+        if (logo.accent != null) {
+            onColor(Color(logo.accent))
+            return@LaunchedEffect
         }
         // A vector is drawn in the page's text colour, so it has none of its own.
         if (isSvg) return@LaunchedEffect
