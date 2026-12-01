@@ -299,6 +299,11 @@ internal fun ReplayPeriodDropdown(
     val touch = rememberJellyMenuTouch()
     val useGlass = glassSource != null && LocalLiquidGlassEnabled.current &&
         isGlassSupported() && !reduceDynamicBlur
+    val appGlass by AppSettings.glassCustom.collectAsStateWithLifecycle()
+    // Material sama dengan tombol back; blur menebal saat popup terbuka agar teks menu terbaca.
+    val glassCustom = appGlass.copy(blur = appGlass.blur * (1f + 1.4f * p))
+    // Popup terbuka membiaskan foto halaman, pill tertutup cukup latar halaman.
+    val glassBackdrop: Backdrop? = if (p > 0f && still != null && still.hasStill) still else glassSource
 
     val currentYear = java.time.LocalDate.now().year
     val label = if (selected == ReplayPeriod.THIS_YEAR || selected == ReplayPeriod.THIS_MONTH) {
@@ -346,9 +351,16 @@ internal fun ReplayPeriodDropdown(
             .shadow(lerpDp(0.dp, 20.dp, p), shape, clip = false)
             .clip(shape)
             .then(
-                if (useGlass && !frost) {
-                    // Liquid glass penuh: sudah membawa tint, kilap, dan rim sendiri.
-                    Modifier.liquidGlass(shape = shape, surfaceTint = glassFill, source = glassSource)
+                if (useGlass) {
+                    // Resep tombol back: tint, blur, lensa, kilap, dan rim spekular.
+                    Modifier
+                        .liquidGlass(
+                            shape = shape,
+                            source = glassBackdrop,
+                            customOverride = glassCustom,
+                            edgeDepth = com.music.zenith.data.settings.GlassBarMetrics.layout.edgeDepth,
+                        )
+                        .background(colors.fill.copy(alpha = 0.40f * p), shape)
                 } else {
                     Modifier
                         .then(
