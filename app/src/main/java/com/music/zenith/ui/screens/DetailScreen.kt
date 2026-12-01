@@ -330,7 +330,11 @@ private const val ALBUM_LOGO_WIDTH = 0.7f
 private const val ALBUM_LOGO_MAX_HEIGHT_DP = 96
 
 /** A GIF logo is a full 16:9 frame the uploader already framed, so it gets the whole width and a taller cap. */
-private const val ALBUM_GIF_MAX_HEIGHT_DP = 150
+private const val ALBUM_GIF_MAX_HEIGHT_DP = 200
+
+/** Share of a GIF logo's frame height cut off at the top and bottom (transparent margin). */
+private const val ALBUM_GIF_TRIM_TOP = 0.08f
+private const val ALBUM_GIF_TRIM_BOTTOM = 0.08f
 
 private val CREDIT_SEPARATOR = Regex(""",\s|\s&\s|\s(?:x|and|feat\.?|ft\.?|with)\s""", RegexOption.IGNORE_CASE)
 
@@ -2066,9 +2070,17 @@ private fun AlbumTitleLogo(
             val height = minOf(widest / aspect, maxHeight).roundToInt()
             val width = (height * aspect).roundToInt()
             val placeable = measurable.measure(Constraints.fixed(width, height))
-            // No row trim for GIFs: the first frame is not the largest one, so a
-            // trim from it cuts or overflows the later frames.
-            layout(width, height) { placeable.place(0, 0) }
+            // Fixed trim for GIFs: the height is known before the first frame is
+            // decoded, so nothing below the logo moves while it loads or animates.
+            if (isGif) {
+                val top = (height * ALBUM_GIF_TRIM_TOP).roundToInt()
+                val shown = (height * (1f - ALBUM_GIF_TRIM_TOP - ALBUM_GIF_TRIM_BOTTOM))
+                    .roundToInt()
+                    .coerceIn(1, height)
+                layout(width, shown) { placeable.place(0, -top) }
+            } else {
+                layout(width, height) { placeable.place(0, 0) }
+            }
         },
     )
 }
