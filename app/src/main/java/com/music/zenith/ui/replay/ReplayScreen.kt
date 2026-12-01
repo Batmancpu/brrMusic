@@ -6,6 +6,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1013,6 +1020,32 @@ private fun ReplayTab(
     )
 }
 
+/** Batang equalizer yang bergerak selama audio story disiapkan. */
+@Composable
+private fun ReplayEqualizer(color: Color) {
+    val transition = rememberInfiniteTransition(label = "replayEqualizer")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "replayEqualizerPhase",
+    )
+    Canvas(Modifier.size(16.dp)) {
+        val bar = size.width / 7f
+        // Fase tiap batang berbeda supaya geraknya seperti gelombang.
+        listOf(0f, 2.1f, 4.0f, 1.2f).forEachIndexed { index, offset ->
+            val level = 0.3f + 0.7f * ((kotlin.math.sin(phase + offset) + 1f) / 2f)
+            val height = size.height * level
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(index * bar * 2f, size.height - height),
+                size = Size(bar, height),
+                cornerRadius = CornerRadius(bar / 2f),
+            )
+        }
+    }
+}
+
 /** Tombol pill berwarna di bawah headline. Tap membuka story. */
 @Composable
 private fun ReplayHighlightCard(progress: Float?, onClick: () -> Unit) {
@@ -1036,22 +1069,14 @@ private fun ReplayHighlightCard(progress: Float?, onClick: () -> Unit) {
                 modifier = Modifier.size(16.dp),
             )
         } else {
-            CircularProgressIndicator(
-                color = content.copy(alpha = 0.6f),
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(16.dp),
-            )
+            ReplayEqualizer(content)
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            text = if (progress == null) {
-                "Highlight Reel"
-            } else {
-                stringResource(R.string.replay_preparing_audio, (progress * 100).toInt())
-            },
+            text = "Highlight Reel",
             fontSize = 16.sp,
             fontWeight = FontWeight.W700,
-            color = content,
+            color = if (progress == null) content else content.copy(alpha = 0.5f),
         )
     }
 }
