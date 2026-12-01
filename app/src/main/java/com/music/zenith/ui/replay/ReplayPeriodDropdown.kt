@@ -283,7 +283,8 @@ internal fun ReplayPeriodDropdown(
     var listHeight by remember { mutableStateOf(ESTIMATED_LIST_HEIGHT) }
     val shape = remember { RoundedCornerShape(24.dp) }
     val slab = if (frost) colors.fill.copy(alpha = 0.55f) else colors.fill
-    val glassFill = ReplayGlassTint.copy(alpha = if (dark) 0.34f else 0.26f)
+    // Netral, bukan ungu: warna latar di belakang pill yang menentukan rona tombol.
+    val glassFill = Color.White.copy(alpha = if (dark) 0.12f else 0.26f)
     val fill = lerpColor(glassFill, slab, p)
     val sheen = 1f - p
     val edge = lerpColor(Color.White.copy(alpha = if (dark) 0.14f else 0.32f), colors.rim, p)
