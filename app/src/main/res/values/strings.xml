@@ -1168,6 +1168,7 @@
     <string name="replay_period_lifetime">Lifetime</string>
     <string name="this_year">This year</string>
     <string name="all_time">All time</string>
+    <string name="replay_preparing_audio">Preparing audio… %1$d%%</string>
     <string name="switch_account">Switch account</string>
     <string name="accounts">Accounts</string>
     <string name="personal">Personal</string>

@@ -74,17 +74,21 @@ private fun replaySoundPool(summary: ReplaySummary): List<Song> =
         .take(MAX_TRACKS)
 
 /**
- * Gets the first card's song ready while the Replay page is still on screen, so
- * the story does not open on silence: its stream is resolved, its disk copy
- * started and its best part looked up.
+ * Stores every song of the soundtrack while the Replay page is on screen and
+ * looks up their best parts, so the story does not open on silence.
  */
-internal suspend fun warmReplaySound(context: Context, summary: ReplaySummary) {
-    val song = replaySoundPool(summary).firstOrNull() ?: return
+internal suspend fun downloadReplaySound(
+    context: Context,
+    summary: ReplaySummary,
+    onProgress: (Float?) -> Unit,
+) {
+    val songs = replaySoundPool(summary)
+    if (songs.isEmpty()) return
     // A period flicked past is not worth a download.
     delay(PRELOAD_DELAY_MS)
     coroutineScope {
-        launch { ReplayClipCache.prepare(context, song, 0L) }
-        launch { ReplayBestParts.startFor(context, song) }
+        launch { ReplayClipCache.downloadAll(context, songs, onProgress) }
+        songs.forEach { launch { ReplayBestParts.startFor(context, it) } }
     }
 }
 
@@ -104,7 +108,6 @@ private fun StorySoundPlayer(
     // out, [duck] is the hold/share silence over the top of it.
     val level = remember { Animatable(0f) }
     val duck = remember { Animatable(1f) }
-    val session = remember { ReplayClipCache.openSession() }
     val player = remember {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(ReplayClipCache.playbackFactory(context)))
@@ -155,8 +158,6 @@ private fun StorySoundPlayer(
                 }
                 player.release()
                 resume?.play()
-                // The clips were only ever for this Replay: none of them stays on disk.
-                withContext(Dispatchers.IO) { ReplayClipCache.closeSession(session) }
             }
         }
     }

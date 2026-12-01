@@ -1003,6 +1003,7 @@
     <string name="replay_period_lifetime">전체</string>
     <string name="this_year">올해</string>
     <string name="all_time">전체 기간</string>
+    <string name="replay_preparing_audio">오디오 준비 중… %1$d%%</string>
     <string name="switch_account">계정 전환</string>
     <string name="accounts">계정</string>
     <string name="personal">개인</string>

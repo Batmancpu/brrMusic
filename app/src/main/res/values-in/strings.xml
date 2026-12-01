@@ -748,6 +748,7 @@
     <string name="this_month">Bulan ini</string>
     <string name="this_year">Tahun ini</string>
     <string name="all_time">Sepanjang waktu</string>
+    <string name="replay_preparing_audio">Menyiapkan audio… %1$d%%</string>
 
     <!-- Listen together -->
     <string name="listen_together">Dengar bersama</string>

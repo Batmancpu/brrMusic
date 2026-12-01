@@ -164,9 +164,12 @@ fun ReplayScreen(
         }
     }
     val summary = shown
-    // Lagu pertama story disiapkan sejak halaman ini terbuka.
+    // Semua lagu story diunduh sejak halaman ini terbuka; null berarti tidak ada unduhan.
+    var audioProgress by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(target) {
-        target?.let { warmReplaySound(context.applicationContext, it) }
+        target?.let { summaryToStore ->
+            downloadReplaySound(context.applicationContext, summaryToStore) { audioProgress = it }
+        }
     }
     val menu = remember { ReplayPeriodMenuState() }
     // Replay always opens on All time; the period picked last time is not carried over.
@@ -270,7 +273,10 @@ fun ReplayScreen(
                         }
                     }
                     section("highlight") {
-                        ReplayHighlightCard { onOpenStory(ReplayStoryPage.INTRO) }
+                        Column {
+                            ReplayHighlightCard { onOpenStory(ReplayStoryPage.INTRO) }
+                            audioProgress?.let { ReplayAudioProgress(it, textColor) }
+                        }
                     }
                     if (summary.artists.isNotEmpty()) {
                         section("artists-title") {
@@ -827,6 +833,33 @@ private fun ReplayRoundButton(icon: ImageVector, dark: Boolean, onClick: () -> U
             tint = textColor,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/** Progres unduhan lagu story. */
+@Composable
+private fun ReplayAudioProgress(progress: Float, textColor: Color) {
+    Column(Modifier.padding(start = PAGE_GUTTER + 4.dp, end = PAGE_GUTTER + 4.dp, top = 12.dp)) {
+        Text(
+            text = stringResource(R.string.replay_preparing_audio, (progress * 100).toInt()),
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor.copy(alpha = 0.6f),
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .width(180.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(textColor.copy(alpha = 0.15f)),
+        ) {
+            Box(
+                Modifier
+                    .width(180.dp * progress.coerceIn(0f, 1f))
+                    .height(4.dp)
+                    .background(textColor.copy(alpha = 0.8f)),
+            )
+        }
     }
 }
 
