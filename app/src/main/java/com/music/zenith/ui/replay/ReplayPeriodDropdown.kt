@@ -30,7 +30,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.music.zenith.ui.components.IosMenuColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -179,7 +182,10 @@ internal fun BoxScope.ReplayPeriodOverlay(
     menu: ReplayPeriodMenuState,
     listState: LazyListState,
     selected: ReplayPeriod,
+    selectedYear: Int,
+    years: List<Int>,
     onSelect: (ReplayPeriod) -> Unit,
+    onSelectYear: (Int) -> Unit,
     backdrop: Backdrop?,
     onMenuOpenChange: (Boolean) -> Unit,
 ) {
@@ -208,11 +214,17 @@ internal fun BoxScope.ReplayPeriodOverlay(
         ) {
             ReplayPeriodDropdown(
                 selected = selected,
+                selectedYear = selectedYear,
+                years = years,
                 expanded = menu.open,
                 onExpandedChange = { menu.open = it },
                 onPick = {
                     menu.open = false
                     onSelect(it)
+                },
+                onPickYear = {
+                    menu.open = false
+                    onSelectYear(it)
                 },
                 backdrop = backdrop,
             )
@@ -227,9 +239,12 @@ internal fun BoxScope.ReplayPeriodOverlay(
 @Composable
 internal fun ReplayPeriodDropdown(
     selected: ReplayPeriod,
+    selectedYear: Int,
+    years: List<Int>,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onPick: (ReplayPeriod) -> Unit,
+    onPickYear: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
@@ -250,7 +265,12 @@ internal fun ReplayPeriodDropdown(
     BackHandler(enabled = expanded) { onExpandedChange(false) }
     val touch = rememberJellyMenuTouch()
 
-    val label = selected.localizedChip(context)
+    val currentYear = java.time.LocalDate.now().year
+    val label = if (selected == ReplayPeriod.THIS_YEAR) {
+        if (selectedYear == currentYear) context.getString(R.string.this_year) else selectedYear.toString()
+    } else {
+        selected.localizedChip(context)
+    }
     var collapsedWidth by remember(label) { mutableStateOf(0.dp) }
     var listHeight by remember { mutableStateOf(ESTIMATED_LIST_HEIGHT) }
     val shape = remember { RoundedCornerShape(24.dp) }
@@ -346,16 +366,97 @@ internal fun ReplayPeriodDropdown(
                             .padding(bottom = 6.dp)
                             .onSizeChanged { listHeight = with(density) { it.height.toDp() } },
                     ) {
-                        ReplayPeriod.entries.forEach { period ->
-                            IosMenuRow(
-                                label = period.localizedChip(context),
-                                icon = if (period == selected) SfIcons.Check else null,
-                                onClick = { onPick(period) },
+                        PeriodMenuDivider(colors)
+                        years.forEach { year ->
+                            PeriodMenuRow(
+                                label = if (year == currentYear) {
+                                    context.getString(R.string.this_year)
+                                } else {
+                                    year.toString()
+                                },
+                                selected = selected == ReplayPeriod.THIS_YEAR && year == selectedYear,
+                                colors = colors,
+                                onClick = { onPickYear(year) },
                             )
                         }
+                        PeriodMenuDivider(colors)
+                        PeriodMenuRow(
+                            label = ReplayPeriod.ALL_TIME.localizedChip(context),
+                            selected = selected == ReplayPeriod.ALL_TIME,
+                            colors = colors,
+                            onClick = { onPick(ReplayPeriod.ALL_TIME) },
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+/** Hairline di dalam menu, selebar teks: mulai dan berakhir di garis yang sama dengan judul pill. */
+@Composable
+private fun PeriodMenuDivider(colors: IosMenuColors) {
+    Box(
+        Modifier
+            .padding(horizontal = 18.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .height(0.5.dp)
+            .background(colors.separator),
+    )
+}
+
+/**
+ * Satu baris menu periode. Teks mulai di x yang sama dengan judul pill (8dp
+ * inset + 10dp padding = 18dp) dan centang berada di kanan, tepat di bawah
+ * chevron, bukan di kolom ikon kiri yang membuat teks menjorok.
+ */
+@Composable
+private fun PeriodMenuRow(
+    label: String,
+    selected: Boolean,
+    colors: IosMenuColors,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                when {
+                    pressed -> colors.pressed
+                    selected -> colors.pressed.copy(alpha = colors.pressed.alpha * 0.6f)
+                    else -> Color.Transparent
+                },
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .height(44.dp)
+            .padding(start = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = colors.label,
+            fontSize = 16.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                imageVector = SfIcons.Check,
+                contentDescription = null,
+                tint = colors.label,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }

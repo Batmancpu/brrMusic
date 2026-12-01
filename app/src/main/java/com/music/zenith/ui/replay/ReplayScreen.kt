@@ -176,19 +176,7 @@ fun ReplayScreen(
             contentPadding = contentPadding,
         ) {
             item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
-            if (state.period == ReplayPeriod.THIS_MONTH || state.period == ReplayPeriod.THIS_YEAR) {
-                item("stepper") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PAGE_GUTTER + 4.dp)
-                            .padding(bottom = 10.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        AnchorStepper(state, textColor)
-                    }
-                }
-            }
+
 
             when {
                 state.loading && summary == null -> item("loading") {
@@ -250,11 +238,21 @@ fun ReplayScreen(
             }
         }
 
+        val thisYear = java.time.LocalDate.now().year
+        val firstYear = (state.firstMonth?.year ?: thisYear).coerceAtMost(thisYear)
         ReplayPeriodOverlay(
             menu = menu,
             listState = listState,
             selected = state.period,
+            selectedYear = state.anchor.year,
+            years = (thisYear downTo firstYear).toList(),
             onSelect = onPeriodChange,
+            onSelectYear = { year ->
+                state.onAnchorChange(
+                    if (year == thisYear) java.time.LocalDate.now() else java.time.LocalDate.of(year, 1, 1),
+                )
+                onPeriodChange(ReplayPeriod.THIS_YEAR)
+            },
             backdrop = backdrop,
             onMenuOpenChange = onMenuOpenChange,
         )
