@@ -164,6 +164,10 @@ fun ReplayScreen(
         }
     }
     val summary = shown
+    // Lagu pertama story disiapkan sejak halaman ini terbuka.
+    LaunchedEffect(target) {
+        target?.let { warmReplaySound(context.applicationContext, it) }
+    }
     val menu = remember { ReplayPeriodMenuState() }
     // Replay always opens on All time; the period picked last time is not carried over.
     var opened by rememberSaveable { mutableStateOf(false) }

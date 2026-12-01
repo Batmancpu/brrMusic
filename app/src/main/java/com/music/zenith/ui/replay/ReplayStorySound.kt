@@ -1,5 +1,6 @@
 package com.music.zenith.ui.replay
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -60,13 +62,30 @@ fun ReplayStorySound(
     /** The app's own player, paused for as long as the Replay plays its clips. */
     mainPlayer: Player?,
 ) {
-    val pool = remember(summary) {
-        summary.songs.map { it.song }
-            .filter { !it.localUri.isNullOrBlank() || it.videoId.isNotBlank() }
-            .distinctBy { it.clipKey() }
-            .take(MAX_TRACKS)
-    }
+    val pool = remember(summary) { replaySoundPool(summary) }
     if (pool.isNotEmpty()) StorySoundPlayer(summary, pool, page, silenced, mainPlayer)
+}
+
+/** The top songs that take turns as the soundtrack. */
+private fun replaySoundPool(summary: ReplaySummary): List<Song> =
+    summary.songs.map { it.song }
+        .filter { !it.localUri.isNullOrBlank() || it.videoId.isNotBlank() }
+        .distinctBy { it.clipKey() }
+        .take(MAX_TRACKS)
+
+/**
+ * Gets the first card's song ready while the Replay page is still on screen, so
+ * the story does not open on silence: its stream is resolved, its disk copy
+ * started and its best part looked up.
+ */
+internal suspend fun warmReplaySound(context: Context, summary: ReplaySummary) {
+    val song = replaySoundPool(summary).firstOrNull() ?: return
+    // A period flicked past is not worth a download.
+    delay(PRELOAD_DELAY_MS)
+    coroutineScope {
+        launch { ReplayClipCache.prepare(context, song, 0L) }
+        launch { ReplayBestParts.startFor(context, song) }
+    }
 }
 
 @Composable
@@ -172,10 +191,15 @@ private fun StorySoundPlayer(
     val wanted = candidates.first().clipKey()
 
     LaunchedEffect(wanted) {
-        if (active[0] == wanted) return@LaunchedEffect
-        // Whatever is heard now belongs to the previous card.
-        if (level.value > 0.01f) level.animateTo(0f, tween(SWAP_FADE_MS, easing = LinearEasing))
+        if (active[0] == wanted && player.playWhenReady) {
+            // Back on the same song before its fade-out finished: bring it up again.
+            level.animateTo(1f, tween(SWAP_FADE_MS, easing = LinearEasing))
+            return@LaunchedEffect
+        }
+        // Whatever is heard now belongs to the previous card. Forgotten before
+        // the fade, so a quick swipe back cannot mistake it for still current.
         active[0] = null
+        if (level.value > 0.01f) level.animateTo(0f, tween(SWAP_FADE_MS, easing = LinearEasing))
         var rounds = 0
         var first = true
         while (isActive) {
@@ -345,7 +369,10 @@ private const val MIN_TAIL_MS = 20_000L
 private const val FIRST_CLIP_GRACE_MS = 600L
 
 /** How long a card waits for its song's best part before using what is known. */
-private const val FIRST_START_WAIT_MS = 3_500L
+private const val FIRST_START_WAIT_MS = 1_200L
+
+/** How long the Replay page rests on a period before its first song is preloaded. */
+private const val PRELOAD_DELAY_MS = 500L
 private const val START_WAIT_MS = 6_000L
 
 /** The other songs are stored this long after the first one began. */
