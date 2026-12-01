@@ -126,6 +126,9 @@ internal class ReplayPeriodMenuState {
     var open by mutableStateOf(false)
     var restY by mutableFloatStateOf(-1f)
     var rootY by mutableFloatStateOf(0f)
+
+    /** Tinggi item daftar yang pernah terukur, untuk menghitung jarak scroll total. */
+    val itemSizes = mutableMapOf<Int, Int>()
 }
 
 internal fun Modifier.replayMenuRoot(menu: ReplayPeriodMenuState): Modifier =
@@ -191,10 +194,7 @@ internal fun BoxScope.ReplayPeriodOverlay(
     backdrop: Backdrop?,
     glassSource: Backdrop?,
     onMenuOpenChange: (Boolean) -> Unit,
-    /** Jarak dari atas tempat pill menempel saat halaman di-scroll (bawah top bar). */
-    stickyTop: Dp = 0.dp,
 ) {
-    val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val scrolling = listState.isScrollInProgress
     LaunchedEffect(scrolling) { if (scrolling) menu.open = false }
     LaunchedEffect(menu.open) { onMenuOpenChange(menu.open) }
@@ -206,20 +206,20 @@ internal fun BoxScope.ReplayPeriodOverlay(
                 .pointerInput(Unit) { detectTapGestures { menu.open = false } },
         )
     }
-    if (!atTop || menu.restY >= 0f) {
+    if (menu.restY >= 0f) {
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = PAGE_GUTTER + 4.dp)
                 .offset {
-                    // Ikut bergeser bersama heading, lalu menempel di bawah top bar.
-                    val pinned = (stickyTop + 4.dp).roundToPx()
-                    val rest = if (atTop && menu.restY >= 0f) {
-                        (menu.restY - menu.rootY - listState.firstVisibleItemScrollOffset).roundToInt()
-                    } else {
-                        pinned
+                    // Jarak scroll total dari atas halaman, supaya pill terus naik
+                    // bersama heading sampai keluar layar, tidak hilang mendadak.
+                    listState.layoutInfo.visibleItemsInfo.forEach { menu.itemSizes[it.index] = it.size }
+                    var scrolled = listState.firstVisibleItemScrollOffset
+                    for (index in 0 until listState.firstVisibleItemIndex) {
+                        scrolled += menu.itemSizes[index] ?: 10_000
                     }
-                    IntOffset(0, maxOf(rest, pinned))
+                    IntOffset(0, (menu.restY - menu.rootY - scrolled).roundToInt())
                 },
         ) {
             ReplayPeriodDropdown(

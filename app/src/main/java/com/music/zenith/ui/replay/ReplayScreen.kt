@@ -303,7 +303,6 @@ fun ReplayScreen(
         val firstYear = (state.firstMonth?.year ?: thisYear).coerceAtMost(thisYear)
         ReplayPeriodOverlay(
             menu = menu,
-            stickyTop = contentPadding.calculateTopPadding(),
             listState = listState,
             selected = state.period,
             selectedYear = state.anchor.year,
