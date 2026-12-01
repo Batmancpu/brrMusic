@@ -219,8 +219,10 @@ fun ReplayScreen(
                         }
                     }
                     if (summary.genres.isNotEmpty()) {
-                        item("genres-title") { SectionTitle(topGenres, dark) }
-                        item("genres-card") { ReplayGenreCard(summary.genreRows(CHART_LENGTH), dark) }
+                        item("genres-title") {
+                            ReplaySectionHeader(topGenres, dark) { onOpenStory(ReplayStoryPage.GENRES) }
+                        }
+                        item("genres-row") { GenreCarousel(summary.genreRows(CHART_LENGTH)) }
                         item("genres-gap") { Spacer(Modifier.height(20.dp)) }
                     } else if (ArtistFacts.genresAvailable) {
                         item("genres-pending") {
@@ -819,6 +821,89 @@ private fun ArtistCarousel(rows: List<ReplayRow>, onClick: (Int) -> Unit) {
     ) {
         items(rows, key = { it.key }) { row ->
             ArtistCard(row, cardWidth) { onClick(row.rank - 1) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GenreCarousel(rows: List<ReplayRow>) {
+    val cardWidth = minOf((LocalConfiguration.current.screenWidthDp * 0.44f).dp, 200.dp)
+    val rowState = rememberLazyListState()
+    LazyRow(
+        state = rowState,
+        contentPadding = PaddingValues(horizontal = PAGE_GUTTER + 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+    ) {
+        items(rows, key = { it.key }) { row ->
+            GenreCard(row, cardWidth)
+        }
+    }
+}
+
+/** Kartu genre: gradien warna dari nama genre, huruf besar samar, rank di kiri atas. */
+@Composable
+private fun GenreCard(row: ReplayRow, width: Dp) {
+    val hue = (row.title.hashCode().toFloat() % 360f + 360f) % 360f
+    Box(
+        Modifier
+            .width(width)
+            .aspectRatio(0.8f)
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color.hsl(hue, 0.55f, 0.46f), Color.hsl((hue + 40f) % 360f, 0.60f, 0.28f)),
+                ),
+            ),
+    ) {
+        Text(
+            text = row.title.take(1).uppercase(),
+            fontSize = 120.sp,
+            fontWeight = FontWeight.W800,
+            color = Color.White.copy(alpha = 0.16f),
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.55f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.40f),
+                    ),
+                ),
+        )
+        Text(
+            text = row.rank.toString(),
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = 44.sp,
+                shadow = Shadow(color = Color.Black.copy(alpha = 0.30f), blurRadius = 14f),
+            ),
+            fontWeight = FontWeight.W800,
+            color = Color.White,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 6.dp),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 10.dp, end = 10.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = row.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.W600,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.replay_minutes_amount, grouped(row.ms / 60_000)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+            )
         }
     }
 }
