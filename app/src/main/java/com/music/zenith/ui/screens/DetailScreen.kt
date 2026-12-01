@@ -332,6 +332,9 @@ private const val ALBUM_LOGO_MAX_HEIGHT_DP = 96
 /** A GIF logo is a full 16:9 frame the uploader already framed, so it gets the whole width and a taller cap. */
 private const val ALBUM_GIF_MAX_HEIGHT_DP = 200
 
+/** Height the header reserves for a framed logo (one title line); the logo itself overflows upward. */
+private const val ALBUM_LOGO_SLOT_DP = 40
+
 /** Share of a GIF logo's frame height cut off at the top and bottom (transparent margin). */
 private const val ALBUM_GIF_TRIM_TOP = 0.08f
 private const val ALBUM_GIF_TRIM_BOTTOM = 0.08f
@@ -2062,7 +2065,7 @@ private fun AlbumTitleLogo(
                 else -> Unit
             }
         },
-        modifier = modifier.clipToBounds().layout { measurable, constraints ->
+        modifier = modifier.then(if (framed) Modifier else Modifier.clipToBounds()).layout { measurable, constraints ->
             val widest = if (framed) constraints.maxWidth.toFloat() else constraints.maxWidth * ALBUM_LOGO_WIDTH
             val maxHeight = (if (framed) ALBUM_GIF_MAX_HEIGHT_DP else ALBUM_LOGO_MAX_HEIGHT_DP).dp.toPx()
             val height = minOf(widest / aspect, maxHeight).roundToInt()
@@ -2071,11 +2074,12 @@ private fun AlbumTitleLogo(
             // Fixed trim for GIFs: the height is known before the first frame is
             // decoded, so nothing below the logo moves while it loads or animates.
             if (framed) {
-                val top = (height * ALBUM_GIF_TRIM_TOP).roundToInt()
-                val shown = (height * (1f - ALBUM_GIF_TRIM_TOP - ALBUM_GIF_TRIM_BOTTOM))
-                    .roundToInt()
-                    .coerceIn(1, height)
-                layout(width, shown) { placeable.place(0, -top) }
+                // The header only reserves a fixed slot, so nothing below the logo
+                // moves. The frame's lower edge (minus its bottom margin) sits on the
+                // slot's bottom and the rest is drawn upward over the cover.
+                val slot = ALBUM_LOGO_SLOT_DP.dp.toPx().roundToInt()
+                val bottomEdge = (height * (1f - ALBUM_GIF_TRIM_BOTTOM)).roundToInt()
+                layout(width, slot) { placeable.place(0, slot - bottomEdge) }
             } else {
                 layout(width, height) { placeable.place(0, 0) }
             }

@@ -203,8 +203,9 @@
   #artBox:has(#artStage[hidden]) .appPrev { display: none; }
   .appPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
   .apTitle { margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+  #artGrid::before { display: none; }
   .apPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; padding-top: calc(var(--u) * 150); border-radius: 18px; overflow: hidden; color: #fff; text-align: center; background: linear-gradient(180deg, #d08a3c 0, #7a4426 38%, #3b2418 100%); }
-  .apBox { position: relative; overflow: hidden; margin: calc(var(--u) * 20) auto 0; }
+  .apBox { position: relative; overflow: visible; margin: calc(var(--u) * 20) auto 0; }
   .apIn { position: absolute; left: 0; width: 100%; }
   .apIn canvas, .apIn img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; padding: 0; object-fit: fill; pointer-events: none; }
   .apCred { margin-top: calc(var(--u) * 2); font-size: calc(var(--u) * 19); }
@@ -287,7 +288,7 @@
         </label>
         <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
         <div class="appPrev">
-          <div class="apTitle">App preview (rough). Red bands are cut off in the app.</div>
+          <div class="apTitle">App preview (rough). Keep the logo above the red band so it does not touch the artist name.</div>
           <div id="apPhone" class="apPhone">
             <div id="apBox" class="apBox">
               <div id="apIn" class="apIn"><canvas id="apCv"></canvas><img id="apGif" alt="" hidden></div>
@@ -1168,6 +1169,7 @@ let artIsGif = false;
 const AP_SCREEN = 360;
 const AP_GUTTER = 24;
 const AP_MAX_H = 200;
+const AP_SLOT = 40;
 const AP_TRIM = 0.08;
 
 function updateAppPreview() {
@@ -1179,9 +1181,9 @@ function updateAppPreview() {
   const fw = AP_SCREEN - 2 * AP_GUTTER;
   const fh = Math.min(fw * 9 / 16, AP_MAX_H);
   $("apBox").style.width = fw * u + "px";
-  $("apBox").style.height = fh * (1 - 2 * AP_TRIM) * u + "px";
+  $("apBox").style.height = AP_SLOT * u + "px";
   $("apIn").style.height = fh * u + "px";
-  $("apIn").style.top = -fh * AP_TRIM * u + "px";
+  $("apIn").style.top = (AP_SLOT - fh * (1 - AP_TRIM)) * u + "px";
   const cv = $("apCv");
   const gi = $("apGif");
   cv.hidden = artIsGif;
