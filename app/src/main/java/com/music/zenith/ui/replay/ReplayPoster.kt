@@ -1206,12 +1206,19 @@ private fun drawHeader(
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply {
         textAlign = Paint.Align.RIGHT
     }
-    canvas.drawText("Zenith", POSTER_W - MARGIN, 132f, brand)
+    canvas.drawText("Music", POSTER_W - MARGIN, 132f, brand)
     // The mark, to the left of the word, exactly as the story header and the
     // card carry it. Without it the one artefact of this app that ends up in
     // somebody else's chat was the only place the logo didn't appear.
-    val wordWidth = brand.measureText("Zenith")
-    drawLogo(canvas, context, POSTER_W - MARGIN - wordWidth - LOGO_GAP, 132f)
+    val wordWidth = brand.measureText("Music")
+    drawLogo(
+        canvas,
+        context,
+        POSTER_W - MARGIN - wordWidth - LOGO_GAP,
+        137f,
+        width = 66f,
+        height = 44f,
+    )
 
     val credit = listOfNotNull(
         holder.ifBlank { context.getString(R.string.default_replay_holder) },
