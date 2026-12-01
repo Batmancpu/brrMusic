@@ -1997,7 +1997,10 @@ private fun AlbumTitleLogo(
     var failed by remember(logo.imageUrl) { mutableStateOf(false) }
     val isSvg = logo.format == "svg"
     val isGif = logo.format == "gif"
-    val aspect = logo.aspect.coerceIn(0.4f, 6f)
+    // A raster logo is cropped to its ink on load, so its real shape wins over
+    // the size the server reported.
+    var rasterAspect by remember(logo.imageUrl) { mutableStateOf<Float?>(null) }
+    val aspect = (if (isSvg || isGif) logo.aspect else rasterAspect ?: logo.aspect).coerceIn(0.4f, 6f)
     // A GIF logo is a 16:9 frame with transparent padding; only its visible rows
     // should take up room on the page.
     var gifTrim by remember(logo.imageUrl) { mutableStateOf<Pair<Float, Float>?>(null) }
@@ -2035,6 +2038,7 @@ private fun AlbumTitleLogo(
         }
         // A vector is drawn in the page's text colour, so it has none of its own.
         if (isSvg) return@LaunchedEffect
+        if (!isGif && image.height > 0) rasterAspect = image.width.toFloat() / image.height
         val color = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             logoColorOf(image.toImageBitmap())
         }
