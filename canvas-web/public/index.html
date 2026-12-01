@@ -197,6 +197,21 @@
   #artStage { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   #artGifImg { inset: auto; padding: 0; object-fit: fill; max-width: none; pointer-events: none; }
   #artGrid { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(255,255,255,0.4), rgba(255,255,255,0.4)) center / 1px 100% no-repeat, linear-gradient(rgba(255,255,255,0.4), rgba(255,255,255,0.4)) center / 100% 1px no-repeat; }
+  #artGrid::before, #artGrid::after { content: ""; position: absolute; left: 0; right: 0; height: 8%; background: rgba(250,88,106,0.22); }
+  #artGrid::before { top: 0; }
+  #artGrid::after { bottom: 0; }
+  #artBox:has(#artStage[hidden]) .appPrev { display: none; }
+  .appPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
+  .apTitle { margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+  .apPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; padding-top: calc(var(--u) * 150); border-radius: 18px; overflow: hidden; color: #fff; text-align: center; background: linear-gradient(180deg, #d08a3c 0, #7a4426 38%, #3b2418 100%); }
+  .apBox { position: relative; overflow: hidden; margin: calc(var(--u) * 20) auto 0; }
+  .apIn { position: absolute; left: 0; width: 100%; }
+  .apIn canvas, .apIn img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; padding: 0; object-fit: fill; pointer-events: none; }
+  .apCred { margin-top: calc(var(--u) * 2); font-size: calc(var(--u) * 19); }
+  .apMeta { margin-top: calc(var(--u) * 4); font-size: calc(var(--u) * 12); opacity: 0.75; }
+  .apRow { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); margin: calc(var(--u) * 18) calc(var(--u) * 24) 0; padding-bottom: calc(var(--u) * 20); }
+  .apRow i { flex: none; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(255,255,255,0.15); }
+  .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: #111; background: #fff; }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
@@ -271,6 +286,17 @@
           <span class="swap">Change image</span>
         </label>
         <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+        <div class="appPrev">
+          <div class="apTitle">App preview (rough). Red bands are cut off in the app.</div>
+          <div id="apPhone" class="apPhone">
+            <div id="apBox" class="apBox">
+              <div id="apIn" class="apIn"><canvas id="apCv"></canvas><img id="apGif" alt="" hidden></div>
+            </div>
+            <div id="apCred" class="apCred">Artist</div>
+            <div class="apMeta">Album • 2025</div>
+            <div class="apRow"><i></i><b>▶ Play</b><i></i></div>
+          </div>
+        </div>
       </div>
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
       <div id="artOpts" class="optCard" hidden>
@@ -1138,6 +1164,44 @@ let artDrag = null;
 let artGif = null;
 let artIsGif = false;
 
+// Rough app preview. Keep these in sync with AlbumTitleLogo in the app.
+const AP_SCREEN = 360;
+const AP_GUTTER = 24;
+const AP_MAX_H = 200;
+const AP_TRIM = 0.08;
+
+function updateAppPreview() {
+  const ph = $("apPhone");
+  if (!ph || artStage.hidden) return;
+  const u = ph.clientWidth / AP_SCREEN;
+  if (!u) return;
+  ph.style.setProperty("--u", u + "px");
+  const fw = AP_SCREEN - 2 * AP_GUTTER;
+  const fh = Math.min(fw * 9 / 16, AP_MAX_H);
+  $("apBox").style.width = fw * u + "px";
+  $("apBox").style.height = fh * (1 - 2 * AP_TRIM) * u + "px";
+  $("apIn").style.height = fh * u + "px";
+  $("apIn").style.top = -fh * AP_TRIM * u + "px";
+  const cv = $("apCv");
+  const gi = $("apGif");
+  cv.hidden = artIsGif;
+  gi.hidden = !artIsGif;
+  if (artIsGif) {
+    const g = $("artGifImg");
+    if (gi.dataset.src !== g.src) { gi.src = g.src; gi.dataset.src = g.src; }
+    gi.style.left = g.style.left;
+    gi.style.top = g.style.top;
+    gi.style.width = g.style.width;
+    gi.style.height = g.style.height;
+  } else {
+    if (cv.width !== artStage.width) { cv.width = artStage.width; cv.height = artStage.height; }
+    const c = cv.getContext("2d");
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.drawImage(artStage, 0, 0);
+  }
+  $("apCred").textContent = (info && info.artist) || "Artist";
+}
+
 // A GIF is never re-encoded as a whole: the logical screen becomes a 16:9
 // frame and every frame is shifted. Only frames that poke outside the frame
 // (zoom in / pan past an edge) are cropped, so the animation stays intact.
@@ -1341,7 +1405,7 @@ function composeGif() {
 
 function drawArtFrame(cv) {
   if (artIsGif) {
-    if (cv === artStage) drawGifPreview();
+    if (cv === artStage) { drawGifPreview(); updateAppPreview(); }
     return;
   }
   const ctx = cv.getContext("2d");
@@ -1352,6 +1416,7 @@ function drawArtFrame(cv) {
   const h = artSrc.height * k;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(artSrc, cv.width / 2 + artView.x * cv.width - w / 2, cv.height / 2 + artView.y * cv.height - h / 2, w, h);
+  if (cv === artStage) updateAppPreview();
 }
 
 function composeArt() {

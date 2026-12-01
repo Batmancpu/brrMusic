@@ -21,6 +21,8 @@ data class AlbumLogo(
     val aspect: Float,
     /** Lowercased asset format (`svg`, `png`, ...); "" when unknown. */
     val format: String = "",
+    /** A community upload: a pre-framed 16:9 canvas the uploader positioned. */
+    val framed: Boolean = false,
 )
 
 /**
@@ -117,7 +119,8 @@ object AlbumLogoRepository {
             val format = (asset?.optString("format").orEmpty().ifBlank { item.optString("format") })
                 .lowercase(Locale.ROOT)
                 .ifBlank { url.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.ROOT) }
-            return AlbumLogo(imageUrl = url, aspect = aspect, format = format)
+            val framed = item.optJSONObject("license")?.optString("name") == "Community upload"
+            return AlbumLogo(imageUrl = url, aspect = aspect, format = format, framed = framed)
         }
         return null
     }
