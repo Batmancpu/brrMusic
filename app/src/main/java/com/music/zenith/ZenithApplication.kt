@@ -203,9 +203,15 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // new build was installed. A build that really does change its keys or
         // its bytes says so through AudioCache's own cache format instead.
         if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
-            SingletonImageLoader.get(this).let { loader ->
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
+            // The new build uses a separate artwork cache directory. Retire
+            // the previous directories without opening or clearing Coil on the
+            // startup thread. Never touch the offline audio cache.
+            val currentCache = imageCacheDirectory.name
+            CoroutineScope(Dispatchers.IO).launch {
+                cacheDir.listFiles()?.filter {
+                    it.name == "image_cache" ||
+                        (it.name.startsWith("image_cache_v") && it.name != currentCache)
+                }?.forEach { it.deleteRecursively() }
             }
         }
         // Initialize LastFM with saved settings if available
@@ -223,6 +229,9 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
      * HTTP 403 under its User-Agent policy, so every image request carries an
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
+    private val imageCacheDirectory: java.io.File
+        get() = cacheDir.resolve("image_cache_v${BuildConfig.VERSION_CODE}")
+
     private val coilHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -305,7 +314,7 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
+                    .directory(imageCacheDirectory)
                     .maxSizeBytes(200L * 1024 * 1024)
                     .build()
             }
