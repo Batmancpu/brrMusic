@@ -303,7 +303,7 @@ fun ReplayScreen(
                         section("genres-title") {
                             ReplaySectionHeader(topGenres, dark) { onOpenStory(ReplayStoryPage.GENRES) }
                         }
-                        section("genres-row") { GenreCarousel(summary.genreRows(CHART_LENGTH)) }
+                        section("genres-row") { ReplayGenreCard(summary.genreRows(CHART_LENGTH), dark) }
                         section("genres-gap") { Spacer(Modifier.height(20.dp)) }
                     } else if (ArtistFacts.genresAvailable) {
                         section("genres-pending") {

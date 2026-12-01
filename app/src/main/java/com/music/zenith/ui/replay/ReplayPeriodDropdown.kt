@@ -551,22 +551,21 @@ internal fun BoxScope.ReplayCardBottomBlur(model: Any?, cardWidth: Dp, cardHeigh
 internal fun ReplayGenreCard(rows: List<ReplayRow>, dark: Boolean) {
     val textColor = if (dark) Color.White else Color.Black
     val maxMs = (rows.maxOfOrNull { it.ms } ?: 1L).coerceAtLeast(1L)
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(26.dp)
     Column(
         Modifier
             .padding(horizontal = PAGE_GUTTER + 4.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(textColor.copy(alpha = if (dark) 0.08f else 0.05f), shape)
-            .border(0.6.dp, textColor.copy(alpha = if (dark) 0.10f else 0.06f), shape)
+            .background(textColor.copy(alpha = if (dark) 0.07f else 0.045f), shape)
             .padding(vertical = 6.dp),
     ) {
         rows.forEachIndexed { index, row ->
-            ReplayGenreRow(row, (row.ms.toFloat() / maxMs).coerceIn(0.04f, 1f), textColor)
+            ReplayGenreRow(row, (row.ms.toFloat() / maxMs).coerceIn(0.04f, 1f), textColor, index)
             if (index < rows.lastIndex) {
                 Box(
                     Modifier
-                        .padding(start = 86.dp, end = 16.dp)
+                        .padding(start = 108.dp, end = 16.dp)
                         .fillMaxWidth()
                         .height(0.5.dp)
                         .background(textColor.copy(alpha = 0.10f)),
@@ -577,69 +576,83 @@ internal fun ReplayGenreCard(rows: List<ReplayRow>, dark: Boolean) {
 }
 
 @Composable
-private fun ReplayGenreRow(row: ReplayRow, share: Float, textColor: Color) {
+private fun ReplayGenreRow(row: ReplayRow, share: Float, textColor: Color, index: Int) {
     val context = LocalContext.current
     val hue = (row.title.hashCode().toFloat() % 360f + 360f) % 360f
-    val accent = Color.hsl(hue, 0.55f, 0.45f)
-    val plays: String? = context.replayCount(row.plays, R.plurals.replay_play_count)
+    val accent = Color.hsl(hue, 0.70f, 0.55f)
+    val accentSoft = Color.hsl((hue + 28f) % 360f, 0.75f, 0.68f)
+    val plays = context.replayCount(row.plays, R.plurals.replay_play_count)
+
+    // Bar terisi dari kosong, baris demi baris, saat daftar muncul.
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(index * 70L)
+        armed = true
+    }
+    val fill by animateFloatAsState(
+        targetValue = if (armed) share else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 800,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        ),
+        label = "replayGenreBar",
+    )
+
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = row.rank.toString(),
-            fontSize = 20.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.W800,
-            color = if (row.rank == 1) AccentRed else textColor.copy(alpha = 0.38f),
-            modifier = Modifier.width(26.dp),
+            color = textColor.copy(alpha = if (row.rank == 1) 0.95f else 0.38f),
+            modifier = Modifier.width(28.dp),
         )
-        InitialTile(row.title, 46.dp, RoundedCornerShape(13.dp))
-        Spacer(Modifier.width(12.dp))
+        InitialTile(row.title, 50.dp, RoundedCornerShape(14.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = row.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.W700,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (plays != null) {
-                        Text(
-                            text = plays,
-                            fontSize = 13.sp,
-                            color = textColor.copy(alpha = 0.55f),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                Text(
+                    text = row.title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.W700,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = formatListening(context, row.ms),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.W600,
-                    color = textColor.copy(alpha = 0.72f),
+                    color = textColor.copy(alpha = 0.7f),
                     maxLines = 1,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Text(
+                text = plays,
+                fontSize = 13.sp,
+                color = textColor.copy(alpha = 0.55f),
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(9.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(6.dp)
                     .clip(CircleShape)
                     .background(textColor.copy(alpha = 0.08f)),
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(share)
+                        .fillMaxWidth(fill)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.6f)))),
+                        .background(Brush.horizontalGradient(listOf(accent, accentSoft))),
                 )
             }
         }
