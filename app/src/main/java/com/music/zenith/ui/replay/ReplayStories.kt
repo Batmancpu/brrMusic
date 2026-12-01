@@ -715,7 +715,7 @@ private fun StoryChrome(
                 tint = Color.White.copy(alpha = 0.92f),
                 modifier = Modifier
                     .size(width = 21.dp, height = 14.dp)
-                    .offset(y = 1.5.dp),
+                    .offset(y = (-0.5).dp),
             )
             Spacer(Modifier.width(4.dp))
             Text(
@@ -2971,7 +2971,7 @@ private fun CaptureBrand(label: String) {
             tint = Color.White.copy(alpha = 0.92f),
             modifier = Modifier
                 .size(width = 21.dp, height = 14.dp)
-                .offset(y = 1.5.dp),
+                .offset(y = (-0.5).dp),
         )
         Spacer(Modifier.width(4.dp))
         Text(
