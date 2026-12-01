@@ -127,6 +127,14 @@ fun ReplayScreen(
     val context = LocalContext.current
     val summary = state.summary
     val menu = remember { ReplayPeriodMenuState() }
+    // Replay always opens on This year; the period picked last time is not carried over.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (opened) return@LaunchedEffect
+        opened = true
+        state.onAnchorChange(java.time.LocalDate.now())
+        if (state.period != ReplayPeriod.THIS_YEAR) onPeriodChange(ReplayPeriod.THIS_YEAR)
+    }
     val periodLabel = summary?.localizedLabel(context).orEmpty()
     val artistsTitle = stringResource(R.string.replay_section_artists, periodLabel)
     val songsTitle = stringResource(R.string.replay_section_songs, periodLabel)
@@ -213,13 +221,9 @@ fun ReplayScreen(
                         }
                     }
                     if (summary.genres.isNotEmpty()) {
-                        chart(
-                            key = "genres",
-                            title = topGenres,
-                            rows = summary.genreRows(CHART_LENGTH),
-                            dark = dark,
-                            onClick = {},
-                        )
+                        item("genres-title") { SectionTitle(topGenres, dark) }
+                        item("genres-card") { ReplayGenreCard(summary.genreRows(CHART_LENGTH), dark) }
+                        item("genres-gap") { Spacer(Modifier.height(20.dp)) }
                     } else if (ArtistFacts.genresAvailable) {
                         item("genres-pending") {
                             Note(

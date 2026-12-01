@@ -4384,7 +4384,9 @@ private fun ZenithApp(
                             results != null && searchSuggestions.isEmpty()
                     }
                 }
-                val headerListState = artistListState ?: homeListState.takeIf { homeHeadingVisible }
+                val headerListState = artistListState
+                    ?: homeListState.takeIf { homeHeadingVisible }
+                    ?: replayListState.takeIf { route == AppRoute.Replay }
                 // Header (foto profil + pill) turun/naik antara posisi Home dan tab lain
                 // dengan spring sedikit membal, bukan loncat saat tab berpindah.
                 val homeHeaderBlend = animateFloatAsState(
@@ -4405,8 +4407,10 @@ private fun ZenithApp(
                     ),
                     label = "searchHeaderBlend",
                 )
-                val fadeStart = if (artistListState != null) TOP_FADE_START else 0f
-                val fadeRamp = if (artistListState != null) TOP_FADE_RAMP else 1f
+                // Replay's gradient runs up under the status bar like an artist
+                // header, so the blur only comes in once content scrolls under it.
+                val fadeStart = if (artistListState != null || route == AppRoute.Replay) TOP_FADE_START else 0f
+                val fadeRamp = if (artistListState != null || route == AppRoute.Replay) TOP_FADE_RAMP else 1f
                 val topFadeAlpha by remember(headerListState, fadeStart, fadeRamp) {
                     derivedStateOf {
                         val list = headerListState ?: return@derivedStateOf 1f

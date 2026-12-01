@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -63,7 +66,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -73,7 +78,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.zenith.data.settings.AppSettings
+import com.music.zenith.R
 import com.music.zenith.data.stats.ReplayPeriod
+import com.music.zenith.ui.theme.AccentRed
 import com.music.zenith.ui.components.GLASS_JELLY_PRESS
 import com.music.zenith.ui.components.GLASS_JELLY_PRESS_WIDE
 import com.music.zenith.ui.components.IosMenuRow
@@ -94,7 +101,7 @@ import com.music.zenith.ui.icons.SfIcons
 import kotlin.math.roundToInt
 
 /** The period pill's height, also the room the heading keeps free for it. */
-internal val PERIOD_PILL_HEIGHT = 42.dp
+internal val PERIOD_PILL_HEIGHT = 34.dp
 
 /** The purple the glass controls on this page lean towards. */
 internal val ReplayGlassTint = Color(0xFFB45CF0)
@@ -298,7 +305,16 @@ internal fun ReplayPeriodDropdown(
                 Text(
                     text = label,
                     color = colors.label,
-                    fontSize = 17.sp,
+                    // A fixed line height trimmed on both sides, so the text's
+                    // centre is the line's centre and sits level with the chevron.
+                    style = TextStyle(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
+                        ),
+                    ),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -340,7 +356,7 @@ internal fun ReplayPeriodDropdown(
 /** The single down chevron of an iOS pop-up button, drawn rather than loaded. */
 @Composable
 private fun DownChevron(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(width = 12.dp, height = 7.dp)) {
+    Canvas(modifier.size(width = 11.dp, height = 6.dp)) {
         val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         val path = Path().apply {
             moveTo(0f, 0f)
@@ -382,5 +398,109 @@ internal fun BoxScope.ReplayCardBottomBlur(model: Any?, cardWidth: Dp, cardHeigh
                 .requiredSize(cardWidth, cardHeight)
                 .blur(26.dp),
         )
+    }
+}
+
+/**
+ * Top genres as one rounded card: a visible rank on every row (the shared
+ * RankBadge draws ranks 2+ in white, which vanishes on a light page), a tile in
+ * the genre's colour, and a bar showing its share of the top genre's time.
+ */
+@Composable
+internal fun ReplayGenreCard(rows: List<ReplayRow>, dark: Boolean) {
+    val textColor = if (dark) Color.White else Color.Black
+    val maxMs = (rows.maxOfOrNull { it.ms } ?: 1L).coerceAtLeast(1L)
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .padding(horizontal = PAGE_GUTTER + 4.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(textColor.copy(alpha = if (dark) 0.08f else 0.05f), shape)
+            .border(0.6.dp, textColor.copy(alpha = if (dark) 0.10f else 0.06f), shape)
+            .padding(vertical = 6.dp),
+    ) {
+        rows.forEachIndexed { index, row ->
+            ReplayGenreRow(row, (row.ms.toFloat() / maxMs).coerceIn(0.04f, 1f), textColor)
+            if (index < rows.lastIndex) {
+                Box(
+                    Modifier
+                        .padding(start = 86.dp, end = 16.dp)
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(textColor.copy(alpha = 0.10f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplayGenreRow(row: ReplayRow, share: Float, textColor: Color) {
+    val context = LocalContext.current
+    val hue = (row.title.hashCode().toFloat() % 360f + 360f) % 360f
+    val accent = Color.hsl(hue, 0.55f, 0.45f)
+    val plays: String? = context.replayCount(row.plays, R.plurals.replay_play_count)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = row.rank.toString(),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.W800,
+            color = if (row.rank == 1) AccentRed else textColor.copy(alpha = 0.38f),
+            modifier = Modifier.width(26.dp),
+        )
+        InitialTile(row.title, 46.dp, RoundedCornerShape(13.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = row.title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.W700,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (plays != null) {
+                        Text(
+                            text = plays,
+                            fontSize = 13.sp,
+                            color = textColor.copy(alpha = 0.55f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = formatListening(context, row.ms),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.W600,
+                    color = textColor.copy(alpha = 0.72f),
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(textColor.copy(alpha = 0.08f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(share)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.6f)))),
+                )
+            }
+        }
     }
 }
