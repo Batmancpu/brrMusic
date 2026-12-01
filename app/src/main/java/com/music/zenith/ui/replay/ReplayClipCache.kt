@@ -188,6 +188,12 @@ object ReplayClipCache {
             copy.done = scope.async {
                 try {
                     val store = open(app)
+                    // Stored since the caller last looked: use it, fetch nothing.
+                    if (isStored(store, videoId)) {
+                        copy.progress.value = 1f
+                        copy.url.complete(STORED_URI + videoId)
+                        return@async true
+                    }
                     val url = StreamResolver.resolveForDownload(videoId, MAX_KBPS).url
                     // A leftover part may be another rendition: never splice them.
                     runCatching { store.removeResource(videoId) }
