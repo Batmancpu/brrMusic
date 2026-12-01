@@ -120,9 +120,13 @@ fun ReplayScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     landingPage: ReplayStoryPage = ReplayStoryPage.INTRO,
+    /** What the period menu frosts over, and told when it opens so the host can take a still. */
+    backdrop: com.music.zenith.ui.components.backdrop.Backdrop? = null,
+    onMenuOpenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val summary = state.summary
+    val menu = remember { ReplayPeriodMenuState() }
     val periodLabel = summary?.localizedLabel(context).orEmpty()
     val artistsTitle = stringResource(R.string.replay_section_artists, periodLabel)
     val songsTitle = stringResource(R.string.replay_section_songs, periodLabel)
@@ -150,7 +154,7 @@ fun ReplayScreen(
         if (summary != null) landed = true
     }
 
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().replayMenuRoot(menu)) {
         val dark = isDarkMode()
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         ReplayBackdrop(dark, listState)
@@ -163,7 +167,7 @@ fun ReplayScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         ) {
-            item("heading") { Heading(state, onPeriodChange, onShare, dark) }
+            item("heading") { Heading(state, Modifier.replayPeriodAnchor(menu, listState), dark) }
 
             when {
                 state.loading && summary == null -> item("loading") {
@@ -232,6 +236,14 @@ fun ReplayScreen(
             }
         }
 
+        ReplayPeriodOverlay(
+            menu = menu,
+            listState = listState,
+            selected = state.period,
+            onSelect = onPeriodChange,
+            backdrop = backdrop,
+            onMenuOpenChange = onMenuOpenChange,
+        )
     }
 }
 
@@ -240,17 +252,12 @@ fun ReplayScreen(
 @Composable
 private fun Heading(
     state: ReplayState,
-    onPeriodChange: (ReplayPeriod) -> Unit,
-    onShare: () -> Unit,
+    periodAnchor: Modifier,
     dark: Boolean,
 ) {
     val textColor = if (dark) Color.White else Color.Black
     Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ReplayRoundButton(SfIcons.Share, dark, onShare)
-        }
-        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.replay),
@@ -259,7 +266,7 @@ private fun Heading(
                 color = textColor,
                 modifier = Modifier.weight(1f),
             )
-            PeriodPicker(state.period, onPeriodChange, dark)
+            PeriodPicker(periodAnchor)
         }
         if (state.period == ReplayPeriod.THIS_MONTH || state.period == ReplayPeriod.THIS_YEAR) {
             Spacer(Modifier.height(10.dp))
@@ -282,51 +289,10 @@ private fun Heading(
  * would make it a lie for the first thirty days of every month.
  */
 @Composable
-private fun PeriodPicker(selected: ReplayPeriod, onSelect: (ReplayPeriod) -> Unit, dark: Boolean) {
-    val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    val textColor = if (dark) Color.White else Color.Black
-    Box {
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .background(ReplayTint.copy(alpha = if (dark) 0.34f else 0.26f))
-                .clickable { open = true }
-                .padding(start = 18.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = selected.localizedChip(context),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.W600,
-                color = textColor,
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = ZenithIcons.ChevronRight,
-                contentDescription = null,
-                tint = textColor,
-                modifier = Modifier.size(18.dp).rotate(90f),
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ReplayPeriod.entries.forEach { period ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = period.localizedChip(context),
-                            fontWeight = if (period == selected) FontWeight.W700 else FontWeight.W400,
-                            color = if (period == selected) AccentRed else Color.Unspecified,
-                        )
-                    },
-                    onClick = {
-                        open = false
-                        onSelect(period)
-                    },
-                )
-            }
-        }
-    }
+private fun PeriodPicker(anchor: Modifier) {
+    // The picker itself is [ReplayPeriodDropdown], drawn over the list by
+    // [ReplayPeriodOverlay]; this only keeps its place in the heading.
+    Spacer(anchor.size(width = 1.dp, height = PERIOD_PILL_HEIGHT))
 }
 
 // ── The cards ───────────────────────────────────────────────────────────────
@@ -364,17 +330,22 @@ private fun AnchorStepper(state: ReplayState, textColor: Color) {
 
 @Composable
 private fun StepButton(rotated: Boolean, enabled: Boolean, tint: Color, onClick: () -> Unit) {
-    Icon(
-        imageVector = SfIcons.ChevronRight,
-        contentDescription = null,
-        tint = tint.copy(alpha = if (enabled) 0.9f else 0.25f),
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(8.dp)
-            .then(if (rotated) Modifier.rotate(180f) else Modifier),
-    )
+    Box(
+        Modifier
+            .size(30.dp)
+            .replayGlass(CircleShape, isDarkMode(), tintAlpha = 0.18f)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = SfIcons.ChevronRight,
+            contentDescription = null,
+            tint = tint.copy(alpha = if (enabled) 0.9f else 0.3f),
+            modifier = Modifier
+                .size(14.dp)
+                .then(if (rotated) Modifier.rotate(180f) else Modifier),
+        )
+    }
 }
 
 /**
@@ -689,7 +660,7 @@ private const val ARTIST_CARD_COUNT = 10
 private const val SONG_COUNT = 9
 private const val SONGS_PER_COLUMN = 3
 private const val CARD_IMAGE_PX = 640
-private val BACKDROP_HEIGHT = 560.dp
+private val BACKDROP_HEIGHT = 640.dp
 private val ReplayTint = Color(0xFFB45CF0)
 
 /**
@@ -699,7 +670,7 @@ private val ReplayTint = Color(0xFFB45CF0)
 @Composable
 private fun ReplayBackdrop(dark: Boolean, listState: LazyListState) {
     val page = MaterialTheme.colorScheme.background
-    val strength = if (dark) 0.6f else 1f
+    val strength = if (dark) 0.8f else 1f
     Box(
         Modifier
             .fillMaxWidth()
@@ -723,18 +694,20 @@ private fun ReplayBackdrop(dark: Boolean, listState: LazyListState) {
                         ),
                     )
                 }
-                glow(Color(0xFF63E0C0), 0.00f, 0.02f, 0.80f, 0.95f)
-                glow(Color(0xFF5B5CF0), 0.80f, 0.10f, 0.85f, 0.95f)
-                glow(Color(0xFF9A4DEB), 0.50f, 0.34f, 0.65f, 0.60f)
-                glow(Color(0xFFE23A72), 1.00f, 0.36f, 0.70f, 0.90f)
+                glow(Color(0xFF6FE8C4), 0.00f, 0.03f, 0.85f, 1.00f)
+                glow(Color(0xFF3E9BF2), 0.42f, 0.00f, 0.70f, 0.90f)
+                glow(Color(0xFF5A4CF0), 0.92f, 0.08f, 0.85f, 1.00f)
+                glow(Color(0xFFA24DF0), 0.62f, 0.26f, 0.60f, 0.70f)
+                glow(Color(0xFFF0407A), 1.04f, 0.30f, 0.62f, 1.00f)
                 drawRect(
                     Brush.linearGradient(
-                        listOf(page.copy(alpha = 0f), page.copy(alpha = if (dark) 0.75f else 0.9f)),
+                        0.45f to page.copy(alpha = 0f),
+                        1f to page.copy(alpha = if (dark) 0.8f else 0.95f),
                         start = Offset(w, 0f),
-                        end = Offset(0f, h * 0.8f),
+                        end = Offset(0f, h * 0.62f),
                     ),
                 )
-                drawRect(Brush.verticalGradient(0.40f to page.copy(alpha = 0f), 1f to page))
+                drawRect(Brush.verticalGradient(0.38f to page.copy(alpha = 0f), 0.82f to page))
             },
     )
 }
@@ -802,8 +775,7 @@ private fun ReplayPlayButton(onClick: () -> Unit) {
             .padding(horizontal = PAGE_GUTTER + 4.dp, vertical = 4.dp)
             .fillMaxWidth()
             .height(54.dp)
-            .clip(RoundedCornerShape(50))
-            .background(AccentRed)
+            .replayGlass(CircleShape, isDarkMode(), tint = AccentRed, tintAlpha = 1f, sheen = 0.5f, wide = true)
             .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -906,13 +878,21 @@ private fun ArtistCard(row: ReplayRow, width: Dp, onClick: () -> Unit) {
                 )
             }
         }
+        if (row.artworkUrl != null) {
+            ReplayCardBottomBlur(
+                model = row.artworkUrl.artworkAt(CARD_IMAGE_PX),
+                cardWidth = width,
+                cardHeight = width / 0.75f,
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.50f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.88f),
+                        0.55f to Color.Transparent,
+                        0.78f to Color.Black.copy(alpha = 0.28f),
+                        1f to Color.Black.copy(alpha = 0.62f),
                     ),
                 ),
         )
