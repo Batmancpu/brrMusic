@@ -2,8 +2,10 @@ package com.music.zenith.ui.replay
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +115,7 @@ internal val PERIOD_PILL_HEIGHT = 34.dp
 /** The purple the glass controls on this page lean towards. */
 internal val ReplayGlassTint = Color(0xFFB45CF0)
 
-private val PERIOD_MENU_WIDTH = 216.dp
+private val PERIOD_MENU_WIDTH = 184.dp
 private val ESTIMATED_LIST_HEIGHT = 192.dp
 
 /** Waktu popup menutup sebelum periode yang dipilih diterapkan. */
@@ -303,7 +306,21 @@ internal fun ReplayPeriodDropdown(
     } else {
         selected.localizedChip(context)
     }
-    var collapsedWidth by remember(label) { mutableStateOf(0.dp) }
+    // Lebar pill tertutup dihitung dari teks labelnya, bukan diukur dari layout yang
+    // sedang bergerak. Dulu label yang berganti saat popup menutup memicu pengukuran
+    // ulang di tengah animasi, dan popup sempat melebar menutupi judul "Replay".
+    val measurer = rememberTextMeasurer()
+    val labelStyle = remember {
+        TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+    }
+    val labelWidth = with(density) {
+        measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp()
+    }
+    val collapsedWidth by animateDpAsState(
+        targetValue = labelWidth + 54.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "replayPillWidth",
+    )
     var listHeight by remember { mutableStateOf(ESTIMATED_LIST_HEIGHT) }
     val shape = remember { RoundedCornerShape(24.dp) }
     val slab = if (frost) colors.fill.copy(alpha = 0.55f) else colors.fill
@@ -359,10 +376,7 @@ internal fun ReplayPeriodDropdown(
         IosMenuScrollEnvironment(touch) {
             Row(
                 modifier = Modifier
-                    .onSizeChanged {
-                        if (collapsedWidth == 0.dp) collapsedWidth = with(density) { it.width.toDp() }
-                    }
-                    .then(if (collapsedWidth > 0.dp) Modifier.fillMaxWidth() else Modifier)
+                    .fillMaxWidth()
                     .height(PERIOD_PILL_HEIGHT)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
