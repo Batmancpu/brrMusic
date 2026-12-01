@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Deferred
@@ -139,15 +140,19 @@ object ReplayClipCache {
                 it.localUri.isNullOrBlank() && it.videoId.isNotBlank() && !isStored(store, it.videoId)
             }
         }
-        if (missing.isEmpty()) return
+        if (missing.isEmpty()) return onProgress(null)
         try {
+            onProgress(0f)
+            // A period flicked past is not worth a download.
+            delay(500L)
             missing.forEachIndexed { index, song ->
                 val copy = copyOf(app, song.videoId)
                 coroutineScope {
                     val watch = launch {
                         copy.progress.collect { onProgress((index + it) / missing.size) }
                     }
-                    copy.done.await()
+                    // Never keeps the story locked behind a stalled download.
+                    withTimeoutOrNull(60_000L) { copy.done.await() }
                     watch.cancel()
                 }
             }

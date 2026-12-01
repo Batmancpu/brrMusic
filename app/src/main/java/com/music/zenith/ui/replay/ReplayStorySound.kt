@@ -83,9 +83,7 @@ internal suspend fun downloadReplaySound(
     onProgress: (Float?) -> Unit,
 ) {
     val songs = replaySoundPool(summary)
-    if (songs.isEmpty()) return
-    // A period flicked past is not worth a download.
-    delay(PRELOAD_DELAY_MS)
+    if (songs.isEmpty()) return onProgress(null)
     coroutineScope {
         launch { ReplayClipCache.downloadAll(context, songs, onProgress) }
         songs.forEach { launch { ReplayBestParts.startFor(context, it) } }
@@ -372,8 +370,7 @@ private const val FIRST_CLIP_GRACE_MS = 600L
 /** How long a card waits for its song's best part before using what is known. */
 private const val FIRST_START_WAIT_MS = 1_200L
 
-/** How long the Replay page rests on a period before its first song is preloaded. */
-private const val PRELOAD_DELAY_MS = 500L
+
 private const val START_WAIT_MS = 6_000L
 
 /** The other songs are stored this long after the first one began. */

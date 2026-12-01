@@ -164,8 +164,8 @@ fun ReplayScreen(
         }
     }
     val summary = shown
-    // Semua lagu story diunduh sejak halaman ini terbuka; null berarti tidak ada unduhan.
-    var audioProgress by remember { mutableStateOf<Float?>(null) }
+    // Semua lagu story diunduh sejak halaman ini terbuka; null berarti audio sudah siap.
+    var audioProgress by remember(target?.period, target?.anchor) { mutableStateOf<Float?>(0f) }
     LaunchedEffect(target) {
         target?.let { summaryToStore ->
             downloadReplaySound(context.applicationContext, summaryToStore) { audioProgress = it }
@@ -273,10 +273,7 @@ fun ReplayScreen(
                         }
                     }
                     section("highlight") {
-                        Column {
-                            ReplayHighlightCard { onOpenStory(ReplayStoryPage.INTRO) }
-                            audioProgress?.let { ReplayAudioProgress(it, textColor) }
-                        }
+                        ReplayHighlightCard(audioProgress) { onOpenStory(ReplayStoryPage.INTRO) }
                     }
                     if (summary.artists.isNotEmpty()) {
                         section("artists-title") {
@@ -836,33 +833,6 @@ private fun ReplayRoundButton(icon: ImageVector, dark: Boolean, onClick: () -> U
     }
 }
 
-/** Progres unduhan lagu story. */
-@Composable
-private fun ReplayAudioProgress(progress: Float, textColor: Color) {
-    Column(Modifier.padding(start = PAGE_GUTTER + 4.dp, end = PAGE_GUTTER + 4.dp, top = 12.dp)) {
-        Text(
-            text = stringResource(R.string.replay_preparing_audio, (progress * 100).toInt()),
-            style = MaterialTheme.typography.labelMedium,
-            color = textColor.copy(alpha = 0.6f),
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .width(180.dp)
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(textColor.copy(alpha = 0.15f)),
-        ) {
-            Box(
-                Modifier
-                    .width(180.dp * progress.coerceIn(0f, 1f))
-                    .height(4.dp)
-                    .background(textColor.copy(alpha = 0.8f)),
-            )
-        }
-    }
-}
-
 /** "You've listened for over N minutes since 2015." with the amount in bold. */
 @Composable
 private fun ReplayHeadline(summary: ReplaySummary, dark: Boolean) {
@@ -1045,7 +1015,7 @@ private fun ReplayTab(
 
 /** Tombol pill berwarna di bawah headline. Tap membuka story. */
 @Composable
-private fun ReplayHighlightCard(onClick: () -> Unit) {
+private fun ReplayHighlightCard(progress: Float?, onClick: () -> Unit) {
     // Netral dan transparan: ikut tema terang/gelap, warna latar tetap tembus.
     val content = MaterialTheme.colorScheme.onBackground
     Row(
@@ -1054,19 +1024,31 @@ private fun ReplayHighlightCard(onClick: () -> Unit) {
             .padding(top = 4.dp, bottom = 8.dp)
             .clip(CircleShape)
             .background(content.copy(alpha = 0.07f))
-            .clickable(onClick = onClick)
+            .clickable(enabled = progress == null, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = ZenithIcons.Play,
-            contentDescription = null,
-            tint = content,
-            modifier = Modifier.size(16.dp),
-        )
+        if (progress == null) {
+            Icon(
+                imageVector = ZenithIcons.Play,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(16.dp),
+            )
+        } else {
+            CircularProgressIndicator(
+                color = content.copy(alpha = 0.6f),
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp),
+            )
+        }
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "Highlight Reel",
+            text = if (progress == null) {
+                "Highlight Reel"
+            } else {
+                stringResource(R.string.replay_preparing_audio, (progress * 100).toInt())
+            },
             fontSize = 16.sp,
             fontWeight = FontWeight.W700,
             color = content,
