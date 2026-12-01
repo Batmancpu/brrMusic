@@ -66,12 +66,23 @@ fun ReplayStorySound(
     if (pool.isNotEmpty()) StorySoundPlayer(summary, pool, page, silenced, mainPlayer)
 }
 
-/** The top songs that take turns as the soundtrack. */
-private fun replaySoundPool(summary: ReplaySummary): List<Song> =
-    summary.songs.map { it.song }
+/**
+ * The soundtrack: the number one song, up to two songs by the top artist, one
+ * from the top album, then the other top songs. The artist and album songs are
+ * searched in the whole chart, since they need not be among the top three.
+ */
+private fun replaySoundPool(summary: ReplaySummary): List<Song> {
+    val playable = summary.songs.map { it.song }
         .filter { !it.localUri.isNullOrBlank() || it.videoId.isNotBlank() }
         .distinctBy { it.clipKey() }
-        .take(MAX_TRACKS)
+    val artist = summary.artists.firstOrNull()?.title
+    val album = summary.albums.firstOrNull()?.title
+    val byArtist = playable.filter { artist != null && it.artist.contains(artist, ignoreCase = true) }
+        .take(2)
+    val fromAlbum = playable.firstOrNull { album != null && it.albumName.equals(album, ignoreCase = true) }
+    return (playable.take(1) + byArtist + listOfNotNull(fromAlbum) + playable.take(MAX_TRACKS))
+        .distinctBy { it.clipKey() }
+}
 
 /**
  * Stores every song of the soundtrack while the Replay page is on screen and
@@ -253,7 +264,14 @@ private fun candidatesFor(summary: ReplaySummary, pool: List<Song>, page: Replay
         else -> null
     }
     val first = pick ?: pool.first()
-    return listOf(first) + pool.filter { it !== first }
+    // On the artist card, the artist's other song is tried before anyone else's.
+    val topArtist = summary.artists.firstOrNull()?.title
+    val sameArtist = if (page == ReplayStoryPage.ARTISTS && topArtist != null) {
+        pool.filter { it.artist.contains(topArtist, ignoreCase = true) }
+    } else {
+        emptyList()
+    }
+    return (listOf(first) + sameArtist + pool).distinctBy { it.clipKey() }
 }
 
 /** Identifies a song's clip: the local file, or else the videoId. */
