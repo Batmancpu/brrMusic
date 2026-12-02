@@ -352,6 +352,7 @@ import com.music.zenith.ui.player.NowPlayingScreen
 import com.music.zenith.ui.player.MusicVideoEngine
 import com.music.zenith.ui.player.PlayerSheetMotion
 import com.music.zenith.ui.player.AddSongsRequest
+import com.music.zenith.ui.player.MixViewRequest
 import com.music.zenith.ui.components.AddSongsDialog
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -5718,12 +5719,13 @@ private fun ZenithApp(
                 } else {
                     null
                 },
-                onSetMixPoint = if (fromPlayer && song.videoId.isNotBlank() &&
+                onEditTransition = if (fromPlayer && song.videoId.isNotBlank() &&
+                    AppSettings.smartFadeEnabled.value &&
                     controller?.currentMediaItem?.mediaId == song.videoId
                 ) {
-                    { isOut ->
-                        val seconds = (controller?.currentPosition ?: 0L) / 1000.0
-                        AppSettings.setMixPoint(song.videoId, isOut, seconds)
+                    {
+                        songActions = null
+                        MixViewRequest.open = true
                     }
                 } else {
                     null

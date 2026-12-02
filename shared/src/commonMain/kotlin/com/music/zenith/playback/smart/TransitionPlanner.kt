@@ -537,6 +537,9 @@ private fun incomingGridEntry(next: TrackAnalysis, audibleStart: Double, beatSec
 const val PHRASE_BARS_SHORT = 8
 const val PHRASE_BARS_LONG = 16
 
+/** The shortest phrase the per-pair editor may ask for; every length from here to [PHRASE_BARS_LONG] is planned. */
+const val PHRASE_BARS_MIN = 2
+
 /** Beats per bar in the 4/4 grid every phrase length is counted on. */
 private const val BEATS_PER_BAR = 4
 
@@ -1761,7 +1764,7 @@ private fun planTransitionInner(
     // bar-aligned mix of exactly that many bars takes priority. A null answer
     // means the evidence will not support it, so the adaptive plan below runs
     // unchanged.
-    if (phraseBars == PHRASE_BARS_SHORT || phraseBars == PHRASE_BARS_LONG) {
+    if (phraseBars in PHRASE_BARS_MIN..PHRASE_BARS_LONG) {
         phraseBarPlan(
             analysis = analysis,
             nextAnalysis = nextAnalysis,

@@ -314,6 +314,10 @@
     <string name="automix_style_filter_subtitle">The outgoing song closes behind a low-pass filter</string>
     <string name="automix_style_crossfade">Crossfade</string>
     <string name="automix_style_crossfade_subtitle">A plain equal-power fade, without beat matching</string>
+    <string name="automix_style_blend">Blend</string>
+    <string name="automix_style_blend_subtitle">Beat-matched blend with a bass swap, when the tempos allow</string>
+    <string name="mix_edit_transition">Edit transition</string>
+    <string name="mix_edit_transition_hint">Length, style and points on one page</string>
     <string name="automix_custom_footer">A fixed length or style replaces the loop mix. Pairs that cannot fit a fixed length fall back to Auto.</string>
     <string name="automix_mode_efficient">Efficient</string>
     <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>

@@ -27,9 +27,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -63,7 +68,11 @@ import coil3.request.SuccessResult
 import coil3.request.ImageRequest
 import coil3.compose.LocalPlatformContext
 import coil3.SingletonImageLoader
+import com.music.zenith.data.settings.AutomixTransitionStyle
+import com.music.zenith.data.settings.MixBarChoices
 import com.music.zenith.data.settings.MixDeck
+import com.music.zenith.data.settings.MixPairConfig
+import com.music.zenith.data.settings.mixPairKey
 import com.music.zenith.data.settings.MixTransitionView
 import com.music.zenith.sharedui.resources.*
 import com.music.zenith.ui.components.optimizedHazeEffect
@@ -190,22 +199,244 @@ internal fun MixViewPopup(
                     .padding(vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                MixViewContent(view, progress, live)
+                MixViewContent(view, progress, live, editable = true)
             }
         }
     }
 }
 
-/** The popup's body: the outgoing track, both decks, the incoming track. */
+private val EditorMaxHeight = 640.dp
+private val EffectsAccent = Color(0xFFE48CF0)
+
+/**
+ * The popup's body: the outgoing track, both decks, the incoming track. [editable], it also
+ * carries every control of the transition on this same page, under the waveforms.
+ */
 @Composable
-internal fun MixViewContent(view: MixTransitionView, progress: State<Float>, live: Boolean = true) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+internal fun MixViewContent(
+    view: MixTransitionView,
+    progress: State<Float>,
+    live: Boolean = true,
+    editable: Boolean = false,
+) {
+    var barsOpen by remember { mutableStateOf(false) }
+    Column(
+        modifier = if (editable) {
+            Modifier.heightIn(max = EditorMaxHeight).verticalScroll(rememberScrollState())
+        } else {
+            Modifier
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         DeckHeader(view.outgoing, Modifier.padding(horizontal = 14.dp))
         Spacer(Modifier.height(12.dp))
-        MixDecks(view, progress, live)
+        MixDecks(view, progress, live, onBarsClick = if (editable) ({ barsOpen = !barsOpen }) else null)
         Spacer(Modifier.height(12.dp))
         DeckHeader(view.incoming, Modifier.padding(horizontal = 14.dp))
+        if (editable && view.outId.isNotEmpty() && view.inId.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            MixEditorControls(view, barsOpen)
+        }
     }
+}
+
+/**
+ * Everything a transition can be told, on the one page: its length in bars, its style (and what
+ * the style does to volume, EQ and effects) and where it leaves and enters. Each choice is saved
+ * for this pair of songs alone and takes hold at once: the planner re-reads it and the waveform
+ * above redraws. A pair without a choice of its own follows the global Automix settings.
+ */
+@Composable
+private fun MixEditorControls(view: MixTransitionView, barsOpen: Boolean) {
+    val configs by PlayerSettings.mixPairConfigs.collectAsStateWithLifecycle()
+    val globalStyle by PlayerSettings.automixTransitionStyle.collectAsStateWithLifecycle()
+    val globalLength by PlayerSettings.automixTransitionLength.collectAsStateWithLifecycle()
+    val config = configs[mixPairKey(view.outId, view.inId)]
+    val style = config?.style ?: globalStyle
+    val bars = config?.bars ?: globalLength.phraseBars
+    fun save(newBars: Int = bars, newStyle: AutomixTransitionStyle = style) {
+        PlayerSettings.setMixPairConfig(view.outId, view.inId, MixPairConfig(newBars, newStyle))
+    }
+    // One bar of the outgoing grid is how far a point moves; two seconds when there is no grid.
+    val barSeconds = if (view.beats > 0) (view.outEnd - view.outStart) / view.beats * 4.0 else 2.0
+    val outLimit = (view.outgoing.durationMs / 1000.0).takeIf { it > 0.0 } ?: Double.MAX_VALUE
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+        AnimatedVisibility(visible = barsOpen) {
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MixBarChoices.forEach { choice ->
+                        EditorChip(
+                            text = if (choice == 0) {
+                                stringResource(Res.string.mix_edit_auto)
+                            } else {
+                                stringResource(Res.string.mix_view_bars, choice)
+                            },
+                            selected = bars == choice,
+                            modifier = Modifier.weight(1f),
+                        ) { save(newBars = choice) }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        EffectsPanel(style, view)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditorChip(stringResource(Res.string.mix_edit_auto), style == AutomixTransitionStyle.AUTO, Modifier.weight(1f)) {
+                save(newStyle = AutomixTransitionStyle.AUTO)
+            }
+            EditorChip(stringResource(Res.string.mix_edit_preset_fade), style == AutomixTransitionStyle.CROSSFADE, Modifier.weight(1f)) {
+                save(newStyle = AutomixTransitionStyle.CROSSFADE)
+            }
+            EditorChip(stringResource(Res.string.mix_edit_preset_rise), style == AutomixTransitionStyle.FILTER, Modifier.weight(1f)) {
+                save(newStyle = AutomixTransitionStyle.FILTER)
+            }
+            EditorChip(stringResource(Res.string.mix_edit_preset_blend), style == AutomixTransitionStyle.BLEND, Modifier.weight(1f)) {
+                save(newStyle = AutomixTransitionStyle.BLEND)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PointStepper(
+                label = stringResource(Res.string.mix_edit_out_point),
+                value = clockOf(view.outEnd),
+                modifier = Modifier.weight(1f),
+                onMinus = { PlayerSettings.setMixPoint(view.outId, true, (view.outEnd - barSeconds).coerceAtLeast(1.0)) },
+                onPlus = { PlayerSettings.setMixPoint(view.outId, true, (view.outEnd + barSeconds).coerceAtMost(outLimit)) },
+            )
+            PointStepper(
+                label = stringResource(Res.string.mix_edit_in_point),
+                value = clockOf(view.inStart),
+                modifier = Modifier.weight(1f),
+                onMinus = { PlayerSettings.setMixPoint(view.inId, false, (view.inStart - barSeconds).coerceAtLeast(0.0)) },
+                onPlus = { PlayerSettings.setMixPoint(view.inId, false, view.inStart + barSeconds) },
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        EditorChip(stringResource(Res.string.mix_edit_reset), false, Modifier.fillMaxWidth()) {
+            PlayerSettings.setMixPairConfig(view.outId, view.inId, null)
+            PlayerSettings.setMixPoint(view.outId, true, null)
+            PlayerSettings.setMixPoint(view.inId, false, null)
+        }
+    }
+}
+
+/** What the chosen style does to the volume, the EQ and the effects, in the DJ software's three colours. */
+@Composable
+private fun EffectsPanel(style: AutomixTransitionStyle, view: MixTransitionView) {
+    val auto = stringResource(Res.string.mix_edit_auto)
+    val none = stringResource(Res.string.mix_edit_val_none)
+    val (volume, eq, effects) = when (style) {
+        AutomixTransitionStyle.CROSSFADE -> Triple(
+            stringResource(Res.string.mix_edit_val_crossfade),
+            stringResource(Res.string.mix_edit_val_flat),
+            none,
+        )
+        AutomixTransitionStyle.FILTER -> Triple(
+            stringResource(Res.string.mix_edit_val_rise),
+            stringResource(Res.string.mix_edit_val_bass_cut),
+            stringResource(Res.string.mix_edit_val_filter_sweep),
+        )
+        AutomixTransitionStyle.BLEND -> Triple(
+            stringResource(Res.string.mix_edit_val_overlap),
+            stringResource(Res.string.mix_edit_val_bass_swap),
+            none,
+        )
+        AutomixTransitionStyle.AUTO -> Triple(
+            auto,
+            if (view.bassSwapAt >= 0f) stringResource(Res.string.mix_edit_val_bass_swap) else auto,
+            auto,
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        EffectCell(stringResource(Res.string.mix_edit_volume), volume, FrameColor, Modifier.weight(1f))
+        EffectCell(stringResource(Res.string.mix_edit_eq), eq, FaderColor, Modifier.weight(1f))
+        EffectCell(stringResource(Res.string.mix_edit_effects), effects, EffectsAccent, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun EffectCell(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(text = value, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A choice: filled white while chosen, the dark chip otherwise. */
+@Composable
+private fun EditorChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val fill by animateColorAsState(if (selected) Color.White else ChipColor, tween(160), label = "mixChipFill")
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(fill)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = if (selected) Color(0xFF151515) else Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+/** A point in a track, with a step back and a step forward by a bar. */
+@Composable
+private fun PointStepper(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(ChipColor)
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = label, color = SecondaryText, fontSize = 11.sp, maxLines = 1)
+            Text(text = value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+        StepButton("\u2212", onMinus)
+        Spacer(Modifier.width(4.dp))
+        StepButton("+", onPlus)
+    }
+}
+
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun clockOf(seconds: Double): String {
+    val total = seconds.toInt().coerceAtLeast(0)
+    return String.format(Locale.ROOT, "%d:%02d", total / 60, total % 60)
 }
 
 @Composable
@@ -279,7 +510,7 @@ private fun DeckHeader(deck: MixDeck, modifier: Modifier = Modifier) {
 
 /** The two waveform decks, the transition frame across them, and the blend's length under them. */
 @Composable
-private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Boolean) {
+private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Boolean, onBarsClick: (() -> Unit)? = null) {
     val outColors = rememberWaveColors(view.outgoing.artworkUrl)
     val inColors = rememberWaveColors(view.incoming.artworkUrl)
     BoxWithConstraints(
@@ -323,6 +554,7 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
                 .offset(x = width * ((BoxStart + BoxEnd) / 2f) - width / 2)
                 .clip(RoundedCornerShape(14.dp))
                 .background(ChipColor)
+                .then(if (onBarsClick != null) Modifier.clickable(onClick = onBarsClick) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -333,7 +565,7 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
                     view.beats <= 0 -> stringResource(Res.string.mix_view_seconds, (view.outEnd - view.outStart).roundToInt())
                     bars == 1 -> stringResource(Res.string.mix_view_one_bar)
                     else -> stringResource(Res.string.mix_view_bars, bars)
-                },
+                } + if (onBarsClick != null) " \u25BE" else "",
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -593,7 +825,7 @@ private fun camelotOf(key: String): Camelot? {
  * Whether the mix popup has been asked for. Set by tapping the "Mixing" label
  * under the scrubber, cleared on dismiss. One player per process, so one flag.
  */
-internal object MixViewRequest {
+object MixViewRequest {
     var open by mutableStateOf(false)
 }
 
@@ -608,6 +840,7 @@ internal object MixViewRequest {
 @Composable
 internal fun MixViewOverlay(hazeState: HazeState) {
     val view by PlayerSettings.smartMixView.collectAsStateWithLifecycle()
+    val preview by PlayerSettings.mixPreview.collectAsStateWithLifecycle()
     var held by remember { mutableStateOf<MixTransitionView?>(null) }
     val open = MixViewRequest.open
     val current = view
@@ -620,12 +853,19 @@ internal fun MixViewOverlay(hazeState: HazeState) {
             held = null
         }
     }
-    // Nothing to show: a tap that raced the blend's end, or a stale request.
-    LaunchedEffect(open, held) {
-        if (open && held == null && current == null) MixViewRequest.open = false
+    // The controller lays the next blend out for the editor only while it is open.
+    LaunchedEffect(open) { PlayerSettings.setMixEditorWanted(open) }
+    DisposableEffect(Unit) { onDispose { PlayerSettings.setMixEditorWanted(false) } }
+    // Nothing to show: a tap that raced the blend's end, or a stale request. The preview
+    // comes a tick after the request, so it is given a moment before the request is dropped.
+    LaunchedEffect(open, held, current, preview) {
+        if (open && held == null && current == null && preview == null) {
+            delay(2_500)
+            MixViewRequest.open = false
+        }
     }
     PlayerBackHandler(enabled = open) { MixViewRequest.open = false }
-    val shown = held ?: return
+    val shown = held ?: preview ?: return
     MixViewPopup(
         view = shown,
         visible = open,

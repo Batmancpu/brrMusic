@@ -17,6 +17,7 @@ import com.music.zenith.data.settings.AutomixTransitionStyle
 import com.music.zenith.data.settings.MixBlend
 import com.music.zenith.data.settings.MixDeck
 import com.music.zenith.data.settings.MixTransitionView
+import com.music.zenith.data.settings.mixPairKey
 import com.music.zenith.playback.audio.bitperfect.BitPerfectOutput
 import com.music.zenith.data.settings.SmartAnalysis
 import com.music.zenith.data.settings.TrackAnalysisState
@@ -1226,6 +1227,10 @@ class CrossfadeController(
             if (outPoint == null) base else base.withManualMixOut(outPoint)
         }
         val nextAnalysis = analysisFor(nextItem)
+        // Pilihan editor untuk pasangan ini menang atas pengaturan Automix global; 0 bar berarti Auto.
+        val pairConfig = AppSettings.mixPairConfigs.value[mixPairKey(currentItem.mediaId, nextItem.mediaId)]
+        val pairBars = pairConfig?.bars ?: AppSettings.automixTransitionLength.value.phraseBars
+        val pairStyle = pairConfig?.style ?: AppSettings.automixTransitionStyle.value
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
         val advanced = true
@@ -1240,13 +1245,9 @@ class CrossfadeController(
             fadeSeconds = fallbackSeconds,
             mode = CrossfadeMode.SMART,
             advanced = advanced,
-            phraseBars = AppSettings.automixTransitionLength.value.phraseBars,
+            phraseBars = pairBars,
             incomingCueOverride = inPoint,
-            styleOverride = when (AppSettings.automixTransitionStyle.value) {
-                AutomixTransitionStyle.AUTO -> null
-                AutomixTransitionStyle.FILTER -> TransitionStyle.DJ_FILTER
-                AutomixTransitionStyle.CROSSFADE -> TransitionStyle.EQUAL_POWER
-            },
+            styleOverride = styleOverrideFor(pairStyle),
         )
         // One line per distinct verdict rather than one per 250ms tick, so the
         // log says what the planner decided for this pair without burying it.
@@ -1267,11 +1268,12 @@ class CrossfadeController(
 
         lastSmartPlan = plan
         lastSmartPlanStartMs = (plan.transitionStart * 1000).roundToLong()
+        publishMixPreview(currentItem, nextItem, duration, nextDuration, plan, currentAnalysis, nextAnalysis)
 
         // The loop mix first: a pair it can do never reaches the blend below.
         // Panjang atau gaya pilihan pendengar menggantikan loop mix, yang punya panjang dan gayanya sendiri.
-        val customMix = AppSettings.automixTransitionLength.value != AutomixTransitionLength.AUTO ||
-            AppSettings.automixTransitionStyle.value != AutomixTransitionStyle.AUTO ||
+        val customMix = pairBars != AutomixTransitionLength.AUTO.phraseBars ||
+            pairStyle != AutomixTransitionStyle.AUTO ||
             outPoint != null || inPoint != null
         val loop = if (customMix) null else loopPlanFor(
             player, currentItem, nextItem, currentAnalysis, nextAnalysis, duration, nextDuration, analysisState,
@@ -2390,13 +2392,20 @@ class CrossfadeController(
 
     /** Puts whatever waveforms have arrived into the view, when a blend is showing one. */
     private fun republishWaves() {
-        val view = AppSettings.smartMixView.value ?: return
         fun MixDeck.with(wave: DeckWave?, id: String?) =
             if (wave != null && wave.mediaId == id) withWave(wave.bands.low, wave.bands.mid, wave.bands.high, wave.from, wave.to) else this
-        AppSettings.smartMixView.value = view.withDecks(
-            view.outgoing.with(outgoingWave, mixViewIds?.first),
-            view.incoming.with(incomingWave, mixViewIds?.second),
-        )
+        AppSettings.smartMixView.value?.let { view ->
+            AppSettings.smartMixView.value = view.withDecks(
+                view.outgoing.with(outgoingWave, mixViewIds?.first),
+                view.incoming.with(incomingWave, mixViewIds?.second),
+            )
+        }
+        AppSettings.mixPreview.value?.let { view ->
+            AppSettings.mixPreview.value = view.withDecks(
+                view.outgoing.with(outgoingWave, previewIds?.first),
+                view.incoming.with(incomingWave, previewIds?.second),
+            )
+        }
     }
 
     /** The media ids of the blend [AppSettings.smartMixView] is showing. */
@@ -2446,7 +2455,13 @@ class CrossfadeController(
 
         AppSettings.smartMixProgress.value = 0f
         mixViewIds = outItem.mediaId to inItem.mediaId
+        // Blend sungguhan menggantikan pratinjau editor.
+        AppSettings.mixPreview.value = null
+        lastPreviewKey = null
+        previewIds = null
         AppSettings.smartMixView.value = MixTransitionView(
+            outId = outItem.mediaId,
+            inId = inItem.mediaId,
             outgoing = deck(outItem, out, outgoingAnalysis, geometry.outFrom, geometry.outTo),
             incoming = deck(inItem, into, incomingAnalysis, geometry.inFrom, geometry.inTo),
             outStart = outStart,
@@ -2467,6 +2482,121 @@ class CrossfadeController(
         republishWaves()
     }
 
+    /** Kunci pratinjau terakhir yang dipublikasikan, supaya tick 250ms tidak menyusunnya ulang. */
+    private var lastPreviewKey: String? = null
+
+    /** Pasangan yang sedang ditampilkan pratinjau, untuk menempelkan waveform yang datang. */
+    private var previewIds: Pair<String, String>? = null
+
+    /** Gaya pilihan pendengar sebagai gaya planner; AUTO membiarkan planner memutuskan. */
+    private fun styleOverrideFor(style: AutomixTransitionStyle): TransitionStyle? = when (style) {
+        AutomixTransitionStyle.AUTO -> null
+        AutomixTransitionStyle.FILTER -> TransitionStyle.DJ_FILTER
+        AutomixTransitionStyle.CROSSFADE -> TransitionStyle.EQUAL_POWER
+        AutomixTransitionStyle.BLEND -> TransitionStyle.DJ_BLEND
+    }
+
+    /**
+     * Meletakkan transisi berikutnya untuk editor di satu halaman, selagi editor terbuka: sama dengan
+     * tampilan blend yang berjalan, tetapi dari rencana, jadi bisa dibuka dan diubah sebelum blend dimulai.
+     * Setiap pilihan editor mengubah rencana pada tick berikutnya, dan pratinjau ikut berubah.
+     */
+    private fun publishMixPreview(
+        currentItem: MediaItem,
+        nextItem: MediaItem,
+        duration: Long,
+        nextDuration: Long,
+        plan: TransitionPlan,
+        currentAnalysis: TrackAnalysis,
+        nextAnalysis: TrackAnalysis,
+    ) {
+        val wanted = AppSettings.mixEditorWanted.value &&
+            AppSettings.smartMixView.value == null &&
+            !plan.blocked && plan.fadeMs > 0L &&
+            currentAnalysis.isUsable && nextAnalysis.isUsable
+        if (!wanted) {
+            if (AppSettings.mixPreview.value != null) AppSettings.mixPreview.value = null
+            lastPreviewKey = null
+            previewIds = null
+            return
+        }
+        val outStart = plan.transitionStart
+        val outEnd = plan.transitionEnd
+        val span = (outEnd - outStart).coerceAtLeast(0.5)
+        val ratio = plan.incomingPlaybackRate / plan.outgoingPlaybackRate.coerceAtLeast(0.01)
+        prefetchMixWaves(currentItem, nextItem, duration, nextDuration, outStart, outEnd, plan.incomingCueTime, ratio)
+        val swap = plan.bassSwapFraction.toFloat().coerceIn(0.05f, 0.95f)
+        val blendSwap = plan.transitionStyle == TransitionStyle.DJ_BLEND && plan.bassSwap
+        val key = String.format(
+            Locale.ROOT, "%s>%s|%.2f|%.2f|%.2f|%s|%b|%.2f",
+            currentItem.mediaId, nextItem.mediaId, outStart, outEnd, plan.incomingCueTime,
+            plan.transitionStyle, blendSwap, swap,
+        )
+        if (key == lastPreviewKey) return
+        lastPreviewKey = key
+        previewIds = currentItem.mediaId to nextItem.mediaId
+
+        val beatSeconds = plan.beatSeconds
+        val beats = if (beatSeconds > 0) (span / beatSeconds).roundToInt() else 0
+        val marks = if (beatSeconds > 0) {
+            val anchor = currentAnalysis.downbeats.lastOrNull { it <= outStart } ?: outStart
+            val first = anchor + ceil((outStart - anchor) / beatSeconds) * beatSeconds
+            generateSequence(first) { it + beatSeconds }
+                .takeWhile { it <= outEnd + 1e-6 }
+                .map { ((it - outStart) / span).toFloat() }
+                .toList().toFloatArray()
+        } else {
+            FloatArray(0)
+        }
+        val samples = MIX_VIEW_FADER_POINTS
+        val fadeOut = FloatArray(samples) {
+            val p = it / (samples - 1f)
+            when {
+                blendSwap -> if (p <= swap) 1f else fallGain((p - swap) / (1f - swap))
+                plan.transitionStyle == TransitionStyle.DJ_FILTER -> fallGain(p.pow(FILTER_FALL_SHAPE))
+                else -> fallGain(p)
+            }.coerceIn(0f, 1f)
+        }
+        val fadeIn = FloatArray(samples) {
+            val p = it / (samples - 1f)
+            when {
+                blendSwap -> riseGain(p / swap)
+                plan.transitionStyle == TransitionStyle.DJ_FILTER -> riseGain(p.pow(FILTER_RISE_SHAPE))
+                else -> riseGain(p)
+            }.coerceIn(0f, 1f)
+        }
+        val context = span * MIX_VIEW_CONTEXT
+        val inStart = plan.incomingCueTime
+
+        fun deck(item: MediaItem, analysis: TrackAnalysis, durationMs: Long, from: Double, to: Double) = MixDeck(
+            title = item.mediaMetadata.title?.toString().orEmpty(),
+            artist = item.mediaMetadata.artist?.toString().orEmpty(),
+            artworkUrl = item.mediaMetadata.artworkUri?.toString(),
+            bpm = analysis.bpm,
+            key = analysis.key,
+            durationMs = durationMs.takeIf { it > 0L } ?: (analysis.duration * 1000).roundToLong(),
+            waveStart = from,
+            waveEnd = to,
+        )
+
+        AppSettings.mixPreview.value = MixTransitionView(
+            outgoing = deck(currentItem, currentAnalysis, duration, outStart - context, outEnd + context),
+            incoming = deck(nextItem, nextAnalysis, nextDuration, inStart - context * ratio, inStart + (span + context) * ratio),
+            outStart = outStart,
+            outEnd = outEnd,
+            inStart = inStart,
+            inEnd = inStart + span * ratio,
+            beats = beats,
+            beatMarks = marks,
+            fadeOut = fadeOut,
+            fadeIn = fadeIn,
+            bassSwapAt = if (blendSwap) swap else -1f,
+            outId = currentItem.mediaId,
+            inId = nextItem.mediaId,
+        )
+        republishWaves()
+    }
+
     private fun clearMixView() {
         mixViewJob?.cancel()
         mixViewJob = null
@@ -2475,6 +2605,9 @@ class CrossfadeController(
         outgoingWave = null
         incomingWave = null
         AppSettings.smartMixView.value = null
+        AppSettings.mixPreview.value = null
+        lastPreviewKey = null
+        previewIds = null
     }
 
     /** Whether [beatMs] and [anchor] describe the grid [last] already published, to within a tick's jitter. */

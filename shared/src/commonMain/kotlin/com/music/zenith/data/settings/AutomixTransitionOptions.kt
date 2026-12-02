@@ -12,4 +12,5 @@ enum class AutomixTransitionStyle {
     AUTO,
     FILTER,
     CROSSFADE,
+    BLEND,
 }

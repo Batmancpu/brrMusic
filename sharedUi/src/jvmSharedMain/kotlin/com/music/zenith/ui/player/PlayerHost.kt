@@ -12,7 +12,10 @@ import com.music.zenith.data.model.Song
 import com.music.zenith.data.settings.AudioQuality
 import com.music.zenith.data.settings.LastPlayerScreen
 import com.music.zenith.data.settings.SmartAnalysis
+import com.music.zenith.data.settings.AutomixTransitionLength
+import com.music.zenith.data.settings.AutomixTransitionStyle
 import com.music.zenith.data.settings.MixBlend
+import com.music.zenith.data.settings.MixPairConfig
 import com.music.zenith.data.settings.MixTransitionView
 import com.music.zenith.data.settings.TransitionWindow
 import dev.chrisbanes.haze.HazeState
@@ -319,6 +322,13 @@ interface PlayerSettingsSource {
     val smartMixView: StateFlow<MixTransitionView?>
     /** Progress through [smartMixView]'s blend, 0..1. */
     val smartMixProgress: StateFlow<Float>
+    /** The next transition laid out for the editor; null while the editor is closed or nothing is planned. */
+    val mixPreview: StateFlow<MixTransitionView?>
+    /** The listener's per-pair transition choices, keyed by [com.music.zenith.data.settings.mixPairKey]. */
+    val mixPairConfigs: StateFlow<Map<String, MixPairConfig>>
+    /** The global Automix style and length, which a pair without its own choice follows. */
+    val automixTransitionStyle: StateFlow<AutomixTransitionStyle>
+    val automixTransitionLength: StateFlow<AutomixTransitionLength>
     val smartTransitionWindow: StateFlow<TransitionWindow?>
     val spotifyCanvasAutoHide: StateFlow<Boolean>
     val syncedLyrics: StateFlow<Boolean>
@@ -328,6 +338,11 @@ interface PlayerSettingsSource {
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+
+    /** Tells the controller whether the transition editor is open, so it only lays the next blend out then. */
+    fun setMixEditorWanted(value: Boolean)
+    fun setMixPairConfig(outId: String, inId: String, config: MixPairConfig?)
+    fun setMixPoint(trackId: String, isOut: Boolean, seconds: Double?)
 }
 
 /** The player's name for the installed host's settings, read where AppSettings used to be. */

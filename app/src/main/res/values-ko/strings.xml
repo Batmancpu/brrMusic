@@ -302,6 +302,10 @@
     <string name="automix_style_filter_subtitle">나가는 곡이 로우패스 필터 뒤로 닫혀요</string>
     <string name="automix_style_crossfade">크로스페이드</string>
     <string name="automix_style_crossfade_subtitle">비트 매칭 없는 일반 이퀄 파워 페이드</string>
+    <string name="automix_style_blend">블렌드</string>
+    <string name="automix_style_blend_subtitle">템포가 맞을 때 베이스 스왑이 있는 비트 매칭 블렌드</string>
+    <string name="mix_edit_transition">전환 편집</string>
+    <string name="mix_edit_transition_hint">길이, 스타일, 지점을 한 화면에서</string>
     <string name="automix_custom_footer">고정 길이나 스타일을 고르면 루프 믹스를 대신해요. 고정 길이에 맞지 않는 곡 쌍은 자동으로 돌아가요.</string>
     <string name="automix_performance_warning">성능을 높이면 곡을 더 빠르게 분석하지만 배터리를 더 많이 쓰고 기기가 더 뜨거워질 수 있어요.</string>
     <string name="mix_out_here">여기서 믹스 아웃</string>

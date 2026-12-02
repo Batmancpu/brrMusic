@@ -789,6 +789,15 @@ object AppSettings {
     /** Titik mix keluar/masuk pilihan pendengar per lagu; lagu tanpa entri mengikuti Automix. */
     val mixPointsByTrack = MutableStateFlow<Map<String, MixPoints>>(emptyMap())
 
+    /** Pengaturan transisi per pasangan lagu ("idKeluar>idMasuk"); pasangan tanpa entri mengikuti pengaturan global. */
+    val mixPairConfigs = MutableStateFlow<Map<String, MixPairConfig>>(emptyMap())
+
+    /** True selama editor transisi terbuka; controller hanya menyusun pratinjau transisi berikutnya saat itu. */
+    val mixEditorWanted = MutableStateFlow(false)
+
+    /** Transisi berikutnya yang sudah diletakkan untuk editor, atau null bila editor tertutup atau belum ada rencana. */
+    val mixPreview = MutableStateFlow<MixTransitionView?>(null)
+
     /**
      * The app's own equaliser, master switch.
      *
@@ -1659,6 +1668,7 @@ object AppSettings {
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         spatialAudioByTrack.value = readSpatialAudioByTrack()
         mixPointsByTrack.value = readMixPoints()
+        mixPairConfigs.value = readMixPairConfigs()
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -2121,6 +2131,45 @@ object AppSettings {
 
     /** Menghapus kedua titik mix [trackId], kembali ke pilihan Automix. */
     fun clearMixPoints(trackId: String) = writeMixPoints(trackId, null)
+
+    /** Menyimpan pengaturan transisi satu pasangan lagu; null atau semua kosong menghapusnya. */
+    fun setMixPairConfig(outId: String, inId: String, config: MixPairConfig?) {
+        if (outId.isBlank() || inId.isBlank()) return
+        val key = mixPairKey(outId, inId)
+        val next = LinkedHashMap(mixPairConfigs.value)
+        next.remove(key)
+        if (config != null && (config.bars != null || config.style != null)) next[key] = config
+        while (next.size > MAX_MIX_PAIR_CONFIGS) next.remove(next.keys.first())
+        mixPairConfigs.value = next
+        val json = org.json.JSONObject()
+        next.forEach { (pair, value) ->
+            val entry = org.json.JSONObject()
+            value.bars?.let { entry.put("b", it) }
+            value.style?.let { entry.put("s", it.name) }
+            json.put(pair, entry)
+        }
+        prefs.edit().putString(KEY_MIX_PAIR_CONFIGS, json.toString()).apply()
+    }
+
+    private fun readMixPairConfigs(): Map<String, MixPairConfig> {
+        val raw = prefs.getString(KEY_MIX_PAIR_CONFIGS, null) ?: return emptyMap()
+        return runCatching {
+            val json = org.json.JSONObject(raw)
+            val out = LinkedHashMap<String, MixPairConfig>()
+            json.keys().forEach { pair ->
+                val entry = json.getJSONObject(pair)
+                out[pair] = MixPairConfig(
+                    bars = if (entry.has("b")) entry.getInt("b") else null,
+                    style = if (entry.has("s")) {
+                        runCatching { AutomixTransitionStyle.valueOf(entry.getString("s")) }.getOrNull()
+                    } else {
+                        null
+                    },
+                )
+            }
+            out as Map<String, MixPairConfig>
+        }.getOrDefault(emptyMap())
+    }
 
     private fun writeMixPoints(trackId: String, value: MixPoints?) {
         val next = LinkedHashMap(mixPointsByTrack.value)
@@ -3732,6 +3781,8 @@ object AppSettings {
     private const val MAX_SPATIAL_TRACKS = 5000
     private const val KEY_MIX_POINTS_BY_TRACK = "mix_points_by_track"
     private const val MAX_MIX_POINT_TRACKS = 2000
+    private const val KEY_MIX_PAIR_CONFIGS = "mix_pair_configs"
+    private const val MAX_MIX_PAIR_CONFIGS = 2000
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"

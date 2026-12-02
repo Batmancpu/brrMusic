@@ -2622,6 +2622,7 @@ private fun AutomixTransitionStyle.localizedLabel(): String = stringResource(
         AutomixTransitionStyle.AUTO -> R.string.automix_style_auto
         AutomixTransitionStyle.FILTER -> R.string.automix_style_filter
         AutomixTransitionStyle.CROSSFADE -> R.string.automix_style_crossfade
+        AutomixTransitionStyle.BLEND -> R.string.automix_style_blend
     },
 )
 
@@ -4454,6 +4455,7 @@ fun SettingsChoicePage(
                                 AutomixTransitionStyle.AUTO -> R.string.automix_style_auto_subtitle
                                 AutomixTransitionStyle.FILTER -> R.string.automix_style_filter_subtitle
                                 AutomixTransitionStyle.CROSSFADE -> R.string.automix_style_crossfade_subtitle
+                                AutomixTransitionStyle.BLEND -> R.string.automix_style_blend_subtitle
                             },
                         )
                     },
