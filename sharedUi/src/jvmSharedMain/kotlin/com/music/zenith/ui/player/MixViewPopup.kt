@@ -89,6 +89,9 @@ import com.music.zenith.data.settings.mixPairKey
 import com.music.zenith.data.settings.MixTransitionView
 import com.music.zenith.sharedui.resources.*
 import com.music.zenith.ui.components.optimizedHazeEffect
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.graphicsLayer
 import com.music.zenith.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -158,67 +161,57 @@ internal fun MixViewPopup(
     val progress = PlayerSettings.smartMixProgress.collectAsStateWithLifecycle()
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(visible) { shown = visible }
-    val scrimAlpha by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "mixViewScrim")
-    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                if (visible) {
-                    Modifier
-                        .containSheetGestures()
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = onDismiss,
-                        )
-                } else {
-                    Modifier
-                },
-            )
-            .background(ScrimColor.copy(alpha = ScrimColor.alpha * scrimAlpha)),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = shown,
-            enter = fadeIn(tween(180)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.92f),
-            exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.95f),
+            enter = fadeIn(tween(180)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.96f),
+            exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.98f),
         ) {
+            // Halaman penuh: latar solid tanpa haze/blur, jadi tidak ada efek blur yang ikut digambar ulang.
             Column(
                 modifier = Modifier
-                    .widthIn(max = PopupMaxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 26.dp)
-                    .clip(PopupShape)
-                    .then(
-                        if (reduceDynamicBlur) {
-                            Modifier.background(PopupColor)
-                        } else {
-                            Modifier
-                                .optimizedHazeEffect(
-                                    state = hazeState,
-                                    style = HazeMaterials.regular(PopupColor),
-                                )
-                                .background(PopupColor.copy(alpha = 0.94f))
-                        },
-                    )
-                    // Taps on the card are the card's, not the scrim's.
+                    .fillMaxSize()
+                    .background(PopupColor)
+                    .containSheetGestures()
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
                         onClick = {},
                     )
-                    .padding(vertical = 14.dp),
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = 14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ChipColor)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(12.dp)) {
+                            val stroke = 2.dp.toPx()
+                            drawLine(Color.White, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = stroke)
+                            drawLine(Color.White, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = stroke)
+                        }
+                    }
+                }
                 MixViewContent(view, progress, live, editable = true)
             }
         }
     }
 }
 
-private val EditorMaxHeight = 640.dp
+
 private val EffectsAccent = Color(0xFFE48CF0)
 
 /** Warna garis tiap lane: volume kuning, EQ hijau, filter biru, efek ungu. */
@@ -240,11 +233,11 @@ internal fun MixViewContent(
     live: Boolean = true,
     editable: Boolean = false,
 ) {
-    var barsOpen by remember { mutableStateOf(false) }
+
     var lane by remember { mutableStateOf(MixLane.VOLUME) }
     Column(
         modifier = if (editable) {
-            Modifier.heightIn(max = EditorMaxHeight).verticalScroll(rememberScrollState())
+            Modifier.widthIn(max = PopupMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())
         } else {
             Modifier
         },
@@ -274,15 +267,21 @@ internal fun MixViewContent(
         Spacer(Modifier.height(12.dp))
         MixDecks(
             view, progress, live,
-            onBarsClick = if (editable) ({ barsOpen = !barsOpen }) else null,
+
             editable = editable && view.outId.isNotEmpty() && view.inId.isNotEmpty(),
             lane = lane,
         )
         Spacer(Modifier.height(12.dp))
+        if (editable && view.outId.isNotEmpty() && view.inId.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            LanePresets(view, lane)
+        }
+        Spacer(Modifier.height(12.dp))
         DeckHeader(view.incoming, Modifier.padding(horizontal = 14.dp))
         if (editable && view.outId.isNotEmpty() && view.inId.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            MixEditorControls(view, barsOpen)
+            MixEditorControls(view)
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -294,7 +293,7 @@ internal fun MixViewContent(
  * above redraws. A pair without a choice of its own follows the global Automix settings.
  */
 @Composable
-private fun MixEditorControls(view: MixTransitionView, barsOpen: Boolean) {
+private fun MixEditorControls(view: MixTransitionView) {
     val configs by PlayerSettings.mixPairConfigs.collectAsStateWithLifecycle()
     val globalStyle by PlayerSettings.automixTransitionStyle.collectAsStateWithLifecycle()
     val globalLength by PlayerSettings.automixTransitionLength.collectAsStateWithLifecycle()
@@ -312,7 +311,7 @@ private fun MixEditorControls(view: MixTransitionView, barsOpen: Boolean) {
     val outLimit = (view.outgoing.durationMs / 1000.0).takeIf { it > 0.0 } ?: Double.MAX_VALUE
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-        AnimatedVisibility(visible = barsOpen) {
+        Column {
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MixBarChoices.forEach { choice ->
@@ -441,6 +440,107 @@ private fun EditorChip(text: String, selected: Boolean, modifier: Modifier = Mod
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
+    }
+}
+
+/** Preset kurva satu lane: [out] untuk lagu keluar, [inn] untuk lagu masuk; null berarti kurva dihapus. */
+private class LanePreset(val name: String, val out: List<MixCurvePoint>?, val inn: List<MixCurvePoint>?)
+
+private fun pts(vararg xy: Float): List<MixCurvePoint> =
+    List(xy.size / 2) { MixCurvePoint(xy[it * 2], xy[it * 2 + 1]) }
+
+private fun lanePresets(lane: MixLane): List<LanePreset> = when (lane) {
+    MixLane.VOLUME -> listOf(
+        LanePreset(
+            "Fade",
+            pts(0f, 1f, 0.25f, 0.92f, 0.5f, 0.7f, 0.75f, 0.35f, 1f, 0f),
+            pts(0f, 0f, 0.25f, 0.35f, 0.5f, 0.7f, 0.75f, 0.92f, 1f, 1f),
+        ),
+        LanePreset(
+            "Cepat",
+            pts(0f, 1f, 0.4f, 1f, 0.6f, 0f, 1f, 0f),
+            pts(0f, 0f, 0.4f, 0f, 0.6f, 1f, 1f, 1f),
+        ),
+        LanePreset(
+            "Masuk dulu",
+            pts(0f, 1f, 0.6f, 1f, 0.8f, 0.4f, 1f, 0f),
+            pts(0f, 0f, 0.2f, 0.6f, 0.4f, 1f, 1f, 1f),
+        ),
+        LanePreset(
+            "Potong",
+            pts(0f, 1f, 0.48f, 1f, 0.52f, 0f, 1f, 0f),
+            pts(0f, 0f, 0.48f, 0f, 0.52f, 1f, 1f, 1f),
+        ),
+    )
+    MixLane.EQ -> listOf(
+        LanePreset(
+            "Bass swap",
+            pts(0f, 1f, 0.48f, 1f, 0.52f, 0f, 1f, 0f),
+            pts(0f, 0f, 0.48f, 0f, 0.52f, 1f, 1f, 1f),
+        ),
+        LanePreset(
+            "Awal",
+            pts(0f, 1f, 0.15f, 1f, 0.3f, 0f, 1f, 0f),
+            pts(0f, 0f, 0.3f, 0f, 0.5f, 1f, 1f, 1f),
+        ),
+        LanePreset(
+            "Halus",
+            pts(0f, 1f, 0.5f, 0.5f, 1f, 0f),
+            pts(0f, 0f, 0.5f, 0.5f, 1f, 1f),
+        ),
+        LanePreset(
+            "Akhir",
+            pts(0f, 1f, 0.6f, 1f, 0.8f, 0f, 1f, 0f),
+            pts(0f, 0f, 0.7f, 0f, 0.9f, 1f, 1f, 1f),
+        ),
+    )
+    MixLane.FILTER -> listOf(
+        LanePreset(
+            "Redam",
+            pts(0f, 1f, 0.5f, 0.55f, 1f, 0.05f),
+            pts(0f, 1f, 0.5f, 1f, 1f, 1f),
+        ),
+        LanePreset(
+            "Buka",
+            pts(0f, 1f, 0.5f, 1f, 1f, 1f),
+            pts(0f, 0f, 0.5f, 0.45f, 1f, 1f),
+        ),
+        LanePreset(
+            "Sapuan",
+            pts(0f, 1f, 0.5f, 0.5f, 1f, 0f),
+            pts(0f, 0f, 0.5f, 0.5f, 1f, 1f),
+        ),
+        LanePreset(
+            "Lambat",
+            pts(0f, 1f, 0.3f, 0.85f, 0.6f, 0.45f, 1f, 0f),
+            pts(0f, 0f, 0.4f, 0.55f, 0.7f, 0.9f, 1f, 1f),
+        ),
+    )
+    MixLane.EFFECT -> listOf(
+        LanePreset("Echo akhir", pts(0f, 0f, 0.6f, 0f, 0.85f, 0.7f, 1f, 0.9f), null),
+        LanePreset("Puncak", pts(0f, 0f, 0.5f, 0.9f, 1f, 0f), null),
+        LanePreset("Tipis", pts(0f, 0.35f, 0.5f, 0.35f, 1f, 0.35f), null),
+        LanePreset("Mati", null, null),
+    )
+}
+
+/** Baris preset siap pakai untuk [lane] yang sedang diedit; satu ketukan mengisi kurva keluar dan masuk. */
+@Composable
+private fun LanePresets(view: MixTransitionView, lane: MixLane) {
+    val presets = remember(lane) { lanePresets(lane) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        presets.forEach { preset ->
+            EditorChip(preset.name, false, Modifier.weight(1f)) {
+                val config = PlayerSettings.mixPairConfigs.value[mixPairKey(view.outId, view.inId)] ?: MixPairConfig()
+                PlayerSettings.setMixPairConfig(
+                    view.outId, view.inId,
+                    config.withCurve(lane, true, preset.out).withCurve(lane, false, preset.inn),
+                )
+            }
+        }
     }
 }
 
@@ -609,7 +709,8 @@ private fun MixDecks(
                 .clip(RoundedCornerShape(14.dp))
                 .background(PanelColor.copy(alpha = 0.85f)),
         )
-        Canvas(Modifier.fillMaxSize()) {
+        // Waveform di layer sendiri: tidak digambar ulang tiap playhead bergerak.
+        Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
             val deckHeight = DeckHeight.toPx()
             val topDeck = DeckTop.toPx()
             val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
@@ -623,9 +724,14 @@ private fun MixDecks(
                 shift = inShift, dots = inDots, faderOverride = inFader,
                 laneLine = inLine, lineColor = laneColor(lane),
             )
-            // The playhead, through both decks at once: they are the same moment.
-            // Gone once the blend is over rather than parked at its end.
-            if (live) {
+        }
+        // The playhead, through both decks at once: they are the same moment.
+        // Gone once the blend is over rather than parked at its end.
+        if (live) {
+            Canvas(Modifier.fillMaxSize()) {
+                val deckHeight = DeckHeight.toPx()
+                val topDeck = DeckTop.toPx()
+                val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
                 val x = size.width * (BoxStart + (BoxEnd - BoxStart) * progress.value.coerceIn(0f, 1f))
                 drawLine(
                     color = Color.White.copy(alpha = 0.9f),
@@ -768,10 +874,17 @@ private fun DrawScope.drawDeck(
         val secondsPerBin = (deck.waveEnd - deck.waveStart) / bins
         val column = (secondsPerBin * pxPerSecond).toFloat()
         val swap = view.bassSwapAt
-        for (bin in 0 until bins) {
-            val x = ((deck.waveStart + bin * secondsPerBin - shownStart) * pxPerSecond).toFloat() + shift
-            if (x + column < 0f || x > size.width) continue
-            val mid = x + column / 2f
+        // Gabung bin yang lebih rapat dari ~2,5px jadi satu kolom: jumlah rect per frame turun drastis.
+        val stride = (2.5f / column.coerceAtLeast(0.01f)).toInt().coerceAtLeast(1)
+        var bin = 0
+        while (bin < bins) {
+            val first = bin
+            val last = minOf(bin + stride, bins)
+            bin = last
+            val x = ((deck.waveStart + first * secondsPerBin - shownStart) * pxPerSecond).toFloat() + shift
+            val span = column * (last - first)
+            if (x + span < 0f || x > size.width) continue
+            val mid = x + span / 2f
             val inBlend = mid in boxLeft..boxRight
             val blend = ((mid - boxLeft) / boxWidth).coerceIn(0f, 1f)
             val silent = if (outgoing) mid > boxRight else mid < boxLeft
@@ -786,10 +899,18 @@ private fun DrawScope.drawDeck(
                 outgoing -> blend < swap
                 else -> blend >= swap
             }
-            val width = column + 0.6f
-            if (lowsOn) bar(x, width, centre, deck.low[bin] * half, colors.low.copy(alpha = alpha))
-            bar(x, width, centre, deck.mid[bin] * half, colors.mid.copy(alpha = alpha))
-            bar(x, width, centre, deck.high[bin] * half, colors.high.copy(alpha = alpha))
+            var lo = 0f
+            var mi = 0f
+            var hi = 0f
+            for (b in first until last) {
+                if (deck.low[b] > lo) lo = deck.low[b]
+                if (deck.mid[b] > mi) mi = deck.mid[b]
+                if (deck.high[b] > hi) hi = deck.high[b]
+            }
+            val width = span + 0.6f
+            if (lowsOn) bar(x, width, centre, lo * half, colors.low.copy(alpha = alpha))
+            bar(x, width, centre, mi * half, colors.mid.copy(alpha = alpha))
+            bar(x, width, centre, hi * half, colors.high.copy(alpha = alpha))
         }
     } else {
         // Still decoding: a flat line where the waveform will be.
@@ -1216,6 +1337,7 @@ object MixViewRequest {
 internal fun MixViewOverlay(hazeState: HazeState) {
     val view by PlayerSettings.smartMixView.collectAsStateWithLifecycle()
     val preview by PlayerSettings.mixPreview.collectAsStateWithLifecycle()
+    val previewPlaying by PlayerSettings.mixPreviewPlaying.collectAsStateWithLifecycle()
     var held by remember { mutableStateOf<MixTransitionView?>(null) }
     val open = MixViewRequest.open
     val current = view
@@ -1244,7 +1366,7 @@ internal fun MixViewOverlay(hazeState: HazeState) {
     MixViewPopup(
         view = shown,
         visible = open,
-        live = current != null,
+        live = current != null || previewPlaying,
         hazeState = hazeState,
         onDismiss = { MixViewRequest.open = false },
     )

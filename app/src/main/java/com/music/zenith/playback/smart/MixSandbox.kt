@@ -46,11 +46,11 @@ object MixSandbox {
 
     /** Memutar [job]; [onFinished] dipanggil (dari thread lain) bila selesai sendiri atau gagal, tidak bila di-stop. */
     @Synchronized
-    fun start(job: Job, onFinished: () -> Unit) {
+    fun start(job: Job, onProgress: (Float) -> Unit = {}, onFinished: () -> Unit) {
         stop()
         val mine = generation
         thread(name = "MixSandbox", isDaemon = true) {
-            runCatching { play(job, mine) }.onFailure { Log.w(TAG, "sandbox preview failed", it) }
+            runCatching { play(job, mine, onProgress) }.onFailure { Log.w(TAG, "sandbox preview failed", it) }
             if (mine == generation) onFinished()
         }
     }
@@ -61,7 +61,7 @@ object MixSandbox {
         track?.let { runCatching { it.pause(); it.flush() } }
     }
 
-    private fun play(job: Job, mine: Int) {
+    private fun play(job: Job, mine: Int, onProgress: (Float) -> Unit) {
         val rate = SAMPLE_RATE
         val minBytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
         val audio = AudioTrack.Builder()
@@ -163,6 +163,8 @@ object MixSandbox {
                 val written = audio.write(block, 0, frames * 2, AudioTrack.WRITE_BLOCKING)
                 if (written < 0) return
                 done += frames
+                val played = audio.playbackHeadPosition.toDouble() / rate
+                onProgress(((played - lead) / job.blendLength).coerceIn(0.0, 1.0).toFloat())
             }
             // Biarkan sisa buffer habis terputar sebelum track dilepas.
             val drainMs = audio.bufferSizeInFrames * 1000L / rate + 50L

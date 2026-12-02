@@ -1095,6 +1095,7 @@ class CrossfadeController(
 
     private fun finishMixPreview() {
         AppSettings.mixPreviewPlaying.value = false
+        if (AppSettings.smartMixView.value == null) AppSettings.smartMixProgress.value = 0f
         previewPausedPlayer?.let { runCatching { it.playWhenReady = true } }
         previewPausedPlayer = null
     }
@@ -1160,7 +1161,9 @@ class CrossfadeController(
             job.filterOut = lane(pair?.filterOut)
             job.filterIn = lane(pair?.filterIn)
             job.effect = lane(pair?.effect)
-            MixSandbox.start(job) {
+            MixSandbox.start(job, onProgress = { value ->
+                if (AppSettings.smartMixView.value == null) AppSettings.smartMixProgress.value = value
+            }) {
                 scope.launch(Dispatchers.Main) { finishMixPreview() }
             }
         }
@@ -2454,6 +2457,9 @@ class CrossfadeController(
     /** Which pair [mixViewJob] is decoding, so a tick does not start it twice. */
     private var mixWavePair: String? = null
 
+    /** Jendela decode waveform terakhir yang dicoba, supaya yang gagal tidak diulang tiap tick. */
+    private var lastWaveAttempt: String? = null
+
     /**
      * Decodes both waveforms the mix popup will draw, once the next
      * transition is [MIX_PREFETCH_MS] away. Padded beyond the popup's own
@@ -2485,6 +2491,10 @@ class CrossfadeController(
         val inReady = incomingWave?.covers(inItem.mediaId, inFrom + MIX_PREFETCH_PAD_SECONDS, inTo - MIX_PREFETCH_PAD_SECONDS) == true
         if (outReady && inReady) return
         if (mixViewJob?.isActive == true && mixWavePair == pair) return
+        // Jendela yang sama yang sudah dicoba tidak diulang tiap tick 250ms bila decode gagal.
+        val attempt = "$pair|${outFrom.roundToLong()}|${outTo.roundToLong()}|${inFrom.roundToLong()}|${inTo.roundToLong()}"
+        if (attempt == lastWaveAttempt) return
+        lastWaveAttempt = attempt
         mixViewJob?.cancel()
         mixWavePair = pair
         mixViewJob = scope.launch {
@@ -2728,6 +2738,7 @@ class CrossfadeController(
         mixViewJob?.cancel()
         mixViewJob = null
         mixWavePair = null
+        lastWaveAttempt = null
         mixViewIds = null
         outgoingWave = null
         incomingWave = null
