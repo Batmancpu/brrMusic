@@ -1098,8 +1098,11 @@ class CrossfadeController(
     private fun finishMixPreview() {
         AppSettings.mixPreviewPlaying.value = false
         if (AppSettings.smartMixView.value == null) AppSettings.smartMixProgress.value = 0f
-        previewPausedPlayer?.let { runCatching { it.playWhenReady = true } }
-        previewPausedPlayer = null
+        // Selama editor terbuka pratinjau berulang, jadi player utama tetap dijeda di antara putaran.
+        if (!AppSettings.mixEditorWanted.value) {
+            previewPausedPlayer?.let { runCatching { it.playWhenReady = true } }
+            previewPausedPlayer = null
+        }
     }
 
     /** Audio hasil decode pratinjau terakhir, dipakai ulang supaya tekan putar berikutnya langsung jalan. */
@@ -1157,7 +1160,7 @@ class CrossfadeController(
     private fun startOrStopMixPreview(request: MixPreviewRequest) {
         val from = request.fromSeconds
         if (from == null) {
-            if (AppSettings.mixPreviewPlaying.value) stopMixPreview()
+            stopMixPreview()
             return
         }
         if (AppSettings.mixPreviewPlaying.value) return
@@ -1397,6 +1400,8 @@ class CrossfadeController(
             phraseBars = pairBars,
             incomingCueOverride = inPoint,
             styleOverride = styleOverrideFor(pairStyle),
+            manualOutEnd = outPoint,
+            manualBars = pairBars,
         )
         // One line per distinct verdict rather than one per 250ms tick, so the
         // log says what the planner decided for this pair without burying it.

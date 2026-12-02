@@ -1314,8 +1314,11 @@ private fun wholeBars(seconds: Double, beatSeconds: Double, maximum: Double): Do
 }
 
 /** The outgoing downbeat at or up to [tolerance] before [time], so an exit lands on the one. */
-private fun onDownbeatBefore(analysis: TrackAnalysis, time: Double, tolerance: Double): Double =
-    timedValueNearOrBefore(analysis.downbeats, time, tolerance) ?: time
+private fun onDownbeatBefore(analysis: TrackAnalysis, time: Double, tolerance: Double): Double {
+    // A manual mix-out point is kept exactly where the listener put it.
+    if (analysis.mixOutCandidates.any { it.type == "manual" }) return time
+    return timedValueNearOrBefore(analysis.downbeats, time, tolerance) ?: time
+}
 
 /**
  * How long a mix should run when the tracks are related but not phrase-switchable.
@@ -1504,6 +1507,9 @@ fun planTransition(
     styleOverride: TransitionStyle? = null,
     // Titik masuk pilihan pendengar pada lagu yang masuk, dalam detik lagu itu; null mengikuti planner.
     incomingCueOverride: Double? = null,
+    // Titik keluar pilihan pendengar: akhir transisi persis di sini, panjangnya sesuai bar pilihan.
+    manualOutEnd: Double? = null,
+    manualBars: Int = 0,
 ): TransitionPlan {
     val plan = planTransitionInner(
         analysis = analysis,
@@ -1520,7 +1526,12 @@ fun planTransition(
         phraseBars = phraseBars,
     )
     val styled = applyIncomingCue(
-        applyStyleOverride(plan, styleOverride, nextAnalysis),
+        applyManualTiming(
+            applyStyleOverride(plan, styleOverride, nextAnalysis),
+            manualOutEnd,
+            manualBars,
+            currentTime.orZero(),
+        ),
         incomingCueOverride,
         max(nextAnalysis.duration.orZero(), trackDurationSeconds(nextTrack)),
     )
@@ -1568,6 +1579,23 @@ private fun applyStyleOverride(
         }
         else -> plan
     }
+}
+
+/**
+ * Waktu transisi pilihan pendengar: berakhir tepat di [end] dan panjangnya [bars] bar (atau panjang
+ * rencana bila tidak ada grid), tanpa diselaraskan ulang ke downbeat atau phrase oleh planner.
+ */
+private fun applyManualTiming(plan: TransitionPlan, end: Double?, bars: Int, currentTime: Double): TransitionPlan {
+    if (end == null || !end.isFinite() || end <= 0.0 || plan.blocked) return plan
+    if (plan.transitionStyle == TransitionStyle.GAPLESS) return plan
+    val fade = if (bars > 0 && plan.beatSeconds > 0.0) bars * 4 * plan.beatSeconds else plan.fadeSeconds
+    val start = (end - fade.coerceAtLeast(0.5)).coerceAtLeast(0.0)
+    return plan.copy(
+        transitionStart = start,
+        transitionEnd = end,
+        fadeSeconds = end - start,
+        shouldStart = currentTime >= start,
+    )
 }
 
 /**

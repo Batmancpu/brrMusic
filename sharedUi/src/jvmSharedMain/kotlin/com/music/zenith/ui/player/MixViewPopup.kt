@@ -709,21 +709,61 @@ private fun MixDecks(
                 .clip(RoundedCornerShape(14.dp))
                 .background(PanelColor.copy(alpha = 0.85f)),
         )
-        // Waveform di layer sendiri: tidak digambar ulang tiap playhead bergerak.
+        // Waveform tiap deck di layer sendiri: geseran hanya mengubah translationX di fase layer,
+        // jadi tidak ada gambar ulang per frame dan drag tetap ringan.
+        val waveOutFader = volOut ?: view.fadeOut
+        val waveInFader = volIn ?: view.fadeIn
+        Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = outShift }) {
+            drawDeck(
+                view, outgoing = true, top = DeckTop.toPx(), height = DeckHeight.toPx(), colors = outColors,
+                faderOverride = waveOutFader, drawOverlay = false,
+            )
+        }
+        Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = inShift }) {
+            val deckHeight = DeckHeight.toPx()
+            val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
+            drawDeck(
+                view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors,
+                faderOverride = waveInFader, drawOverlay = false,
+            )
+        }
+        // Bingkai, garis fader, dan titik kurva: tetap diam saat waveform digeser.
         Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
             val deckHeight = DeckHeight.toPx()
             val topDeck = DeckTop.toPx()
             val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
             drawDeck(
                 view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors,
-                shift = outShift, dots = outDots, faderOverride = outFader,
-                laneLine = outLine, lineColor = laneColor(lane),
+                dots = outDots, faderOverride = outFader,
+                laneLine = outLine, lineColor = laneColor(lane), drawWave = false,
             )
             drawDeck(
                 view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors,
-                shift = inShift, dots = inDots, faderOverride = inFader,
-                laneLine = inLine, lineColor = laneColor(lane),
+                dots = inDots, faderOverride = inFader,
+                laneLine = inLine, lineColor = laneColor(lane), drawWave = false,
             )
+        }
+        // Pratinjau selalu jalan: mulai sendiri, diulang terus, dan dimulai ulang setelah titik,
+        // panjang, atau kurva berubah.
+        if (editable) {
+            val previewing by PlayerSettings.mixPreviewPlaying.collectAsStateWithLifecycle()
+            var startedKey by remember { mutableStateOf<Any?>(null) }
+            val editKey = listOf(view.outId, view.inId, view.outStart, view.outEnd, view.inStart, pair)
+            LaunchedEffect(editKey, previewing) {
+                kotlinx.coroutines.delay(450)
+                if (previewing) {
+                    if (startedKey != editKey) PlayerSettings.requestMixPreview(view.outId, view.inId, null)
+                } else {
+                    startedKey = editKey
+                    PlayerSettings.requestMixPreview(
+                        view.outId, view.inId,
+                        (view.outStart - MixPreviewLeadSeconds).coerceAtLeast(0.0),
+                    )
+                }
+            }
+            DisposableEffect(view.outId, view.inId) {
+                onDispose { PlayerSettings.requestMixPreview(view.outId, view.inId, null) }
+            }
         }
         // The playhead, through both decks at once: they are the same moment.
         // Gone once the blend is over rather than parked at its end.
@@ -820,6 +860,8 @@ private fun DrawScope.drawDeck(
     faderOverride: FloatArray? = null,
     laneLine: FloatArray? = null,
     lineColor: Color = FaderColor,
+    drawWave: Boolean = true,
+    drawOverlay: Boolean = true,
 ) {
     val deck = if (outgoing) view.outgoing else view.incoming
     val boxLeft = size.width * BoxStart
@@ -831,7 +873,7 @@ private fun DrawScope.drawDeck(
     val fader = faderOverride ?: if (outgoing) view.fadeOut else view.fadeIn
 
     // The beat grid, under everything.
-    clipRect(boxLeft, top, boxRight, floor) {
+    if (drawWave) clipRect(boxLeft, top, boxRight, floor) {
         view.beatMarks.forEachIndexed { index, mark ->
             val x = boxLeft + boxWidth * mark
             drawLine(
@@ -850,7 +892,7 @@ private fun DrawScope.drawDeck(
     val shownStart = blendStart - context
     val pxPerSecond = (size.width / ((blendEnd - blendStart) + 2 * context)).toFloat()
     // Grid beat diperpanjang ke luar bingkai (tempo dianggap tetap), ikut bergeser bersama waveform.
-    if (view.beats > 0 && view.beatMarks.isNotEmpty()) {
+    if (drawWave && view.beats > 0 && view.beatMarks.isNotEmpty()) {
         val beatPx = ((blendEnd - blendStart) / view.beats * pxPerSecond).toFloat()
         if (beatPx > 3f) {
             val anchor = boxLeft + boxWidth * view.beatMarks[0] + shift
@@ -870,7 +912,9 @@ private fun DrawScope.drawDeck(
             }
         }
     }
-    if (bins > 0 && deck.waveEnd > deck.waveStart) {
+    if (!drawWave) {
+        // Layer overlay saja: waveform digambar di layer lain.
+    } else if (bins > 0 && deck.waveEnd > deck.waveStart) {
         val secondsPerBin = (deck.waveEnd - deck.waveStart) / bins
         val column = (secondsPerBin * pxPerSecond).toFloat()
         val swap = view.bassSwapAt
@@ -922,6 +966,7 @@ private fun DrawScope.drawDeck(
         )
     }
 
+    if (!drawOverlay) return
     // The frame: top edge, and the side where this track starts or ends.
     val frame = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round)
     val edge = Path().apply {
@@ -959,7 +1004,7 @@ private fun DrawScope.drawDeck(
 }
 
 /** Detik sebelum titik mix-out tempat pratinjau mulai diputar. */
-private const val MixPreviewLeadSeconds = 8.0
+private const val MixPreviewLeadSeconds = 4.0
 
 /** Tombol putar/henti pratinjau suara transisi, di celah antara deck keluar dan deck masuk. */
 @Composable
@@ -1072,10 +1117,8 @@ private fun DeckTouch(
     fun xOf(f: Float) = widthPx * (BoxStart + (BoxEnd - BoxStart) * f)
     fun yOf(level: Float) = heightPx - heightPx / 2f * level
     fun levelAt(y: Float) = ((heightPx - y) / (heightPx / 2f)).coerceIn(0f, 1f)
-    fun snapped(px: Float): Float {
-        val step = beatStepPx(viewNow, outgoing, widthPx)
-        return if (step < 2f) px else (px / step).roundToInt() * step
-    }
+    // Free drag: the mix point follows the finger exactly, no beat snapping.
+    fun snapped(px: Float): Float = px
     Box(
         modifier
             .pointerInput(view.outId, view.inId, outgoing) {
