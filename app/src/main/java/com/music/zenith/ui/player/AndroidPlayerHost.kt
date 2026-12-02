@@ -126,6 +126,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
             AppSettings.setMixPairConfig(outId, inId, config)
         override fun setMixPoint(trackId: String, isOut: Boolean, seconds: Double?) =
             AppSettings.setMixPoint(trackId, isOut, seconds)
+        override val mixPreviewPlaying get() = AppSettings.mixPreviewPlaying
+        override fun requestMixPreview(outId: String, inId: String, fromSeconds: Double?) {
+            AppSettings.mixPreviewRequest.value =
+                com.music.zenith.data.settings.MixPreviewRequest(outId, inId, fromSeconds)
+        }
     }
 
     override fun cachedCanvas(song: Song): CanvasArtwork? = CanvasRepository.cached(song)

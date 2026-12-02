@@ -18,10 +18,13 @@ import com.music.zenith.data.settings.MixBlend
 import com.music.zenith.data.settings.MixDeck
 import com.music.zenith.data.settings.MixTransitionView
 import com.music.zenith.data.settings.mixPairKey
+import com.music.zenith.data.settings.MixCurvePoint
+import com.music.zenith.data.settings.curveAt
 import com.music.zenith.playback.audio.bitperfect.BitPerfectOutput
 import com.music.zenith.data.settings.SmartAnalysis
 import com.music.zenith.data.settings.TrackAnalysisState
 import com.music.zenith.data.settings.TransitionWindow
+import com.music.zenith.data.settings.MixPreviewRequest
 import com.music.zenith.data.lyrics.LyricLine
 import com.music.zenith.playback.loopmix.LoopMixPort
 import com.music.zenith.playback.loopmix.LoopMixRenderer
@@ -408,6 +411,10 @@ class CrossfadeController(
      * halfway through the blend would be heard as the low end flapping.
      */
     private var render = Render()
+
+    /** Kurva fader buatan pendengar untuk blend yang sedang berjalan; null memakai kurva gaya. */
+    private var customRise: List<MixCurvePoint>? = null
+    private var customFall: List<MixCurvePoint>? = null
 
     /** The Automix plan the transition in flight was armed from, for the mix popup; null for a standard fade. */
     private var planInFlight: TransitionPlan? = null
@@ -988,6 +995,8 @@ class CrossfadeController(
 
         if (easing != null && phase == Phase.IDLE) driveEase()
 
+        driveMixPreview()
+
         when (phase) {
             Phase.IDLE -> considerAutoTransition()
             Phase.ARMING -> driveArming()
@@ -1052,6 +1061,70 @@ class CrossfadeController(
     }
 
     private var pausedMarkerAt = 0L
+
+    // ---- Pratinjau suara dari editor transisi ----------------------------------------------
+
+    private var previewBlendSeen = false
+    private var previewStartedAt = 0L
+    private var previewEndedAt = 0L
+
+    /**
+     * Memutar transisi yang sedang diedit sungguhan: lompat ke sebelum titik mix-out lagu keluar dan
+     * biarkan Automix menjalankan blend-nya sendiri dengan pengaturan pasangan ini. Berhenti beberapa
+     * detik setelah blend selesai.
+     */
+    private fun driveMixPreview() {
+        val request = AppSettings.mixPreviewRequest.value
+        if (request != null) {
+            AppSettings.mixPreviewRequest.value = null
+            startOrStopMixPreview(request)
+        }
+        if (!AppSettings.mixPreviewPlaying.value) return
+        val now = SystemClock.elapsedRealtime()
+        if (phase == Phase.FADING || phase == Phase.LOOP_RUNNING) {
+            previewBlendSeen = true
+            previewEndedAt = 0L
+        }
+        val finished = previewBlendSeen && phase == Phase.IDLE
+        if (finished && previewEndedAt == 0L) previewEndedAt = now
+        val settled = finished && now - previewEndedAt >= MIX_PREVIEW_TAIL_MS
+        val timedOut = now - previewStartedAt >= MIX_PREVIEW_TIMEOUT_MS
+        if (settled || timedOut) stopMixPreview()
+    }
+
+    private fun stopMixPreview() {
+        AppSettings.mixPreviewPlaying.value = false
+        previewBlendSeen = false
+        previewEndedAt = 0L
+        active().playWhenReady = false
+    }
+
+    private fun startOrStopMixPreview(request: MixPreviewRequest) {
+        val from = request.fromSeconds
+        if (from == null) {
+            if (AppSettings.mixPreviewPlaying.value) stopMixPreview()
+            return
+        }
+        // Tidak di tengah transisi lain, dan hanya di mana blend memang akan terjadi.
+        if (phase != Phase.IDLE) return
+        if (!AppSettings.smartFadeEnabled.value) return
+        if (ListenTogether.state.value.inParty || BitPerfectOutput.status.value.active) return
+        val player = active()
+        if (player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return
+        val outIndex = (0 until player.mediaItemCount)
+            .firstOrNull { player.getMediaItemAt(it).mediaId == request.outId } ?: return
+        if (outIndex + 1 >= player.mediaItemCount ||
+            player.getMediaItemAt(outIndex + 1).mediaId != request.inId
+        ) {
+            return
+        }
+        previewBlendSeen = false
+        previewEndedAt = 0L
+        previewStartedAt = SystemClock.elapsedRealtime()
+        AppSettings.mixPreviewPlaying.value = true
+        player.seekTo(outIndex, (from * 1000).roundToLong().coerceAtLeast(0L))
+        player.playWhenReady = true
+    }
 
     /**
      * Where the next transition out of a track starts, in media ms, as the
@@ -1274,6 +1347,7 @@ class CrossfadeController(
         // Panjang atau gaya pilihan pendengar menggantikan loop mix, yang punya panjang dan gayanya sendiri.
         val customMix = pairBars != AutomixTransitionLength.AUTO.phraseBars ||
             pairStyle != AutomixTransitionStyle.AUTO ||
+            pairConfig?.fadeOut != null || pairConfig?.fadeIn != null ||
             outPoint != null || inPoint != null
         val loop = if (customMix) null else loopPlanFor(
             player, currentItem, nextItem, currentAnalysis, nextAnalysis, duration, nextDuration, analysisState,
@@ -1628,6 +1702,15 @@ class CrossfadeController(
         rampStartMs = endMs - fade - rampSteps * beatMs
         rampStep = 0
         render = renderStyle
+        val pairCurves = if (smart) {
+            out.currentMediaItem?.mediaId?.let { outId ->
+                AppSettings.mixPairConfigs.value[mixPairKey(outId, out.getMediaItemAt(nextIndex).mediaId)]
+            }
+        } else {
+            null
+        }
+        customFall = pairCurves?.fadeOut
+        customRise = pairCurves?.fadeIn
         planInFlight = plan
         armDeadline = SystemClock.elapsedRealtime() + ARM_TIMEOUT_MS + rampSteps * beatMs
         handedOff = false
@@ -2527,10 +2610,13 @@ class CrossfadeController(
         prefetchMixWaves(currentItem, nextItem, duration, nextDuration, outStart, outEnd, plan.incomingCueTime, ratio)
         val swap = plan.bassSwapFraction.toFloat().coerceIn(0.05f, 0.95f)
         val blendSwap = plan.transitionStyle == TransitionStyle.DJ_BLEND && plan.bassSwap
+        val customCfg = AppSettings.mixPairConfigs.value[mixPairKey(currentItem.mediaId, nextItem.mediaId)]
+        val customFadeOut = customCfg?.fadeOut
+        val customFadeIn = customCfg?.fadeIn
         val key = String.format(
-            Locale.ROOT, "%s>%s|%.2f|%.2f|%.2f|%s|%b|%.2f",
+            Locale.ROOT, "%s>%s|%.2f|%.2f|%.2f|%s|%b|%.2f|%s|%s",
             currentItem.mediaId, nextItem.mediaId, outStart, outEnd, plan.incomingCueTime,
-            plan.transitionStyle, blendSwap, swap,
+            plan.transitionStyle, blendSwap, swap, customFadeOut, customFadeIn,
         )
         if (key == lastPreviewKey) return
         lastPreviewKey = key
@@ -2551,7 +2637,7 @@ class CrossfadeController(
         val samples = MIX_VIEW_FADER_POINTS
         val fadeOut = FloatArray(samples) {
             val p = it / (samples - 1f)
-            when {
+            if (customFadeOut != null) customFadeOut.curveAt(p) else when {
                 blendSwap -> if (p <= swap) 1f else fallGain((p - swap) / (1f - swap))
                 plan.transitionStyle == TransitionStyle.DJ_FILTER -> fallGain(p.pow(FILTER_FALL_SHAPE))
                 else -> fallGain(p)
@@ -2559,7 +2645,7 @@ class CrossfadeController(
         }
         val fadeIn = FloatArray(samples) {
             val p = it / (samples - 1f)
-            when {
+            if (customFadeIn != null) customFadeIn.curveAt(p) else when {
                 blendSwap -> riseGain(p / swap)
                 plan.transitionStyle == TransitionStyle.DJ_FILTER -> riseGain(p.pow(FILTER_RISE_SHAPE))
                 else -> riseGain(p)
@@ -3361,6 +3447,8 @@ class CrossfadeController(
         filters.parkEchoes()
         onBlendHeadroom(1f)
         render = Render()
+        customRise = null
+        customFall = null
         nudgeUntil = 0L
 
         if (handedOff) {
@@ -3875,6 +3963,7 @@ class CrossfadeController(
      * [headroomFor] keeps two faders at full from summing past full scale.
      */
     private fun mixRise(progress: Float): Float {
+        customRise?.let { return it.curveAt(progress) }
         if (!render.advanced) return riseGain(progress)
         val styled = when (render.style) {
             TransitionStyle.DJ_BLEND ->
@@ -3896,6 +3985,7 @@ class CrossfadeController(
      * low-pass is already taking it away.
      */
     private fun mixFall(progress: Float): Float {
+        customFall?.let { return it.curveAt(progress) }
         if (!render.advanced) return fallGain(progress)
         // The fader carries the repeats too, so an echo out leaves it up and
         // fades the dry signal in the chain instead — see [rideEchoOut].
@@ -4409,6 +4499,12 @@ class CrossfadeController(
          * gets dropped.
          */
         const val ARM_LEAD_MS = 4_000L
+
+        /** Setelah blend pratinjau selesai, lagu masuk dibiarkan terdengar sebentar sebelum dijeda. */
+        const val MIX_PREVIEW_TAIL_MS = 4_000L
+
+        /** Pratinjau yang blend-nya tak pernah mulai dihentikan setelah ini. */
+        const val MIX_PREVIEW_TIMEOUT_MS = 90_000L
 
         /** Jeda arm Automix saat stream berikutnya belum siap; harus di bawah [ARM_TIMEOUT_MS]. */
         const val SLOW_STREAM_ARM_LEAD_MS = 8_000L

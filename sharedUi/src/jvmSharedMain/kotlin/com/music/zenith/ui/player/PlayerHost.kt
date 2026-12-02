@@ -343,6 +343,12 @@ interface PlayerSettingsSource {
     fun setMixEditorWanted(value: Boolean)
     fun setMixPairConfig(outId: String, inId: String, config: MixPairConfig?)
     fun setMixPoint(trackId: String, isOut: Boolean, seconds: Double?)
+
+    /** True selama pratinjau suara transisi diputar. */
+    val mixPreviewPlaying: StateFlow<Boolean>
+
+    /** Memutar pratinjau transisi [outId]>[inId] mulai [fromSeconds] di lagu keluar; null menghentikannya. */
+    fun requestMixPreview(outId: String, inId: String, fromSeconds: Double?)
 }
 
 /** The player's name for the installed host's settings, read where AppSettings used to be. */

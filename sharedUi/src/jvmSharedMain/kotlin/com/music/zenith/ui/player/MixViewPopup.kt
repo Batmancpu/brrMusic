@@ -29,6 +29,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.rememberUpdatedState
+import com.music.zenith.data.settings.MixCurvePoint
+import com.music.zenith.data.settings.curveAt
+import kotlin.math.abs
+import kotlin.math.hypot
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -230,7 +239,11 @@ internal fun MixViewContent(
     ) {
         DeckHeader(view.outgoing, Modifier.padding(horizontal = 14.dp))
         Spacer(Modifier.height(12.dp))
-        MixDecks(view, progress, live, onBarsClick = if (editable) ({ barsOpen = !barsOpen }) else null)
+        MixDecks(
+            view, progress, live,
+            onBarsClick = if (editable) ({ barsOpen = !barsOpen }) else null,
+            editable = editable && view.outId.isNotEmpty() && view.inId.isNotEmpty(),
+        )
         Spacer(Modifier.height(12.dp))
         DeckHeader(view.incoming, Modifier.padding(horizontal = 14.dp))
         if (editable && view.outId.isNotEmpty() && view.inId.isNotEmpty()) {
@@ -255,7 +268,10 @@ private fun MixEditorControls(view: MixTransitionView, barsOpen: Boolean) {
     val style = config?.style ?: globalStyle
     val bars = config?.bars ?: globalLength.phraseBars
     fun save(newBars: Int = bars, newStyle: AutomixTransitionStyle = style) {
-        PlayerSettings.setMixPairConfig(view.outId, view.inId, MixPairConfig(newBars, newStyle))
+        PlayerSettings.setMixPairConfig(
+            view.outId, view.inId,
+            (config ?: MixPairConfig()).copy(bars = newBars, style = newStyle),
+        )
     }
     // One bar of the outgoing grid is how far a point moves; two seconds when there is no grid.
     val barSeconds = if (view.beats > 0) (view.outEnd - view.outStart) / view.beats * 4.0 else 2.0
@@ -510,9 +526,26 @@ private fun DeckHeader(deck: MixDeck, modifier: Modifier = Modifier) {
 
 /** The two waveform decks, the transition frame across them, and the blend's length under them. */
 @Composable
-private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Boolean, onBarsClick: (() -> Unit)? = null) {
+private fun MixDecks(
+    view: MixTransitionView,
+    progress: State<Float>,
+    live: Boolean,
+    onBarsClick: (() -> Unit)? = null,
+    editable: Boolean = false,
+) {
     val outColors = rememberWaveColors(view.outgoing.artworkUrl)
     val inColors = rememberWaveColors(view.incoming.artworkUrl)
+    // Geser waveform selama drag; kembali ke 0 begitu tampilan baru (titik baru) datang.
+    var outShift by remember(view.outStart, view.outEnd) { mutableStateOf(0f) }
+    var inShift by remember(view.inStart, view.inEnd) { mutableStateOf(0f) }
+    val configs by PlayerSettings.mixPairConfigs.collectAsStateWithLifecycle()
+    val pair = configs[mixPairKey(view.outId, view.inId)]
+    var liveOut by remember(pair?.fadeOut) { mutableStateOf<List<MixCurvePoint>?>(null) }
+    var liveIn by remember(pair?.fadeIn) { mutableStateOf<List<MixCurvePoint>?>(null) }
+    val outDots = if (editable) liveOut ?: pair?.fadeOut else null
+    val inDots = if (editable) liveIn ?: pair?.fadeIn else null
+    val outFader = remember(outDots, view.fadeOut) { dotsToFader(outDots, view.fadeOut) }
+    val inFader = remember(inDots, view.fadeIn) { dotsToFader(inDots, view.fadeIn) }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -534,8 +567,14 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
             val deckHeight = DeckHeight.toPx()
             val topDeck = DeckTop.toPx()
             val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
-            drawDeck(view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors)
-            drawDeck(view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors)
+            drawDeck(
+                view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors,
+                shift = outShift, dots = outDots, faderOverride = outFader,
+            )
+            drawDeck(
+                view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors,
+                shift = inShift, dots = inDots, faderOverride = inFader,
+            )
             // The playhead, through both decks at once: they are the same moment.
             // Gone once the blend is over rather than parked at its end.
             if (live) {
@@ -547,6 +586,40 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
                     strokeWidth = 1.5.dp.toPx(),
                 )
             }
+        }
+        // Sentuhan: geser waveform untuk memindah titik mix (menempel ke beat), ketuk garis kuning untuk
+        // menambah titik, geser titik untuk membentuk kurva, tekan lama titik untuk menghapusnya.
+        if (editable) {
+            val density = LocalDensity.current
+            val widthPx = with(density) { width.toPx() }
+            val deckPx = with(density) { DeckHeight.toPx() }
+            DeckTouch(
+                view = view, outgoing = true, widthPx = widthPx, heightPx = deckPx,
+                dots = outDots, fader = outFader ?: view.fadeOut,
+                onShift = { outShift = it }, onLive = { liveOut = it },
+                modifier = Modifier.offset(y = DeckTop).fillMaxWidth().height(DeckHeight),
+            )
+            DeckTouch(
+                view = view, outgoing = false, widthPx = widthPx, heightPx = deckPx,
+                dots = inDots, fader = inFader ?: view.fadeIn,
+                onShift = { inShift = it }, onLive = { liveIn = it },
+                modifier = Modifier
+                    .offset(y = DecksHeight - DeckBottomInset - DeckHeight)
+                    .fillMaxWidth()
+                    .height(DeckHeight),
+            )
+        }
+        // Tombol pratinjau di antara dua deck: memutar mix ini sungguhan, dari beberapa detik sebelum blend.
+        if (editable) {
+            MixPreviewButton(
+                view = view,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(
+                        y = DeckTop + DeckHeight +
+                            (DecksHeight - DeckBottomInset - DeckHeight - DeckTop - DeckHeight) / 2 - 15.dp,
+                    ),
+            )
         }
         Row(
             modifier = Modifier
@@ -582,7 +655,16 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
  * the incoming one on the right, where it plays on; the fader runs along the
  * frame's edge between full (the centre line) and silent (its floor).
  */
-private fun DrawScope.drawDeck(view: MixTransitionView, outgoing: Boolean, top: Float, height: Float, colors: WaveColors) {
+private fun DrawScope.drawDeck(
+    view: MixTransitionView,
+    outgoing: Boolean,
+    top: Float,
+    height: Float,
+    colors: WaveColors,
+    shift: Float = 0f,
+    dots: List<MixCurvePoint>? = null,
+    faderOverride: FloatArray? = null,
+) {
     val deck = if (outgoing) view.outgoing else view.incoming
     val boxLeft = size.width * BoxStart
     val boxRight = size.width * BoxEnd
@@ -590,7 +672,7 @@ private fun DrawScope.drawDeck(view: MixTransitionView, outgoing: Boolean, top: 
     val centre = top + height / 2f
     val floor = top + height
     val half = height / 2f * 0.86f
-    val fader = if (outgoing) view.fadeOut else view.fadeIn
+    val fader = faderOverride ?: if (outgoing) view.fadeOut else view.fadeIn
 
     // The beat grid, under everything.
     clipRect(boxLeft, top, boxRight, floor) {
@@ -611,12 +693,33 @@ private fun DrawScope.drawDeck(view: MixTransitionView, outgoing: Boolean, top: 
     val context = (blendEnd - blendStart) * ContextFraction
     val shownStart = blendStart - context
     val pxPerSecond = (size.width / ((blendEnd - blendStart) + 2 * context)).toFloat()
+    // Grid beat diperpanjang ke luar bingkai (tempo dianggap tetap), ikut bergeser bersama waveform.
+    if (view.beats > 0 && view.beatMarks.isNotEmpty()) {
+        val beatPx = ((blendEnd - blendStart) / view.beats * pxPerSecond).toFloat()
+        if (beatPx > 3f) {
+            val anchor = boxLeft + boxWidth * view.beatMarks[0] + shift
+            var k = kotlin.math.floor(-anchor / beatPx).toInt()
+            while (true) {
+                val x = anchor + k * beatPx
+                if (x > size.width) break
+                if (x >= 0f && (x < boxLeft - 1f || x > boxRight + 1f)) {
+                    drawLine(
+                        color = Color.White.copy(alpha = if (k % 4 == 0) 0.16f else 0.08f),
+                        start = Offset(x, top),
+                        end = Offset(x, floor),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+                k++
+            }
+        }
+    }
     if (bins > 0 && deck.waveEnd > deck.waveStart) {
         val secondsPerBin = (deck.waveEnd - deck.waveStart) / bins
         val column = (secondsPerBin * pxPerSecond).toFloat()
         val swap = view.bassSwapAt
         for (bin in 0 until bins) {
-            val x = ((deck.waveStart + bin * secondsPerBin - shownStart) * pxPerSecond).toFloat()
+            val x = ((deck.waveStart + bin * secondsPerBin - shownStart) * pxPerSecond).toFloat() + shift
             if (x + column < 0f || x > size.width) continue
             val mid = x + column / 2f
             val inBlend = mid in boxLeft..boxRight
@@ -673,6 +776,221 @@ private fun DrawScope.drawDeck(view: MixTransitionView, outgoing: Boolean, top: 
         }
         drawPath(line, FaderColor, style = frame)
     }
+
+    // Titik kurva buatan pendengar, untuk digeser atau dihapus.
+    dots?.forEach { point ->
+        val center = Offset(boxLeft + boxWidth * point.x, floor - (floor - centre) * point.y)
+        drawCircle(Color.Black.copy(alpha = 0.55f), radius = 9.dp.toPx(), center = center)
+        drawCircle(Color.White, radius = 7.dp.toPx(), center = center)
+        drawCircle(FaderColor, radius = 4.5.dp.toPx(), center = center)
+    }
+}
+
+/** Detik sebelum titik mix-out tempat pratinjau mulai diputar. */
+private const val MixPreviewLeadSeconds = 8.0
+
+/** Tombol putar/henti pratinjau suara transisi, di celah antara deck keluar dan deck masuk. */
+@Composable
+private fun MixPreviewButton(view: MixTransitionView, modifier: Modifier = Modifier) {
+    val playing by PlayerSettings.mixPreviewPlaying.collectAsStateWithLifecycle()
+    Box(
+        modifier = modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(Color.Black.copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(15.dp))
+            .clickable {
+                PlayerSettings.requestMixPreview(
+                    view.outId,
+                    view.inId,
+                    if (playing) null else (view.outStart - MixPreviewLeadSeconds).coerceAtLeast(0.0),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(12.dp)) {
+            if (playing) {
+                drawRect(Color.White, size = Size(size.width, size.height))
+            } else {
+                val triangle = Path().apply {
+                    moveTo(size.width * 0.15f, 0f)
+                    lineTo(size.width, size.height / 2f)
+                    lineTo(size.width * 0.15f, size.height)
+                    close()
+                }
+                drawPath(triangle, Color.White)
+            }
+        }
+    }
+}
+
+/** Kurva titik [dots] sebagai larik fader seukuran [base]; null bila tidak ada titik. */
+private fun dotsToFader(dots: List<MixCurvePoint>?, base: FloatArray): FloatArray? {
+    if (dots == null) return null
+    val n = base.size.coerceAtLeast(32)
+    return FloatArray(n) { dots.curveAt(it / (n - 1f)) }
+}
+
+private fun seedCurve(fader: FloatArray): List<MixCurvePoint> =
+    listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map { MixCurvePoint(it, sample(fader, it)) }
+
+private fun saveCurve(view: MixTransitionView, outgoing: Boolean, points: List<MixCurvePoint>?) {
+    val config = PlayerSettings.mixPairConfigs.value[mixPairKey(view.outId, view.inId)] ?: MixPairConfig()
+    PlayerSettings.setMixPairConfig(
+        view.outId, view.inId,
+        if (outgoing) config.copy(fadeOut = points) else config.copy(fadeIn = points),
+    )
+}
+
+/** Lebar satu beat di layar, untuk menempelkan geseran titik mix ke grid; 1 detik bila grid tidak ada. */
+private fun beatStepPx(view: MixTransitionView, outgoing: Boolean, widthPx: Float): Float {
+    val span = if (outgoing) view.outEnd - view.outStart else view.inEnd - view.inStart
+    if (span <= 0.0) return 0f
+    val pxPerSecond = widthPx / (span * (1f + 2f * ContextFraction))
+    val seconds = if (view.beats > 0) span / view.beats else 1.0
+    return (seconds * pxPerSecond).toFloat()
+}
+
+/** Pindahkan titik mix keluar/masuk sebesar [shiftPx] geseran waveform (waveform mengikuti jari). */
+private fun commitShift(view: MixTransitionView, outgoing: Boolean, shiftPx: Float, widthPx: Float) {
+    val span = if (outgoing) view.outEnd - view.outStart else view.inEnd - view.inStart
+    if (span <= 0.0 || shiftPx == 0f) return
+    val pxPerSecond = widthPx / (span * (1f + 2f * ContextFraction))
+    val delta = -shiftPx / pxPerSecond
+    if (outgoing) {
+        val limit = (view.outgoing.durationMs / 1000.0).takeIf { it > 0.0 } ?: Double.MAX_VALUE
+        PlayerSettings.setMixPoint(view.outId, true, (view.outEnd + delta).coerceIn(1.0, limit))
+    } else {
+        PlayerSettings.setMixPoint(view.inId, false, (view.inStart + delta).coerceAtLeast(0.0))
+    }
+}
+
+private fun addCurveDot(view: MixTransitionView, outgoing: Boolean, fader: FloatArray, dots: List<MixCurvePoint>?, f: Float) {
+    val base = dots ?: seedCurve(fader)
+    if (base.any { abs(it.x - f) < 0.04f }) return
+    saveCurve(view, outgoing, (base + MixCurvePoint(f, sample(fader, f))).sortedBy { it.x })
+}
+
+/**
+ * Lapisan sentuh satu deck: geser di waveform memindah titik mix (menempel ke beat), ketuk garis
+ * kuning menambah titik, geser titik membentuk kurva, tekan lama titik menghapusnya.
+ */
+@Composable
+private fun DeckTouch(
+    view: MixTransitionView,
+    outgoing: Boolean,
+    widthPx: Float,
+    heightPx: Float,
+    dots: List<MixCurvePoint>?,
+    fader: FloatArray,
+    onShift: (Float) -> Unit,
+    onLive: (List<MixCurvePoint>?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewNow by rememberUpdatedState(view)
+    val dotsNow by rememberUpdatedState(dots)
+    val faderNow by rememberUpdatedState(fader)
+    fun fracOf(x: Float) = (x / widthPx - BoxStart) / (BoxEnd - BoxStart)
+    fun xOf(f: Float) = widthPx * (BoxStart + (BoxEnd - BoxStart) * f)
+    fun yOf(level: Float) = heightPx - heightPx / 2f * level
+    fun levelAt(y: Float) = ((heightPx - y) / (heightPx / 2f)).coerceIn(0f, 1f)
+    fun snapped(px: Float): Float {
+        val step = beatStepPx(viewNow, outgoing, widthPx)
+        return if (step < 2f) px else (px / step).roundToInt() * step
+    }
+    Box(
+        modifier
+            .pointerInput(view.outId, view.inId, outgoing) {
+                val hit = 28.dp.toPx()
+                detectTapGestures(
+                    onTap = { pos ->
+                        val f = fracOf(pos.x)
+                        if (f in 0f..1f && abs(pos.y - yOf(sample(faderNow, f))) <= hit) {
+                            addCurveDot(viewNow, outgoing, faderNow, dotsNow, f)
+                        }
+                    },
+                    onLongPress = { pos ->
+                        val pts = dotsNow
+                        if (pts != null) {
+                            var best = hit
+                            var found = -1
+                            for (i in 1 until pts.lastIndex) {
+                                val d = hypot(xOf(pts[i].x) - pos.x, yOf(pts[i].y) - pos.y)
+                                if (d < best) {
+                                    best = d
+                                    found = i
+                                }
+                            }
+                            if (found >= 0) {
+                                val next = pts.filterIndexed { index, _ -> index != found }
+                                saveCurve(viewNow, outgoing, if (next.size <= 2) null else next)
+                            }
+                        }
+                    },
+                )
+            }
+            .pointerInput(view.outId, view.inId, outgoing) {
+                val hit = 28.dp.toPx()
+                var grab = -1
+                var working: List<MixCurvePoint>? = null
+                var travelled = 0f
+                detectDragGestures(
+                    onDragStart = { pos ->
+                        grab = -1
+                        working = null
+                        travelled = 0f
+                        val pts = dotsNow
+                        if (pts != null) {
+                            var best = hit
+                            pts.forEachIndexed { i, p ->
+                                val d = hypot(xOf(p.x) - pos.x, yOf(p.y) - pos.y)
+                                if (d < best) {
+                                    best = d
+                                    grab = i
+                                }
+                            }
+                            if (grab >= 0) working = pts
+                        }
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        val pts = working
+                        if (grab >= 0 && pts != null) {
+                            val nx = when (grab) {
+                                0 -> 0f
+                                pts.lastIndex -> 1f
+                                else -> fracOf(change.position.x)
+                                    .coerceIn(pts[grab - 1].x + 0.02f, pts[grab + 1].x - 0.02f)
+                            }
+                            val next = pts.toMutableList()
+                            next[grab] = MixCurvePoint(nx, levelAt(change.position.y))
+                            working = next
+                            onLive(next)
+                        } else {
+                            travelled += amount.x
+                            onShift(snapped(travelled))
+                        }
+                    },
+                    onDragEnd = {
+                        val pts = working
+                        if (grab >= 0 && pts != null) {
+                            saveCurve(viewNow, outgoing, pts)
+                        } else {
+                            val shift = snapped(travelled)
+                            if (shift == 0f) onShift(0f) else commitShift(viewNow, outgoing, shift, widthPx)
+                        }
+                        grab = -1
+                        working = null
+                    },
+                    onDragCancel = {
+                        grab = -1
+                        working = null
+                        onShift(0f)
+                        onLive(null)
+                    },
+                )
+            },
+    )
 }
 
 /**

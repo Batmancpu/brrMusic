@@ -798,6 +798,12 @@ object AppSettings {
     /** Transisi berikutnya yang sudah diletakkan untuk editor, atau null bila editor tertutup atau belum ada rencana. */
     val mixPreview = MutableStateFlow<MixTransitionView?>(null)
 
+    /** Permintaan editor untuk memutar atau menghentikan pratinjau suara transisi; controller mengambilnya pada tick berikutnya. */
+    val mixPreviewRequest = MutableStateFlow<MixPreviewRequest?>(null)
+
+    /** True selama pratinjau suara transisi diputar. */
+    val mixPreviewPlaying = MutableStateFlow(false)
+
     /**
      * The app's own equaliser, master switch.
      *
@@ -2138,7 +2144,9 @@ object AppSettings {
         val key = mixPairKey(outId, inId)
         val next = LinkedHashMap(mixPairConfigs.value)
         next.remove(key)
-        if (config != null && (config.bars != null || config.style != null)) next[key] = config
+        if (config != null && (config.bars != null || config.style != null || config.fadeOut != null || config.fadeIn != null)) {
+            next[key] = config
+        }
         while (next.size > MAX_MIX_PAIR_CONFIGS) next.remove(next.keys.first())
         mixPairConfigs.value = next
         val json = org.json.JSONObject()
@@ -2146,9 +2154,36 @@ object AppSettings {
             val entry = org.json.JSONObject()
             value.bars?.let { entry.put("b", it) }
             value.style?.let { entry.put("s", it.name) }
+            value.fadeOut?.let { entry.put("fo", curveToJson(it)) }
+            value.fadeIn?.let { entry.put("fi", curveToJson(it)) }
             json.put(pair, entry)
         }
         prefs.edit().putString(KEY_MIX_PAIR_CONFIGS, json.toString()).apply()
+    }
+
+    private fun curveToJson(points: List<com.music.zenith.data.settings.MixCurvePoint>): org.json.JSONArray {
+        val array = org.json.JSONArray()
+        points.forEach { point ->
+            array.put(point.x.toDouble())
+            array.put(point.y.toDouble())
+        }
+        return array
+    }
+
+    private fun curveFromJson(array: org.json.JSONArray?): List<com.music.zenith.data.settings.MixCurvePoint>? {
+        if (array == null || array.length() < 4) return null
+        val points = ArrayList<com.music.zenith.data.settings.MixCurvePoint>()
+        var i = 0
+        while (i + 1 < array.length()) {
+            points.add(
+                com.music.zenith.data.settings.MixCurvePoint(
+                    array.getDouble(i).toFloat().coerceIn(0f, 1f),
+                    array.getDouble(i + 1).toFloat().coerceIn(0f, 1f),
+                ),
+            )
+            i += 2
+        }
+        return points.sortedBy { it.x }.takeIf { it.size >= 2 }
     }
 
     private fun readMixPairConfigs(): Map<String, MixPairConfig> {
@@ -2165,6 +2200,8 @@ object AppSettings {
                     } else {
                         null
                     },
+                    fadeOut = curveFromJson(entry.optJSONArray("fo")),
+                    fadeIn = curveFromJson(entry.optJSONArray("fi")),
                 )
             }
             out as Map<String, MixPairConfig>
