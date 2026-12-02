@@ -16,6 +16,7 @@ import com.music.zenith.data.settings.AutomixTransitionLength
 import com.music.zenith.data.settings.AutomixTransitionStyle
 import com.music.zenith.data.settings.MixBlend
 import com.music.zenith.data.settings.MixDeck
+import com.music.zenith.data.settings.MixPairConfig
 import com.music.zenith.data.settings.MixTransitionView
 import com.music.zenith.data.settings.mixPairKey
 import com.music.zenith.data.settings.MixCurvePoint
@@ -32,6 +33,7 @@ import com.music.zenith.playback.loopmix.LoopMixSession
 import com.music.zenith.playback.loopmix.LoopRegion
 import com.music.zenith.playback.smart.CrossfadeMode
 import com.music.zenith.playback.smart.LoopMix
+import com.music.zenith.playback.smart.MixSandbox
 import com.music.zenith.playback.smart.FILTER_ECHO_AT
 import com.music.zenith.playback.smart.FilterTransitionVariant
 import com.music.zenith.playback.smart.MixWaveform
@@ -415,6 +417,9 @@ class CrossfadeController(
     /** Kurva fader buatan pendengar untuk blend yang sedang berjalan; null memakai kurva gaya. */
     private var customRise: List<MixCurvePoint>? = null
     private var customFall: List<MixCurvePoint>? = null
+
+    /** Lane EQ, filter dan efek buatan pendengar untuk blend yang sedang berjalan; null memakai gaya. */
+    private var customLanes: MixPairConfig? = null
 
     /** The Automix plan the transition in flight was armed from, for the mix popup; null for a standard fade. */
     private var planInFlight: TransitionPlan? = null
@@ -829,6 +834,9 @@ class CrossfadeController(
     }
 
     fun release() {
+        previewJob?.cancel()
+        previewJob = null
+        MixSandbox.stop()
         tickerJob?.cancel()
         tickerJob = null
         loopBuildJob?.cancel()
@@ -1064,39 +1072,52 @@ class CrossfadeController(
 
     // ---- Pratinjau suara dari editor transisi ----------------------------------------------
 
-    private var previewBlendSeen = false
-    private var previewStartedAt = 0L
-    private var previewEndedAt = 0L
+    /** Main player yang dijeda selama pratinjau; dilanjutkan begitu pratinjau selesai. */
+    private var previewPausedPlayer: ExoPlayer? = null
+    private var previewJob: Job? = null
 
     /**
-     * Memutar transisi yang sedang diedit sungguhan: lompat ke sebelum titik mix-out lagu keluar dan
-     * biarkan Automix menjalankan blend-nya sendiri dengan pengaturan pasangan ini. Berhenti beberapa
-     * detik setelah blend selesai.
+     * Pratinjau murni: transisi dirender dan diputar oleh [MixSandbox] dari potongan audio kedua
+     * lagu. Main player tidak di-seek dan tidak ikut memutar; ia hanya dijeda selama pratinjau.
      */
     private fun driveMixPreview() {
-        val request = AppSettings.mixPreviewRequest.value
-        if (request != null) {
-            AppSettings.mixPreviewRequest.value = null
-            startOrStopMixPreview(request)
-        }
-        if (!AppSettings.mixPreviewPlaying.value) return
-        val now = SystemClock.elapsedRealtime()
-        if (phase == Phase.FADING || phase == Phase.LOOP_RUNNING) {
-            previewBlendSeen = true
-            previewEndedAt = 0L
-        }
-        val finished = previewBlendSeen && phase == Phase.IDLE
-        if (finished && previewEndedAt == 0L) previewEndedAt = now
-        val settled = finished && now - previewEndedAt >= MIX_PREVIEW_TAIL_MS
-        val timedOut = now - previewStartedAt >= MIX_PREVIEW_TIMEOUT_MS
-        if (settled || timedOut) stopMixPreview()
+        val request = AppSettings.mixPreviewRequest.value ?: return
+        AppSettings.mixPreviewRequest.value = null
+        startOrStopMixPreview(request)
     }
 
     private fun stopMixPreview() {
+        previewJob?.cancel()
+        previewJob = null
+        MixSandbox.stop()
+        finishMixPreview()
+    }
+
+    private fun finishMixPreview() {
         AppSettings.mixPreviewPlaying.value = false
-        previewBlendSeen = false
-        previewEndedAt = 0L
-        active().playWhenReady = false
+        previewPausedPlayer?.let { runCatching { it.playWhenReady = true } }
+        previewPausedPlayer = null
+    }
+
+    private fun buildMixSandboxJob(
+        view: MixTransitionView,
+        outItem: MediaItem,
+        inItem: MediaItem,
+        from: Double,
+        fadeOut: FloatArray,
+        fadeIn: FloatArray,
+    ): MixSandbox.Job? {
+        val rate = MixSandbox.SAMPLE_RATE
+        val outMs = view.outgoing.durationMs
+        val inMs = view.incoming.durationMs
+        val tail = 6.0
+        val inTo = (view.inEnd + tail).let { if (inMs > 0L) minOf(it, inMs / 1000.0) else it }
+        val out = loopRegion(outItem, outMs, (from - 0.2).coerceAtLeast(0.0), view.outEnd + 0.2, rate) ?: return null
+        val inn = loopRegion(inItem, inMs, view.inStart.coerceAtLeast(0.0), inTo, rate) ?: return null
+        return MixSandbox.Job(
+            out, inn, from, view.outStart, (view.outEnd - view.outStart).coerceAtLeast(0.5),
+            view.inStart, tail, fadeOut, fadeIn,
+        )
     }
 
     private fun startOrStopMixPreview(request: MixPreviewRequest) {
@@ -1105,25 +1126,44 @@ class CrossfadeController(
             if (AppSettings.mixPreviewPlaying.value) stopMixPreview()
             return
         }
-        // Tidak di tengah transisi lain, dan hanya di mana blend memang akan terjadi.
-        if (phase != Phase.IDLE) return
-        if (!AppSettings.smartFadeEnabled.value) return
-        if (ListenTogether.state.value.inParty || BitPerfectOutput.status.value.active) return
+        if (AppSettings.mixPreviewPlaying.value) return
+        val view = AppSettings.mixPreview.value ?: return
+        if (view.outId != request.outId || view.inId != request.inId) return
         val player = active()
-        if (player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return
-        val outIndex = (0 until player.mediaItemCount)
-            .firstOrNull { player.getMediaItemAt(it).mediaId == request.outId } ?: return
-        if (outIndex + 1 >= player.mediaItemCount ||
-            player.getMediaItemAt(outIndex + 1).mediaId != request.inId
-        ) {
-            return
-        }
-        previewBlendSeen = false
-        previewEndedAt = 0L
-        previewStartedAt = SystemClock.elapsedRealtime()
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        val outItem = items.firstOrNull { it.mediaId == request.outId } ?: return
+        val inItem = items.firstOrNull { it.mediaId == request.inId } ?: return
+        val pair = AppSettings.mixPairConfigs.value[mixPairKey(request.outId, request.inId)]
+        val fadeOut = pair?.fadeOut?.let { pts -> FloatArray(64) { pts.curveAt(it / 63f) } } ?: view.fadeOut
+        val fadeIn = pair?.fadeIn?.let { pts -> FloatArray(64) { pts.curveAt(it / 63f) } } ?: view.fadeIn
         AppSettings.mixPreviewPlaying.value = true
-        player.seekTo(outIndex, (from * 1000).roundToLong().coerceAtLeast(0L))
-        player.playWhenReady = true
+        if (player.playWhenReady) {
+            previewPausedPlayer = player
+            player.playWhenReady = false
+        }
+        previewJob = scope.launch {
+            val job = withContext(Dispatchers.Default) {
+                runCatching { buildMixSandboxJob(view, outItem, inItem, from, fadeOut, fadeIn) }
+                    .onFailure { Log.w(TAG, "mix sandbox build failed", it) }
+                    .getOrNull()
+            }
+            if (job == null) {
+                Log.w(TAG, "mix sandbox: audio of the pair is not readable yet")
+                finishMixPreview()
+                return@launch
+            }
+            if (!AppSettings.mixPreviewPlaying.value) return@launch
+            fun lane(points: List<MixCurvePoint>?): FloatArray? =
+                points?.let { pts -> FloatArray(64) { pts.curveAt(it / 63f) } }
+            job.eqOut = lane(pair?.eqOut)
+            job.eqIn = lane(pair?.eqIn)
+            job.filterOut = lane(pair?.filterOut)
+            job.filterIn = lane(pair?.filterIn)
+            job.effect = lane(pair?.effect)
+            MixSandbox.start(job) {
+                scope.launch(Dispatchers.Main) { finishMixPreview() }
+            }
+        }
     }
 
     /**
@@ -1711,6 +1751,7 @@ class CrossfadeController(
         }
         customFall = pairCurves?.fadeOut
         customRise = pairCurves?.fadeIn
+        customLanes = pairCurves
         planInFlight = plan
         armDeadline = SystemClock.elapsedRealtime() + ARM_TIMEOUT_MS + rampSteps * beatMs
         handedOff = false
@@ -3449,6 +3490,7 @@ class CrossfadeController(
         render = Render()
         customRise = null
         customFall = null
+        customLanes = null
         nudgeUntil = 0L
 
         if (handedOff) {
@@ -3649,6 +3691,35 @@ class CrossfadeController(
             TransitionStyle.EQUAL_POWER -> rideVocalSeparation(progress)
         }
         if (render.echo) rideEchoOut(progress)
+        rideCustomLanes(progress)
+    }
+
+    /**
+     * Lane buatan pendengar. Sisi yang punya lane EQ atau filter diambil alih penuh: low-pass dari
+     * lane filter (1 = terbuka, 0 = tertutup di 300 Hz), high-pass dari lane EQ (1 = bass penuh,
+     * 0 = bass dipotong). Lane efek mengirim echo dari lagu keluar.
+     */
+    private fun rideCustomLanes(progress: Float) {
+        val lanes = customLanes ?: return
+        fun side(eq: List<MixCurvePoint>?, filter: List<MixCurvePoint>?, outgoingSide: Boolean) {
+            if (eq == null && filter == null) return
+            val open = TransitionFilterProcessor.OPEN_HZ.toDouble()
+            val lowPass = filter
+                ?.let { (300.0 * (open / 300.0).pow(it.curveAt(progress).toDouble())).toFloat() }
+                ?: TransitionFilterProcessor.OPEN_HZ
+            val highPass = eq
+                ?.let { bassCutoff(1.0 - it.curveAt(progress)) }
+                ?: TransitionFilterProcessor.OFF_HZ
+            if (outgoingSide) tracks.outgoing(lowPass, highPass) else tracks.incoming(lowPass, highPass)
+        }
+        side(lanes.eqOut, lanes.filterOut, true)
+        side(lanes.eqIn, lanes.filterIn, false)
+        lanes.effect?.let { curve ->
+            val send = curve.curveAt(progress)
+            if (send > 0.01f) {
+                tracks.outgoingEcho(if (render.echoSecondsF > 0f) render.echoSecondsF else 0.375f, send, 1f)
+            }
+        }
     }
 
     /**

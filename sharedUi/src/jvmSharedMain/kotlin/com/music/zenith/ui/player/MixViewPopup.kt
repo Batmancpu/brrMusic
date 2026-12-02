@@ -36,6 +36,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.rememberUpdatedState
 import com.music.zenith.data.settings.MixCurvePoint
 import com.music.zenith.data.settings.curveAt
+import com.music.zenith.data.settings.MixLane
+import com.music.zenith.data.settings.curveOf
+import com.music.zenith.data.settings.restLevel
+import com.music.zenith.data.settings.withCurve
 import kotlin.math.abs
 import kotlin.math.hypot
 import androidx.compose.foundation.rememberScrollState
@@ -217,6 +221,14 @@ internal fun MixViewPopup(
 private val EditorMaxHeight = 640.dp
 private val EffectsAccent = Color(0xFFE48CF0)
 
+/** Warna garis tiap lane: volume kuning, EQ hijau, filter biru, efek ungu. */
+private fun laneColor(lane: MixLane): Color = when (lane) {
+    MixLane.VOLUME -> FaderColor
+    MixLane.EQ -> Color(0xFF4CD08A)
+    MixLane.FILTER -> FrameColor
+    MixLane.EFFECT -> EffectsAccent
+}
+
 /**
  * The popup's body: the outgoing track, both decks, the incoming track. [editable], it also
  * carries every control of the transition on this same page, under the waveforms.
@@ -229,6 +241,7 @@ internal fun MixViewContent(
     editable: Boolean = false,
 ) {
     var barsOpen by remember { mutableStateOf(false) }
+    var lane by remember { mutableStateOf(MixLane.VOLUME) }
     Column(
         modifier = if (editable) {
             Modifier.heightIn(max = EditorMaxHeight).verticalScroll(rememberScrollState())
@@ -238,11 +251,32 @@ internal fun MixViewContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         DeckHeader(view.outgoing, Modifier.padding(horizontal = 14.dp))
+        if (editable && view.outId.isNotEmpty() && view.inId.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EditorChip(stringResource(Res.string.mix_edit_volume), lane == MixLane.VOLUME, Modifier.weight(1f)) {
+                    lane = MixLane.VOLUME
+                }
+                EditorChip(stringResource(Res.string.mix_edit_eq), lane == MixLane.EQ, Modifier.weight(1f)) {
+                    lane = MixLane.EQ
+                }
+                EditorChip("Filter", lane == MixLane.FILTER, Modifier.weight(1f)) {
+                    lane = MixLane.FILTER
+                }
+                EditorChip(stringResource(Res.string.mix_edit_effects), lane == MixLane.EFFECT, Modifier.weight(1f)) {
+                    lane = MixLane.EFFECT
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         MixDecks(
             view, progress, live,
             onBarsClick = if (editable) ({ barsOpen = !barsOpen }) else null,
             editable = editable && view.outId.isNotEmpty() && view.inId.isNotEmpty(),
+            lane = lane,
         )
         Spacer(Modifier.height(12.dp))
         DeckHeader(view.incoming, Modifier.padding(horizontal = 14.dp))
@@ -532,6 +566,7 @@ private fun MixDecks(
     live: Boolean,
     onBarsClick: (() -> Unit)? = null,
     editable: Boolean = false,
+    lane: MixLane = MixLane.VOLUME,
 ) {
     val outColors = rememberWaveColors(view.outgoing.artworkUrl)
     val inColors = rememberWaveColors(view.incoming.artworkUrl)
@@ -540,12 +575,23 @@ private fun MixDecks(
     var inShift by remember(view.inStart, view.inEnd) { mutableStateOf(0f) }
     val configs by PlayerSettings.mixPairConfigs.collectAsStateWithLifecycle()
     val pair = configs[mixPairKey(view.outId, view.inId)]
-    var liveOut by remember(pair?.fadeOut) { mutableStateOf<List<MixCurvePoint>?>(null) }
-    var liveIn by remember(pair?.fadeIn) { mutableStateOf<List<MixCurvePoint>?>(null) }
-    val outDots = if (editable) liveOut ?: pair?.fadeOut else null
-    val inDots = if (editable) liveIn ?: pair?.fadeIn else null
-    val outFader = remember(outDots, view.fadeOut) { dotsToFader(outDots, view.fadeOut) }
-    val inFader = remember(inDots, view.fadeIn) { dotsToFader(inDots, view.fadeIn) }
+    var liveOut by remember(lane, pair?.curveOf(lane, true)) { mutableStateOf<List<MixCurvePoint>?>(null) }
+    var liveIn by remember(lane, pair?.curveOf(lane, false)) { mutableStateOf<List<MixCurvePoint>?>(null) }
+    val outDots = if (editable) liveOut ?: pair?.curveOf(lane, true) else null
+    val inDots = if (editable) liveIn ?: pair?.curveOf(lane, false) else null
+    // Garis lane yang sedang diedit; volume selalu tetap dipakai untuk meredupkan waveform.
+    val outBase = remember(lane, view.fadeOut) {
+        if (lane == MixLane.VOLUME) view.fadeOut else FloatArray(32) { lane.restLevel() }
+    }
+    val inBase = remember(lane, view.fadeIn) {
+        if (lane == MixLane.VOLUME) view.fadeIn else FloatArray(32) { lane.restLevel() }
+    }
+    val outLine = remember(outDots, outBase) { dotsToFader(outDots, outBase) ?: outBase }
+    val inLine = remember(inDots, inBase) { dotsToFader(inDots, inBase) ?: inBase }
+    val volOut = remember(pair?.fadeOut, view.fadeOut) { dotsToFader(pair?.fadeOut, view.fadeOut) }
+    val volIn = remember(pair?.fadeIn, view.fadeIn) { dotsToFader(pair?.fadeIn, view.fadeIn) }
+    val outFader = if (lane == MixLane.VOLUME) outLine else volOut
+    val inFader = if (lane == MixLane.VOLUME) inLine else volIn
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -570,10 +616,12 @@ private fun MixDecks(
             drawDeck(
                 view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors,
                 shift = outShift, dots = outDots, faderOverride = outFader,
+                laneLine = outLine, lineColor = laneColor(lane),
             )
             drawDeck(
                 view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors,
                 shift = inShift, dots = inDots, faderOverride = inFader,
+                laneLine = inLine, lineColor = laneColor(lane),
             )
             // The playhead, through both decks at once: they are the same moment.
             // Gone once the blend is over rather than parked at its end.
@@ -595,13 +643,13 @@ private fun MixDecks(
             val deckPx = with(density) { DeckHeight.toPx() }
             DeckTouch(
                 view = view, outgoing = true, widthPx = widthPx, heightPx = deckPx,
-                dots = outDots, fader = outFader ?: view.fadeOut,
+                dots = outDots, fader = outLine, lane = lane,
                 onShift = { outShift = it }, onLive = { liveOut = it },
                 modifier = Modifier.offset(y = DeckTop).fillMaxWidth().height(DeckHeight),
             )
             DeckTouch(
                 view = view, outgoing = false, widthPx = widthPx, heightPx = deckPx,
-                dots = inDots, fader = inFader ?: view.fadeIn,
+                dots = inDots, fader = inLine, lane = lane,
                 onShift = { inShift = it }, onLive = { liveIn = it },
                 modifier = Modifier
                     .offset(y = DecksHeight - DeckBottomInset - DeckHeight)
@@ -664,6 +712,8 @@ private fun DrawScope.drawDeck(
     shift: Float = 0f,
     dots: List<MixCurvePoint>? = null,
     faderOverride: FloatArray? = null,
+    laneLine: FloatArray? = null,
+    lineColor: Color = FaderColor,
 ) {
     val deck = if (outgoing) view.outgoing else view.incoming
     val boxLeft = size.width * BoxStart
@@ -766,15 +816,16 @@ private fun DrawScope.drawDeck(
     }
     drawPath(edge, FrameColor, style = frame)
 
-    // The fader, along the frame.
-    if (fader.isNotEmpty()) {
-        val line = Path()
-        fader.forEachIndexed { index, level ->
-            val x = boxLeft + boxWidth * index / (fader.size - 1).coerceAtLeast(1)
+    // The fader (or the lane being edited), along the frame.
+    val shown = laneLine ?: fader
+    if (shown.isNotEmpty()) {
+        val linePath = Path()
+        shown.forEachIndexed { index, level ->
+            val x = boxLeft + boxWidth * index / (shown.size - 1).coerceAtLeast(1)
             val y = floor - (floor - centre) * level
-            if (index == 0) line.moveTo(x, y) else line.lineTo(x, y)
+            if (index == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
         }
-        drawPath(line, FaderColor, style = frame)
+        drawPath(linePath, lineColor, style = frame)
     }
 
     // Titik kurva buatan pendengar, untuk digeser atau dihapus.
@@ -834,12 +885,9 @@ private fun dotsToFader(dots: List<MixCurvePoint>?, base: FloatArray): FloatArra
 private fun seedCurve(fader: FloatArray): List<MixCurvePoint> =
     listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map { MixCurvePoint(it, sample(fader, it)) }
 
-private fun saveCurve(view: MixTransitionView, outgoing: Boolean, points: List<MixCurvePoint>?) {
+private fun saveCurve(view: MixTransitionView, outgoing: Boolean, lane: MixLane, points: List<MixCurvePoint>?) {
     val config = PlayerSettings.mixPairConfigs.value[mixPairKey(view.outId, view.inId)] ?: MixPairConfig()
-    PlayerSettings.setMixPairConfig(
-        view.outId, view.inId,
-        if (outgoing) config.copy(fadeOut = points) else config.copy(fadeIn = points),
-    )
+    PlayerSettings.setMixPairConfig(view.outId, view.inId, config.withCurve(lane, outgoing, points))
 }
 
 /** Lebar satu beat di layar, untuk menempelkan geseran titik mix ke grid; 1 detik bila grid tidak ada. */
@@ -865,10 +913,17 @@ private fun commitShift(view: MixTransitionView, outgoing: Boolean, shiftPx: Flo
     }
 }
 
-private fun addCurveDot(view: MixTransitionView, outgoing: Boolean, fader: FloatArray, dots: List<MixCurvePoint>?, f: Float) {
+private fun addCurveDot(
+    view: MixTransitionView,
+    outgoing: Boolean,
+    lane: MixLane,
+    fader: FloatArray,
+    dots: List<MixCurvePoint>?,
+    f: Float,
+) {
     val base = dots ?: seedCurve(fader)
     if (base.any { abs(it.x - f) < 0.04f }) return
-    saveCurve(view, outgoing, (base + MixCurvePoint(f, sample(fader, f))).sortedBy { it.x })
+    saveCurve(view, outgoing, lane, (base + MixCurvePoint(f, sample(fader, f))).sortedBy { it.x })
 }
 
 /**
@@ -883,6 +938,7 @@ private fun DeckTouch(
     heightPx: Float,
     dots: List<MixCurvePoint>?,
     fader: FloatArray,
+    lane: MixLane,
     onShift: (Float) -> Unit,
     onLive: (List<MixCurvePoint>?) -> Unit,
     modifier: Modifier = Modifier,
@@ -890,6 +946,7 @@ private fun DeckTouch(
     val viewNow by rememberUpdatedState(view)
     val dotsNow by rememberUpdatedState(dots)
     val faderNow by rememberUpdatedState(fader)
+    val laneNow by rememberUpdatedState(lane)
     fun fracOf(x: Float) = (x / widthPx - BoxStart) / (BoxEnd - BoxStart)
     fun xOf(f: Float) = widthPx * (BoxStart + (BoxEnd - BoxStart) * f)
     fun yOf(level: Float) = heightPx - heightPx / 2f * level
@@ -906,7 +963,7 @@ private fun DeckTouch(
                     onTap = { pos ->
                         val f = fracOf(pos.x)
                         if (f in 0f..1f && abs(pos.y - yOf(sample(faderNow, f))) <= hit) {
-                            addCurveDot(viewNow, outgoing, faderNow, dotsNow, f)
+                            addCurveDot(viewNow, outgoing, laneNow, faderNow, dotsNow, f)
                         }
                     },
                     onLongPress = { pos ->
@@ -923,7 +980,7 @@ private fun DeckTouch(
                             }
                             if (found >= 0) {
                                 val next = pts.filterIndexed { index, _ -> index != found }
-                                saveCurve(viewNow, outgoing, if (next.size <= 2) null else next)
+                                saveCurve(viewNow, outgoing, laneNow, if (next.size <= 2) null else next)
                             }
                         }
                     },
@@ -974,7 +1031,7 @@ private fun DeckTouch(
                     onDragEnd = {
                         val pts = working
                         if (grab >= 0 && pts != null) {
-                            saveCurve(viewNow, outgoing, pts)
+                            saveCurve(viewNow, outgoing, laneNow, pts)
                         } else {
                             val shift = snapped(travelled)
                             if (shift == 0f) onShift(0f) else commitShift(viewNow, outgoing, shift, widthPx)

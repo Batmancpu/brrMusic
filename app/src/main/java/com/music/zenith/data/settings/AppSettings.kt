@@ -2144,7 +2144,12 @@ object AppSettings {
         val key = mixPairKey(outId, inId)
         val next = LinkedHashMap(mixPairConfigs.value)
         next.remove(key)
-        if (config != null && (config.bars != null || config.style != null || config.fadeOut != null || config.fadeIn != null)) {
+        if (config != null && (
+                config.bars != null || config.style != null || config.fadeOut != null || config.fadeIn != null ||
+                    config.eqOut != null || config.eqIn != null || config.filterOut != null ||
+                    config.filterIn != null || config.effect != null
+                )
+        ) {
             next[key] = config
         }
         while (next.size > MAX_MIX_PAIR_CONFIGS) next.remove(next.keys.first())
@@ -2156,6 +2161,11 @@ object AppSettings {
             value.style?.let { entry.put("s", it.name) }
             value.fadeOut?.let { entry.put("fo", curveToJson(it)) }
             value.fadeIn?.let { entry.put("fi", curveToJson(it)) }
+            value.eqOut?.let { entry.put("eo", curveToJson(it)) }
+            value.eqIn?.let { entry.put("ei", curveToJson(it)) }
+            value.filterOut?.let { entry.put("lo", curveToJson(it)) }
+            value.filterIn?.let { entry.put("li", curveToJson(it)) }
+            value.effect?.let { entry.put("ec", curveToJson(it)) }
             json.put(pair, entry)
         }
         prefs.edit().putString(KEY_MIX_PAIR_CONFIGS, json.toString()).apply()
@@ -2202,6 +2212,11 @@ object AppSettings {
                     },
                     fadeOut = curveFromJson(entry.optJSONArray("fo")),
                     fadeIn = curveFromJson(entry.optJSONArray("fi")),
+                    eqOut = curveFromJson(entry.optJSONArray("eo")),
+                    eqIn = curveFromJson(entry.optJSONArray("ei")),
+                    filterOut = curveFromJson(entry.optJSONArray("lo")),
+                    filterIn = curveFromJson(entry.optJSONArray("li")),
+                    effect = curveFromJson(entry.optJSONArray("ec")),
                 )
             }
             out as Map<String, MixPairConfig>

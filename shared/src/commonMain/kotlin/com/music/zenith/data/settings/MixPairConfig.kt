@@ -66,7 +66,36 @@ data class MixPairConfig(
     val fadeOut: List<MixCurvePoint>? = null,
     /** Kurva fader lagu masuk buatan pendengar; null mengikuti kurva gaya transisi. */
     val fadeIn: List<MixCurvePoint>? = null,
+    /** Kurva bass (EQ) lagu keluar/masuk: 1 = bass penuh, 0 = bass dipotong; null mengikuti gaya. */
+    val eqOut: List<MixCurvePoint>? = null,
+    val eqIn: List<MixCurvePoint>? = null,
+    /** Kurva filter low-pass lagu keluar/masuk: 1 = terbuka, 0 = tertutup; null mengikuti gaya. */
+    val filterOut: List<MixCurvePoint>? = null,
+    val filterIn: List<MixCurvePoint>? = null,
+    /** Kurva send echo lagu keluar: 0 = tanpa efek; null mengikuti gaya. */
+    val effect: List<MixCurvePoint>? = null,
 )
+
+/** Garis yang bisa digambar di editor mix. */
+enum class MixLane { VOLUME, EQ, FILTER, EFFECT }
+
+/** Kurva buatan pendengar untuk [lane] pada lagu keluar/masuk; null bila belum ada (efek hanya ada di lagu keluar). */
+fun MixPairConfig.curveOf(lane: MixLane, outgoing: Boolean): List<MixCurvePoint>? = when (lane) {
+    MixLane.VOLUME -> if (outgoing) fadeOut else fadeIn
+    MixLane.EQ -> if (outgoing) eqOut else eqIn
+    MixLane.FILTER -> if (outgoing) filterOut else filterIn
+    MixLane.EFFECT -> if (outgoing) effect else null
+}
+
+fun MixPairConfig.withCurve(lane: MixLane, outgoing: Boolean, points: List<MixCurvePoint>?): MixPairConfig = when (lane) {
+    MixLane.VOLUME -> if (outgoing) copy(fadeOut = points) else copy(fadeIn = points)
+    MixLane.EQ -> if (outgoing) copy(eqOut = points) else copy(eqIn = points)
+    MixLane.FILTER -> if (outgoing) copy(filterOut = points) else copy(filterIn = points)
+    MixLane.EFFECT -> if (outgoing) copy(effect = points) else this
+}
+
+/** Level garis saat belum ada kurva: volume/EQ/filter penuh terbuka, efek mati. */
+fun MixLane.restLevel(): Float = if (this == MixLane.EFFECT) 0f else 1f
 
 /**
  * Permintaan editor untuk memutar pratinjau suara transisi [outId]>[inId] mulai [fromSeconds] di lagu
