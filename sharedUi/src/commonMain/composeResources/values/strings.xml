@@ -250,6 +250,8 @@
     <string name="top_pick_most_played_title">Most Played</string>
     <string name="top_pick_label_discover">Discover</string>
     <string name="top_pick_label_mix">Mix for You</string>
+    <string name="top_pick_label_replay">Your Replay</string>
+    <string name="top_pick_replay_tagline">Your year in music</string>
     <string name="top_pick_based_on_listening">Based on Your Listening</string>
     <string name="top_pick_just_dropped">Just Dropped</string>
     <string name="top_pick_new_to_you">New to You</string>

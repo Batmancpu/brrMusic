@@ -2847,6 +2847,33 @@ private fun ZenithApp(
     val replayCards = remember(replay.summary) {
         replay.summary?.takeUnless { it.isEmpty }?.cards(context).orEmpty()
     }
+    // Replay of the latest opened year (opens 30 Nov), as the first Top Picks card.
+    val replayYearCard by androidx.compose.runtime.produceState<TopPick?>(null, selectedTab) {
+        val today = java.time.LocalDate.now()
+        // Only 30 Nov through January; outside that window there is no card.
+        val year = when {
+            com.music.zenith.ui.replay.replayYearOpen(year = today.year, today = today) -> today.year
+            today.month == java.time.Month.JANUARY -> today.year - 1
+            else -> {
+                value = null
+                return@produceState
+            }
+        }
+        val anchor = if (year == today.year) today else java.time.LocalDate.of(year, 1, 1)
+        value = runCatching {
+            com.music.zenith.data.stats.ListeningStats.summary(
+                com.music.zenith.data.stats.ReplayPeriod.THIS_YEAR,
+                anchor,
+            )
+        }.getOrNull()?.takeUnless { it.isEmpty }?.let { s ->
+            TopPick(
+                kind = TopPickKind.REPLAY_YEAR,
+                title = "Replay",
+                subtitle = s.artists.take(3).joinToString(", ") { it.title },
+                year = year,
+            )
+        }
+    }
 
     // ---- The track in the player ----
     // Whatever started this track knew its title and its artwork, but rarely
@@ -3935,11 +3962,23 @@ private fun ZenithApp(
                                 onLoadMore = viewModel::loadMoreHome,
                                 loadingMore = homeLoadingMore,
                                 recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideHomeRecents,
-                                topPicks = topPicks,
+                                topPicks = topPicks?.let { list ->
+                                    replayYearCard?.let { card ->
+                                        listOf(card) + list.filter { it.kind != TopPickKind.REPLAY_YEAR }
+                                    } ?: list
+                                },
                                 topPicksLoading = topPicksLoading,
                                 listenerName = account?.name,
                                 onTopPickClick = { pick: TopPick, label: String ->
-                                    if (pick.kind == TopPickKind.MOOD) {
+                                    if (pick.kind == TopPickKind.REPLAY_YEAR) {
+                                        val now = java.time.LocalDate.now()
+                                        replay.onAnchorChange(
+                                            if (pick.year == now.year) now else java.time.LocalDate.of(pick.year, 1, 1),
+                                        )
+                                        setReplayPeriod(com.music.zenith.data.stats.ReplayPeriod.THIS_YEAR)
+                                        replayLandingPage = ReplayStoryPage.INTRO
+                                        navigator.push(AppRoute.Replay)
+                                    } else if (pick.kind == TopPickKind.MOOD) {
                                         navigator.push(AppRoute.Moods)
                                     } else {
                                         openTopPick(pick, label)
