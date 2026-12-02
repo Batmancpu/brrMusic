@@ -1339,7 +1339,10 @@ fun NowPlayingScreen(
     // Tepi cover menerima setiap frame; palet mesh tetap diperbarui pelan
     // (MESH_REFRESH_MS) karena kuantisasinya mahal.
     val meshFrameClock = remember(canvas?.url) { longArrayOf(0L) }
-    val acceptCanvasFrame: (ImageBitmap) -> Unit = { frame ->
+    val acceptCanvasFrame: (ImageBitmap) -> Unit = accept@{ frame ->
+        // Selama mix/crossfade klip lama sudah memudar; frame-nya tidak boleh lagi
+        // menimpa blur/tepi bawah yang sedang melebur ke lagu tujuan.
+        if (mixing || crossfading || clipDimmed) return@accept
         canvasEdgeFrame = frame
         val nowMs = System.nanoTime() / 1_000_000L
         if (!legacyMesh || canvasFrame == null || nowMs - meshFrameClock[0] >= LEGACY_MESH_PALETTE_REFRESH_MS) {
@@ -2399,9 +2402,14 @@ fun NowPlayingScreen(
     // reuse the same tiny pre-blurred bitmap instead of running a screen-sized
     // effect.
     val fullArtworkBlurImage = rememberFullArtworkBlurImage(
-        imageUrl = remoteArt,
+        // Blur ikut cover tujuan sejak mix mulai (sama seperti sleeve), bukan menunggu
+        // lagu benar-benar berganti.
+        imageUrl = mixIncomingArt ?: remoteArt,
         artPx = ART_PX,
-        liveFrame = canvasFrame.takeIf { !legacyMesh },
+        // Frame klip lama dibekukan selama transisi supaya tidak menimpa blur tujuan.
+        liveFrame = canvasFrame.takeIf {
+            !legacyMesh && !mixing && !crossfading && !clipDimmed && dissolve.outgoing == null
+        },
         // Straight away when it is the main player's backdrop too: the decode
         // and blur run off the main thread, and the last cover's blur is held
         // on screen until this one is ready.
@@ -2411,7 +2419,11 @@ fun NowPlayingScreen(
     // Palet mesh legacy dihitung di level layar, bukan di dalam blok mesh: state-nya
     // tidak hilang saat blok mesh keluar-masuk composition, dan palet sudah siap
     // (tercache) sebelum mesh pertama kali digambar.
-    val meshPalette = if (legacyMesh) rememberArtworkColors(remoteArt, canvasFrame) else null
+    val meshPalette = if (legacyMesh) {
+        rememberArtworkColors(mixIncomingArt ?: remoteArt, canvasFrame)
+    } else {
+        null
+    }
     // One movable Image node, not two backdrop call sites. Compose carries it
     // between the portrait and landscape players; only the cached bitmap
     // changes when the artwork preparation above completes for another song.
@@ -3317,7 +3329,11 @@ fun NowPlayingScreen(
                         trackKey = song.videoId,
                         continuous = true,
                         driftMillis = 20_000,
-                        colorFadeMillis = 3_500,
+                        colorFadeMillis = if (mixing || crossfading) {
+                            mixFadeMs.toInt().coerceIn(1_500, 12_000)
+                        } else {
+                            3_500
+                        },
                         matchSeam = (fullBleedArt || canvasHero) && heroMode && !lyricsOpen && !queueOpen && !queueShowing,
                         // Klip sedang tampil atau player sedang bergerak (minimize/expand):
                         // blob diam supaya blur layar penuh tidak digambar ulang tiap frame.

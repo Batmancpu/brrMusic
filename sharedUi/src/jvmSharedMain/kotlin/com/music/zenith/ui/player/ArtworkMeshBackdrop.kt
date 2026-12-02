@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -256,9 +257,17 @@ fun FullArtworkBlurBackdrop(
             var incoming by remember { mutableStateOf<ImageBitmap?>(null) }
             val incomingAlpha = remember { Animatable(0f) }
             val lastChangeNs = remember { longArrayOf(0L) }
+            val outgoingNow by rememberUpdatedState(outgoing)
             LaunchedEffect(image) {
                 val next = image ?: return@LaunchedEffect
                 if (next === base || next === incoming) return@LaunchedEffect
+                // Dissolve baru mulai: blur tujuan langsung dipasang, karena alpha
+                // lapisan ini sudah mengikuti progres mix (warna berubah merata).
+                if (outgoingNow != null && progress() < 0.08f) {
+                    base = next
+                    incoming = null
+                    return@LaunchedEffect
+                }
                 val now = System.nanoTime()
                 val gapMs = (now - lastChangeNs[0]) / 1_000_000L
                 lastChangeNs[0] = now
