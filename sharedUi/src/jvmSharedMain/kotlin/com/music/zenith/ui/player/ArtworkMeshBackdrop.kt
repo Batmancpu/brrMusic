@@ -152,6 +152,9 @@ fun rememberFullArtworkBlurImage(
     return image
 }
 
+/** Blur cover diam yang sudah tersimpan untuk [url] (tanpa memuat apa pun), atau null. */
+internal fun cachedStillBlur(url: String?): ImageBitmap? = url?.let { fullBlurCache[it] }
+
 /**
  * Warms everything the next cover needs the moment it is on screen: its
  * player-size decode, its backdrop blur, its mesh and its palette. Called when
@@ -229,6 +232,13 @@ fun FullArtworkBlurBackdrop(
      * draw phase.
      */
     seam: () -> Float = { 0f },
+    /**
+     * Blur dari frame klip lama yang tetap digambar di atas [outgoing] lalu memudar
+     * bersama klipnya, supaya peralihan dari blur klip ke blur cover diam tidak melompat.
+     */
+    clipOverlay: ImageBitmap? = null,
+    /** Opasitas [clipOverlay], dibaca di fase gambar. */
+    clipOverlayAlpha: () -> Float = { 0f },
 ) {
     Box(modifier = modifier.fillMaxSize().background(FallbackBackdrop)) {
         if (outgoing != null) {
@@ -238,6 +248,17 @@ fun FullArtworkBlurBackdrop(
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (clipOverlay != null) {
+            val overlayPainter = remember(clipOverlay, seam) { SeamAlignedBlurPainter(clipOverlay, seam) }
+            Image(
+                painter = overlayPainter,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = clipOverlayAlpha().coerceIn(0f, 1f) },
             )
         }
         Box(

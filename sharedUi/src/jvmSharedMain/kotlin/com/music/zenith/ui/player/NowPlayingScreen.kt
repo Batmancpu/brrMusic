@@ -2443,13 +2443,18 @@ fun NowPlayingScreen(
                 modifier = backdropModifier,
                 outgoing = dissolve.heldBlur,
                 progress = { dissolve.progress },
+                clipOverlay = dissolve.heldClipBlur,
+                clipOverlayAlpha = { clipMixFade.value },
                 seam = { blurSeamPx.value },
             )
         }
     }
     // Blur yang sedang tampil, dibaca ArtworkDissolve saat cover berganti sebagai
     // blur lama yang harus dilebur keluar bersama cover lamanya.
-    SideEffect { dissolve.shownBlur = fullArtworkBlurImage }
+    SideEffect {
+        dissolve.shownBlur = fullArtworkBlurImage
+        dissolve.shownStillBlur = cachedStillBlur(remoteArt)
+    }
     // Blur yang sama dipinjamkan ke panel pemutar, supaya ia tetap ada di bawah isi
     // player yang memudar saat expand/minimize. Mesh legacy punya tampilannya sendiri.
     val blurDock = LocalPlayerDock.current
@@ -3351,7 +3356,14 @@ fun NowPlayingScreen(
                         CoverEdgeBackdrop(
                             edge = meshPalette?.edge.orEmpty(),
                             tint = meshPalette?.takeUnless { it.light }?.colors?.firstOrNull(),
-                            frame = { canvasEdgeFrame },
+                            // Selama mix, warna tepi tidak lagi dibaca dari frame klip lama;
+                            // ia mengikuti palet cover tujuan, sama dengan mesh di atasnya.
+                            frame = { if (mixing || crossfading || clipDimmed) null else canvasEdgeFrame },
+                            smoothMillis = if (mixing || crossfading) {
+                                (mixFadeMs / 3f).coerceIn(500f, 4_000f)
+                            } else {
+                                null
+                            },
                             frozen = dockMoving || collapseStarted,
                             seam = {
                                 with(density) {
