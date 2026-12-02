@@ -12,6 +12,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.zenith.data.listentogether.ListenTogether
 import com.music.zenith.data.TrackLog
 import com.music.zenith.data.settings.AppSettings
+import com.music.zenith.data.settings.AutomixTransitionLength
+import com.music.zenith.data.settings.AutomixTransitionStyle
 import com.music.zenith.data.settings.MixBlend
 import com.music.zenith.data.settings.MixDeck
 import com.music.zenith.data.settings.MixTransitionView
@@ -35,6 +37,7 @@ import com.music.zenith.playback.smart.TransitionStyle
 import com.music.zenith.playback.smart.TransitionTrackInfo
 import com.music.zenith.playback.smart.echoTailSeconds
 import com.music.zenith.playback.smart.planTransition
+import com.music.zenith.playback.smart.withManualMixOut
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1215,7 +1218,13 @@ class CrossfadeController(
 
         // Resolved once and reused: [analysisFor] was being called five separate
         // times per tick below, and the answer cannot change mid-tick.
-        val currentAnalysis = analysisFor(currentItem)
+        // Titik mix pilihan pendengar; salinan analisis hanya dibuat bila ada, supaya yang
+        // tanpa pilihan tetap memakai objek analisis aslinya.
+        val outPoint = AppSettings.mixPointsByTrack.value[currentItem.mediaId]?.outSeconds
+        val inPoint = AppSettings.mixPointsByTrack.value[nextItem.mediaId]?.inSeconds
+        val currentAnalysis = analysisFor(currentItem).let { base ->
+            if (outPoint == null) base else base.withManualMixOut(outPoint)
+        }
         val nextAnalysis = analysisFor(nextItem)
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
@@ -1231,6 +1240,13 @@ class CrossfadeController(
             fadeSeconds = fallbackSeconds,
             mode = CrossfadeMode.SMART,
             advanced = advanced,
+            phraseBars = AppSettings.automixTransitionLength.value.phraseBars,
+            incomingCueOverride = inPoint,
+            styleOverride = when (AppSettings.automixTransitionStyle.value) {
+                AutomixTransitionStyle.AUTO -> null
+                AutomixTransitionStyle.FILTER -> TransitionStyle.DJ_FILTER
+                AutomixTransitionStyle.CROSSFADE -> TransitionStyle.EQUAL_POWER
+            },
         )
         // One line per distinct verdict rather than one per 250ms tick, so the
         // log says what the planner decided for this pair without burying it.
@@ -1253,7 +1269,11 @@ class CrossfadeController(
         lastSmartPlanStartMs = (plan.transitionStart * 1000).roundToLong()
 
         // The loop mix first: a pair it can do never reaches the blend below.
-        val loop = loopPlanFor(
+        // Panjang atau gaya pilihan pendengar menggantikan loop mix, yang punya panjang dan gayanya sendiri.
+        val customMix = AppSettings.automixTransitionLength.value != AutomixTransitionLength.AUTO ||
+            AppSettings.automixTransitionStyle.value != AutomixTransitionStyle.AUTO ||
+            outPoint != null || inPoint != null
+        val loop = if (customMix) null else loopPlanFor(
             player, currentItem, nextItem, currentAnalysis, nextAnalysis, duration, nextDuration, analysisState,
         )
         if (loop != null && !markerOnly && !nextStreamReady(nextItem)) {

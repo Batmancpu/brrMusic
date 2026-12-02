@@ -5718,6 +5718,16 @@ private fun ZenithApp(
                 } else {
                     null
                 },
+                onSetMixPoint = if (fromPlayer && song.videoId.isNotBlank() &&
+                    controller?.currentMediaItem?.mediaId == song.videoId
+                ) {
+                    { isOut ->
+                        val seconds = (controller?.currentPosition ?: 0L) / 1000.0
+                        AppSettings.setMixPoint(song.videoId, isOut, seconds)
+                    }
+                } else {
+                    null
+                },
                 onToggleSpatialAudio = if (fromPlayer && song.videoId.isNotBlank()) {
                     { AppSettings.setSpatialAudioForTrack(song.videoId, !spatialAudioOn) }
                 } else {

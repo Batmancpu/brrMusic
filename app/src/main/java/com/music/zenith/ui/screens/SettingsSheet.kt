@@ -170,6 +170,8 @@ import com.music.zenith.data.settings.BitPerfectMode
 import com.music.zenith.playback.AudioOutputStatus
 import com.music.zenith.playback.audio.bitperfect.BitPerfectOutput
 import com.music.zenith.data.settings.AutomixPerformanceMode
+import com.music.zenith.data.settings.AutomixTransitionLength
+import com.music.zenith.data.settings.AutomixTransitionStyle
 import com.music.zenith.R
 import com.music.zenith.data.sources.DeviceCodecs
 import com.music.zenith.data.settings.AudioQuality
@@ -250,6 +252,8 @@ fun SettingsScreen(
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val crossfadeOnSkip by AppSettings.crossfadeOnSkip.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
+    val automixLength by AppSettings.automixTransitionLength.collectAsStateWithLifecycle()
+    val automixStyle by AppSettings.automixTransitionStyle.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
@@ -994,6 +998,30 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.automix_performance_subtitle),
                         value = automixPerformance.localizedLabel(),
                         onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_PERFORMANCE) },
+                    )
+                }
+            }
+            val automixLengthTitle = stringResource(R.string.automix_length)
+            row(automixLengthTitle, "bars", "duration", "length", "mix") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Tune,
+                        title = automixLengthTitle,
+                        subtitle = stringResource(R.string.automix_length_subtitle),
+                        value = automixLength.localizedLabel(),
+                        onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_LENGTH) },
+                    )
+                }
+            }
+            val automixStyleTitle = stringResource(R.string.automix_style)
+            row(automixStyleTitle, "filter", "crossfade", "transition", "mix") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = automixStyleTitle,
+                        subtitle = stringResource(R.string.automix_style_subtitle),
+                        value = automixStyle.localizedLabel(),
+                        onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_STYLE) },
                     )
                 }
             }
@@ -2579,6 +2607,24 @@ private fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
     },
 )
 
+@Composable
+private fun AutomixTransitionLength.localizedLabel(): String = stringResource(
+    when (this) {
+        AutomixTransitionLength.AUTO -> R.string.automix_length_auto
+        AutomixTransitionLength.SHORT -> R.string.automix_length_short
+        AutomixTransitionLength.LONG -> R.string.automix_length_long
+    },
+)
+
+@Composable
+private fun AutomixTransitionStyle.localizedLabel(): String = stringResource(
+    when (this) {
+        AutomixTransitionStyle.AUTO -> R.string.automix_style_auto
+        AutomixTransitionStyle.FILTER -> R.string.automix_style_filter
+        AutomixTransitionStyle.CROSSFADE -> R.string.automix_style_crossfade
+    },
+)
+
 /**
  * Hands the device's own effect panel this app's audio session.
  *
@@ -3351,6 +3397,8 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
+    AUTOMIX_LENGTH(R.string.automix_length),
+    AUTOMIX_STYLE(R.string.automix_style),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
     ACCENT(R.string.accent_color),
@@ -4368,6 +4416,50 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.automix_performance_warning),
                 ) { mode ->
                     AppSettings.setAutomixPerformanceMode(mode)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.AUTOMIX_LENGTH -> {
+                val selected by AppSettings.automixTransitionLength.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AutomixTransitionLength.entries,
+                    selected = selected,
+                    label = { it.localizedLabel() },
+                    detail = {
+                        stringResource(
+                            when (it) {
+                                AutomixTransitionLength.AUTO -> R.string.automix_length_auto_subtitle
+                                AutomixTransitionLength.SHORT -> R.string.automix_length_short_subtitle
+                                AutomixTransitionLength.LONG -> R.string.automix_length_long_subtitle
+                            },
+                        )
+                    },
+                    footer = stringResource(R.string.automix_custom_footer),
+                ) { length ->
+                    AppSettings.setAutomixTransitionLength(length)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.AUTOMIX_STYLE -> {
+                val selected by AppSettings.automixTransitionStyle.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AutomixTransitionStyle.entries,
+                    selected = selected,
+                    label = { it.localizedLabel() },
+                    detail = {
+                        stringResource(
+                            when (it) {
+                                AutomixTransitionStyle.AUTO -> R.string.automix_style_auto_subtitle
+                                AutomixTransitionStyle.FILTER -> R.string.automix_style_filter_subtitle
+                                AutomixTransitionStyle.CROSSFADE -> R.string.automix_style_crossfade_subtitle
+                            },
+                        )
+                    },
+                    footer = stringResource(R.string.automix_custom_footer),
+                ) { style ->
+                    AppSettings.setAutomixTransitionStyle(style)
                     onChosen()
                 }
             }

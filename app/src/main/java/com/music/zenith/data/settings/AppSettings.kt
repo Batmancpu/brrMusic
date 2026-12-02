@@ -670,6 +670,10 @@ object AppSettings {
 
     /** The CPU budget used by Beat This! and vocal analysis for Automix. */
     val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
+
+    /** Panjang dan gaya transisi Automix pilihan pendengar; AUTO menyerahkannya ke planner. */
+    val automixTransitionLength = MutableStateFlow(AutomixTransitionLength.AUTO)
+    val automixTransitionStyle = MutableStateFlow(AutomixTransitionStyle.AUTO)
     val skipSilence = MutableStateFlow(false)
 
     /** Requested PCM representation at the Android AudioTrack boundary. */
@@ -781,6 +785,9 @@ object AppSettings {
      * follows the global switch.
      */
     val spatialAudioByTrack = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    /** Titik mix keluar/masuk pilihan pendengar per lagu; lagu tanpa entri mengikuti Automix. */
+    val mixPointsByTrack = MutableStateFlow<Map<String, MixPoints>>(emptyMap())
 
     /**
      * The app's own equaliser, master switch.
@@ -1621,6 +1628,16 @@ object AppSettings {
                 prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
             )
         }.getOrDefault(AutomixPerformanceMode.BALANCED)
+        automixTransitionLength.value = runCatching {
+            AutomixTransitionLength.valueOf(
+                prefs.getString(KEY_AUTOMIX_TRANSITION_LENGTH, null) ?: AutomixTransitionLength.AUTO.name,
+            )
+        }.getOrDefault(AutomixTransitionLength.AUTO)
+        automixTransitionStyle.value = runCatching {
+            AutomixTransitionStyle.valueOf(
+                prefs.getString(KEY_AUTOMIX_TRANSITION_STYLE, null) ?: AutomixTransitionStyle.AUTO.name,
+            )
+        }.getOrDefault(AutomixTransitionStyle.AUTO)
         skipSilence.value = prefs.getBoolean(KEY_SKIP_SILENCE, false)
         outputPcmMode.value = runCatching {
             OutputPcmMode.valueOf(
@@ -1641,6 +1658,7 @@ object AppSettings {
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         spatialAudioByTrack.value = readSpatialAudioByTrack()
+        mixPointsByTrack.value = readMixPoints()
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -2053,6 +2071,16 @@ object AppSettings {
         prefs.edit().putString(KEY_AUTOMIX_PERFORMANCE_MODE, value.name).apply()
     }
 
+    fun setAutomixTransitionLength(value: AutomixTransitionLength) {
+        automixTransitionLength.value = value
+        prefs.edit().putString(KEY_AUTOMIX_TRANSITION_LENGTH, value.name).apply()
+    }
+
+    fun setAutomixTransitionStyle(value: AutomixTransitionStyle) {
+        automixTransitionStyle.value = value
+        prefs.edit().putString(KEY_AUTOMIX_TRANSITION_STYLE, value.name).apply()
+    }
+
     fun setSkipSilence(value: Boolean) {
         skipSilence.value = value
         prefs.edit().putBoolean(KEY_SKIP_SILENCE, value).apply()
@@ -2078,6 +2106,52 @@ object AppSettings {
     fun setSpatialAudio(value: Boolean) {
         spatialAudio.value = value
         prefs.edit().putBoolean(KEY_SPATIAL_AUDIO, value).apply()
+    }
+
+    /** Menyimpan titik mix keluar ([isOut]) atau masuk untuk [trackId]; [seconds] null menghapusnya. */
+    fun setMixPoint(trackId: String, isOut: Boolean, seconds: Double?) {
+        if (trackId.isBlank()) return
+        val valid = seconds?.takeIf { it.isFinite() && it > 0.0 }
+        val current = mixPointsByTrack.value[trackId] ?: MixPoints()
+        writeMixPoints(
+            trackId,
+            if (isOut) current.copy(outSeconds = valid) else current.copy(inSeconds = valid),
+        )
+    }
+
+    /** Menghapus kedua titik mix [trackId], kembali ke pilihan Automix. */
+    fun clearMixPoints(trackId: String) = writeMixPoints(trackId, null)
+
+    private fun writeMixPoints(trackId: String, value: MixPoints?) {
+        val next = LinkedHashMap(mixPointsByTrack.value)
+        next.remove(trackId)
+        if (value != null && (value.outSeconds != null || value.inSeconds != null)) next[trackId] = value
+        while (next.size > MAX_MIX_POINT_TRACKS) next.remove(next.keys.first())
+        mixPointsByTrack.value = next
+        val json = org.json.JSONObject()
+        next.forEach { (id, points) ->
+            val entry = org.json.JSONObject()
+            points.outSeconds?.let { entry.put("o", it) }
+            points.inSeconds?.let { entry.put("i", it) }
+            json.put(id, entry)
+        }
+        prefs.edit().putString(KEY_MIX_POINTS_BY_TRACK, json.toString()).apply()
+    }
+
+    private fun readMixPoints(): Map<String, MixPoints> {
+        val raw = prefs.getString(KEY_MIX_POINTS_BY_TRACK, null) ?: return emptyMap()
+        return runCatching {
+            val json = org.json.JSONObject(raw)
+            val out = LinkedHashMap<String, MixPoints>()
+            json.keys().forEach { id ->
+                val entry = json.getJSONObject(id)
+                out[id] = MixPoints(
+                    outSeconds = if (entry.has("o")) entry.getDouble("o") else null,
+                    inSeconds = if (entry.has("i")) entry.getDouble("i") else null,
+                )
+            }
+            out as Map<String, MixPoints>
+        }.getOrDefault(emptyMap())
     }
 
     /** Spatial audio for [trackId]: its own saved choice, else the global switch. */
@@ -3640,6 +3714,8 @@ object AppSettings {
     private const val KEY_CROSSFADE_ON_SKIP = "crossfade_on_skip"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
+    private const val KEY_AUTOMIX_TRANSITION_LENGTH = "automix_transition_length"
+    private const val KEY_AUTOMIX_TRANSITION_STYLE = "automix_transition_style"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
     private const val KEY_PREFER_USB_DAC = "prefer_usb_dac"
@@ -3654,6 +3730,8 @@ object AppSettings {
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_SPATIAL_AUDIO_BY_TRACK = "spatial_audio_by_track"
     private const val MAX_SPATIAL_TRACKS = 5000
+    private const val KEY_MIX_POINTS_BY_TRACK = "mix_points_by_track"
+    private const val MAX_MIX_POINT_TRACKS = 2000
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"

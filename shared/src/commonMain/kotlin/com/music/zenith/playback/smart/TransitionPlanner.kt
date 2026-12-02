@@ -1497,6 +1497,10 @@ fun planTransition(
     advanced: Boolean = false,
     phraseBars: Int = 0,
     mixWindow: Boolean = false,
+    // Gaya pilihan pendengar (DJ_FILTER atau EQUAL_POWER); null membiarkan gaya hasil planner.
+    styleOverride: TransitionStyle? = null,
+    // Titik masuk pilihan pendengar pada lagu yang masuk, dalam detik lagu itu; null mengikuti planner.
+    incomingCueOverride: Double? = null,
 ): TransitionPlan {
     val plan = planTransitionInner(
         analysis = analysis,
@@ -1512,11 +1516,87 @@ fun planTransition(
         advanced = advanced,
         phraseBars = phraseBars,
     )
-    if (!mixWindow) return plan
+    val styled = applyIncomingCue(
+        applyStyleOverride(plan, styleOverride, nextAnalysis),
+        incomingCueOverride,
+        max(nextAnalysis.duration.orZero(), trackDurationSeconds(nextTrack)),
+    )
+    if (!mixWindow) return styled
     return clampToMixWindow(
-        plan,
+        styled,
         length = max(duration.orZero(), trackDurationSeconds(currentTrack)),
         playbackTime = max(0.0, currentTime.orZero()),
+    )
+}
+
+/**
+ * Gaya pilihan pendengar menggantikan gaya hasil planner. Hanya rencana yang memang berupa mix
+ * (DJ_BLEND/DJ_FILTER) yang disentuh; gapless, blocked, dan crossfade biasa dibiarkan. Waktu mulai
+ * dan akhir tidak berubah, jadi marker seek bar dan jendela unduh tetap sama.
+ */
+private fun applyStyleOverride(
+    plan: TransitionPlan,
+    style: TransitionStyle?,
+    nextAnalysis: TrackAnalysis,
+): TransitionPlan {
+    if (style == null || plan.blocked) return plan
+    if (plan.transitionStyle != TransitionStyle.DJ_BLEND && plan.transitionStyle != TransitionStyle.DJ_FILTER) {
+        return plan
+    }
+    return when (style) {
+        TransitionStyle.DJ_FILTER -> plan.copy(
+            transitionStyle = TransitionStyle.DJ_FILTER,
+            filterSweep = FILTER_SWEEP,
+            filterVariant = FilterTransitionVariant.SWEEP,
+        )
+        TransitionStyle.EQUAL_POWER -> {
+            val cue = incomingStartPoint(nextAnalysis)
+            plan.copy(
+                transitionStyle = TransitionStyle.EQUAL_POWER,
+                incomingCueTime = cue,
+                incomingHandoffTime = cue,
+                incomingPlaybackRate = 1.0,
+                outgoingPlaybackRate = 1.0,
+                bassSwap = false,
+                filterSweep = 0.0,
+                phaseLock = false,
+                echoSeconds = 0.0,
+            )
+        }
+        else -> plan
+    }
+}
+
+/**
+ * Titik masuk pilihan pendengar: lagu yang masuk mulai diputar dari [cue], bukan dari titik pilihan
+ * planner. Jarak ke titik serah-terima dipertahankan. Diabaikan untuk rencana gapless atau blocked,
+ * dan bila sisa lagu setelah overlap terlalu pendek.
+ */
+private fun applyIncomingCue(plan: TransitionPlan, cue: Double?, nextLength: Double): TransitionPlan {
+    if (cue == null || !cue.isFinite() || cue < 0.0 || plan.blocked) return plan
+    if (plan.transitionStyle == TransitionStyle.GAPLESS) return plan
+    val resume = cue + plan.fadeSeconds * plan.incomingPlaybackRate
+    if (nextLength > 0 && resume + MIN_INCOMING_CLEARANCE_SECONDS > nextLength) return plan
+    val runway = max(0.0, plan.incomingHandoffTime - plan.incomingCueTime)
+    return plan.copy(
+        incomingCueTime = cue,
+        incomingHandoffTime = cue + runway,
+    )
+}
+
+/**
+ * Salinan analisis yang titik keluarnya dipaksa ke [time] (detik lagu ini): konten dianggap berakhir
+ * di sana dan hanya itu kandidat keluarnya, jadi planner mengakhiri mix di titik itu, disejajarkan
+ * ke downbeat terdekat sebelumnya.
+ */
+fun TrackAnalysis.withManualMixOut(time: Double): TrackAnalysis {
+    if (!time.isFinite() || time <= 0.0) return this
+    val end = if (duration > 0.0) min(time, duration) else time
+    return copy(
+        contentEndTime = end,
+        mixOutTime = 0.0,
+        outroStartTime = 0.0,
+        mixOutCandidates = listOf(MixCandidate(end, 1.0, "manual")),
     )
 }
 

@@ -173,6 +173,11 @@ fun SongActionsMenu(
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
     /**
+     * Menyimpan posisi putar sekarang sebagai titik mix keluar (true) atau masuk (false) lagu ini.
+     * Null menyembunyikan barisnya; hanya menu player yang menawarkannya.
+     */
+    onSetMixPoint: ((Boolean) -> Unit)? = null,
+    /**
      * Flips spatial audio for the playing track and saves the choice for it.
      * Null hides the row; only the player's menu offers it.
      */
@@ -227,7 +232,7 @@ fun SongActionsMenu(
         val canRate = isOffline || signedIn
         val shareAction = onShare?.takeIf { !isOffline }
         val hasMore = onRollbackToOriginal != null || onUpgradeQuality != null ||
-            onToggleAudioVersion != null || showSleepTimer || onLyricsOffset != null ||
+            onToggleAudioVersion != null || showSleepTimer || onLyricsOffset != null || onSetMixPoint != null ||
             onCopyLog != null || onToggleSpatialAudio != null || onRemoveFromCache != null ||
             onRemoveFromHistory != null || (onUploadToWebDav != null && isOffline)
 
@@ -435,7 +440,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showingMore && (showSleepTimer || onLyricsOffset != null || onCopyLog != null || onToggleSpatialAudio != null)) {
+        if (showingMore && (showSleepTimer || onLyricsOffset != null || onSetMixPoint != null || onCopyLog != null || onToggleSpatialAudio != null)) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -478,6 +483,38 @@ fun SongActionsMenu(
                     accent = palette.accent,
                     onClick = it,
                 )
+            }
+            // Titik mix lagu ini: ketukan memakai posisi putar saat ini; nilainya tampil di baris.
+            onSetMixPoint?.let { setPoint ->
+                val points = AppSettings.mixPointsByTrack.collectAsStateWithLifecycle().value[song.videoId]
+                val auto = stringResource(R.string.mix_point_auto)
+                fun clock(seconds: Double): String {
+                    val total = seconds.toInt()
+                    return "${total / 60}:${(total % 60).toString().padStart(2, '0')}"
+                }
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = stringResource(R.string.mix_out_here),
+                    value = points?.outSeconds?.let { clock(it) } ?: auto,
+                    description = stringResource(R.string.mix_point_this_song_only),
+                    accent = palette.accent,
+                    onClick = { setPoint(true) },
+                )
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = stringResource(R.string.mix_in_here),
+                    value = points?.inSeconds?.let { clock(it) } ?: auto,
+                    accent = palette.accent,
+                    onClick = { setPoint(false) },
+                )
+                if (points != null) {
+                    ActionRow(
+                        icon = SfIcons.Trash,
+                        label = stringResource(R.string.mix_points_reset),
+                        accent = palette.accent,
+                        onClick = { AppSettings.clearMixPoints(song.videoId) },
+                    )
+                }
             }
             // Last: the one row here nobody reaches for by accident.
             onCopyLog?.let {
