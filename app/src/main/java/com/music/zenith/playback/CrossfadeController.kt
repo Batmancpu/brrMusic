@@ -245,6 +245,8 @@ class CrossfadeController(
     private val loopPortOf: (ExoPlayer) -> LoopMixPort? = { null },
     /** Stereo audio of a track for a loop mix deck: (item, duration ms, from s, to s, rate). Blocking. */
     private val loopRegion: (MediaItem, Long, Double, Double, Int) -> LoopRegion? = { _, _, _, _, _ -> null },
+    /** Audio stereo untuk pratinjau editor mix, dari salinan yang dipakai analisis: (item, duration ms, from s, to s, rate). Blocking. */
+    private val previewRegion: (MediaItem, Long, Double, Double, Int) -> LoopRegion? = { _, _, _, _, _ -> null },
     /** A track's synced lyrics, for vouching a loop instrumental; null when it has none. */
     private val syncedLines: suspend (MediaItem, Long) -> List<LyricLine>? = { _, _ -> null },
     /** The loudness-normalisation gain a track plays at, so the incoming deck is levelled like its player. */
@@ -1100,6 +1102,29 @@ class CrossfadeController(
         previewPausedPlayer = null
     }
 
+    /** Audio hasil decode pratinjau terakhir, dipakai ulang supaya tekan putar berikutnya langsung jalan. */
+    private class CachedRegion(val id: String, val from: Double, val to: Double, val region: LoopRegion)
+
+    @Volatile private var cachedOutRegion: CachedRegion? = null
+    @Volatile private var cachedInRegion: CachedRegion? = null
+
+    private fun previewAudio(
+        cached: CachedRegion?,
+        item: MediaItem,
+        durationMs: Long,
+        from: Double,
+        to: Double,
+        rate: Int,
+    ): CachedRegion? {
+        if (cached != null && cached.id == item.mediaId && cached.from <= from + 0.05 && cached.to >= to - 0.05) {
+            return cached
+        }
+        val region = previewRegion(item, durationMs, from, to, rate)
+            ?: loopRegion(item, durationMs, from, to, rate)
+            ?: return null
+        return CachedRegion(item.mediaId, from, to, region)
+    }
+
     private fun buildMixSandboxJob(
         view: MixTransitionView,
         outItem: MediaItem,
@@ -1113,8 +1138,16 @@ class CrossfadeController(
         val inMs = view.incoming.durationMs
         val tail = 6.0
         val inTo = (view.inEnd + tail).let { if (inMs > 0L) minOf(it, inMs / 1000.0) else it }
-        val out = loopRegion(outItem, outMs, (from - 0.2).coerceAtLeast(0.0), view.outEnd + 0.2, rate) ?: return null
-        val inn = loopRegion(inItem, inMs, view.inStart.coerceAtLeast(0.0), inTo, rate) ?: return null
+        val outFrom = (from - 0.2).coerceAtLeast(0.0)
+        val inFrom = view.inStart.coerceAtLeast(0.0)
+        val outCached = previewAudio(cachedOutRegion, outItem, outMs, outFrom, view.outEnd + 0.2, rate)
+            ?: return null
+        cachedOutRegion = outCached
+        val inCached = previewAudio(cachedInRegion, inItem, inMs, inFrom, inTo, rate)
+            ?: return null
+        cachedInRegion = inCached
+        val out = outCached.region
+        val inn = inCached.region
         return MixSandbox.Job(
             out, inn, from, view.outStart, (view.outEnd - view.outStart).coerceAtLeast(0.5),
             view.inStart, tail, fadeOut, fadeIn,
@@ -2498,6 +2531,8 @@ class CrossfadeController(
         mixViewJob?.cancel()
         mixWavePair = pair
         mixViewJob = scope.launch {
+            // Debounce: geseran beruntun hanya mendecode jendela terakhir.
+            delay(200L)
             suspend fun wave(item: MediaItem, durationMs: Long, from: Double, to: Double): DeckWave? =
                 withContext(Dispatchers.IO) {
                     val began = SystemClock.elapsedRealtime()
@@ -2513,13 +2548,22 @@ class CrossfadeController(
                     )
                     bands?.let { DeckWave(item.mediaId, from, to, it) }
                 }
+            var failed = false
             if (!outReady) {
-                outgoingWave = wave(outItem, outDurationMs, outFrom, outTo)
+                val loaded = wave(outItem, outDurationMs, outFrom, outTo)
+                // Decode gagal tidak boleh menghapus waveform yang sudah tampil.
+                if (loaded != null) outgoingWave = loaded else failed = true
                 republishWaves()
             }
             if (!inReady) {
-                incomingWave = wave(inItem, inDurationMs, inFrom, inTo)
+                val loaded = wave(inItem, inDurationMs, inFrom, inTo)
+                if (loaded != null) incomingWave = loaded else failed = true
                 republishWaves()
+            }
+            if (failed) {
+                // Jendela yang gagal boleh dicoba lagi setelah jeda, bukan diblokir selamanya.
+                delay(3_000L)
+                if (lastWaveAttempt == attempt) lastWaveAttempt = null
             }
         }
     }
@@ -2649,6 +2693,8 @@ class CrossfadeController(
             !plan.blocked && plan.fadeMs > 0L &&
             currentAnalysis.isUsable && nextAnalysis.isUsable
         if (!wanted) {
+            cachedOutRegion = null
+            cachedInRegion = null
             if (AppSettings.mixPreview.value != null) AppSettings.mixPreview.value = null
             lastPreviewKey = null
             previewIds = null
@@ -2739,6 +2785,8 @@ class CrossfadeController(
         mixViewJob = null
         mixWavePair = null
         lastWaveAttempt = null
+        cachedOutRegion = null
+        cachedInRegion = null
         mixViewIds = null
         outgoingWave = null
         incomingWave = null
