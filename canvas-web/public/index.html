@@ -896,7 +896,27 @@ async function attachVideo(v, url) {
   if (Hls && Hls.isSupported()) {
     const hls = new Hls({ enableWorker: false });
     v.hls = hls;
-    hls.on(Hls.Events.ERROR, (e, data) => { if (data.fatal) fail(data.details); });
+    let blocked = "";
+    const onBlock = (ev) => { blocked = ", blocked by CSP " + ev.effectiveDirective + " " + ev.blockedURI; };
+    document.addEventListener("securitypolicyviolation", onBlock);
+    setTimeout(() => document.removeEventListener("securitypolicyviolation", onBlock), 15000);
+    hls.on(Hls.Events.ERROR, (e, data) => {
+      if (!data.fatal) return;
+      let host = "";
+      try { host = new URL(url).hostname; } catch (err) {}
+      const code = (data.response && data.response.code) || 0;
+      // The CSP event is queued, so read it on the next tick.
+      setTimeout(() => {
+        const why = data.details + ", HTTP " + code + ", " + host + blocked;
+        if (!v.isConnected || !v.hls) return;
+        v.hls.destroy();
+        v.hls = null;
+        if (!v.canPlayType("application/vnd.apple.mpegurl")) { fail(why); return; }
+        v.onerror = () => fail(why + ", native playback failed too");
+        v.src = url;
+        playVideo(v);
+      }, 50);
+    });
     hls.on(Hls.Events.MANIFEST_PARSED, () => playVideo(v));
     hls.loadSource(url);
     hls.attachMedia(v);
