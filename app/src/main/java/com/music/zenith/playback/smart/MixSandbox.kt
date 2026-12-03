@@ -96,6 +96,8 @@ object MixSandbox {
             var send = 0f
             val block = FloatArray(BLOCK_FRAMES * 2)
             var done = 0L
+            // Garis putar menunggu di posisi awal (tepi kiri) sebelum blok pertama terputar.
+            onProgress((-lead / job.blendLength).toFloat())
             while (done < total) {
                 if (mine != generation) return
                 val frames = minOf(BLOCK_FRAMES.toLong(), total - done).toInt()
@@ -164,7 +166,8 @@ object MixSandbox {
                 if (written < 0) return
                 done += frames
                 val played = audio.playbackHeadPosition.toDouble() / rate
-                onProgress(((played - lead) / job.blendLength).coerceIn(0.0, 1.0).toFloat())
+                // Tidak dijepit ke 0..1: negatif = sebelum blend, >1 = sesudah blend.
+                onProgress(((played - lead) / job.blendLength).coerceIn(-4.0, 4.0).toFloat())
             }
             // Biarkan sisa buffer habis terputar sebelum track dilepas.
             val drainMs = audio.bufferSizeInFrames * 1000L / rate + 50L

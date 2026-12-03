@@ -63,8 +63,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -702,10 +706,31 @@ private fun MixDecks(
     val volIn = remember(pair?.fadeIn, view.fadeIn) { dotsToFader(pair?.fadeIn, view.fadeIn) }
     val outFader = if (lane == MixLane.VOLUME) outLine else volOut
     val inFader = if (lane == MixLane.VOLUME) inLine else volIn
+    // Garis semua lane lain ikut tampil tipis (tanpa titik) supaya gabungan efek terlihat sekaligus.
+    val ghosts = remember(editable, pair, lane, volOut, volIn, view.fadeOut, view.fadeIn) {
+        if (!editable) {
+            emptyList<GhostLine>()
+        } else {
+            val list = ArrayList<GhostLine>()
+            for (other in MixLane.values()) {
+                if (other == lane) continue
+                for (outgoing in booleanArrayOf(true, false)) {
+                    val line: FloatArray? = if (other == MixLane.VOLUME) {
+                        (if (outgoing) volOut else volIn) ?: (if (outgoing) view.fadeOut else view.fadeIn)
+                    } else {
+                        dotsToFader(pair?.curveOf(other, outgoing), FloatArray(32) { other.restLevel() })
+                    }
+                    if (line != null) list.add(GhostLine(outgoing, laneColor(other), line))
+                }
+            }
+            list
+        }
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(DecksHeight),
+            .height(DecksHeight)
+            .clipToBounds(),
     ) {
         val width = maxWidth
         val panelStart = width * BoxStart
@@ -723,36 +748,36 @@ private fun MixDecks(
         // jadi tidak ada gambar ulang per frame dan drag tetap ringan.
         val waveOutFader = volOut ?: view.fadeOut
         val waveInFader = volIn ?: view.fadeIn
-        Canvas(
-            Modifier.fillMaxSize().graphicsLayer {
-                // Waveform dirender sekali ke tekstur, geseran hanya memindahkan tekstur itu.
-                compositingStrategy = CompositingStrategy.Offscreen
-                translationX = outShift
-            },
-        ) {
-            drawDeck(
-                view, outgoing = true, top = DeckTop.toPx(), height = DeckHeight.toPx(), colors = outColors,
-                faderOverride = waveOutFader, drawOverlay = false,
-            )
+        // Layer waveform selebar 3 layar: sisi kiri/kanan yang belum terlihat sudah tergambar,
+        // jadi geseran hanya memindahkan tekstur dan tidak ada gambar ulang per frame.
+        Canvas(Modifier.waveLayer { outShift }) {
+            val bleed = size.width / 3f
+            inset(bleed, 0f, bleed, 0f) {
+                drawDeck(
+                    view, outgoing = true, top = DeckTop.toPx(), height = DeckHeight.toPx(), colors = outColors,
+                    faderOverride = waveOutFader, drawOverlay = false, bleed = bleed,
+                )
+            }
         }
-        Canvas(
-            Modifier.fillMaxSize().graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-                translationX = inShift
-            },
-        ) {
-            val deckHeight = DeckHeight.toPx()
-            val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
-            drawDeck(
-                view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors,
-                faderOverride = waveInFader, drawOverlay = false,
-            )
+        Canvas(Modifier.waveLayer { inShift }) {
+            val bleed = size.width / 3f
+            inset(bleed, 0f, bleed, 0f) {
+                val deckHeight = DeckHeight.toPx()
+                val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
+                drawDeck(
+                    view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors,
+                    faderOverride = waveInFader, drawOverlay = false, bleed = bleed,
+                )
+            }
         }
         // Bingkai, garis fader, dan titik kurva: tetap diam saat waveform digeser.
         Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
             val deckHeight = DeckHeight.toPx()
             val topDeck = DeckTop.toPx()
             val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
+            ghosts.forEach { ghost ->
+                drawLaneGhost(if (ghost.outgoing) topDeck else bottomDeck, deckHeight, ghost.line, ghost.color)
+            }
             drawDeck(
                 view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors,
                 dots = outDots, faderOverride = outFader,
@@ -790,7 +815,7 @@ private fun MixDecks(
                     startedKey = editKey
                     PlayerSettings.requestMixPreview(
                         view.outId, view.inId,
-                        (view.outStart - MixPreviewLeadSeconds).coerceAtLeast(0.0),
+                        mixPreviewFrom(view),
                     )
                 }
             }
@@ -805,7 +830,9 @@ private fun MixDecks(
                 val deckHeight = DeckHeight.toPx()
                 val topDeck = DeckTop.toPx()
                 val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
-                val x = size.width * (BoxStart + (BoxEnd - BoxStart) * progress.value.coerceIn(0f, 1f))
+                // Progres boleh negatif/lebih dari 1: pratinjau berjalan dari tepi kiri sampai tepi kanan blok.
+                val x = size.width * (BoxStart + (BoxEnd - BoxStart) *
+                    progress.value.coerceIn(-ContextFraction, 1f + ContextFraction))
                 drawLine(
                     color = Color.White.copy(alpha = 0.9f),
                     start = Offset(x, topDeck - 6.dp.toPx()),
@@ -890,6 +917,7 @@ private fun DrawScope.drawDeck(
     height: Float,
     colors: WaveColors,
     shift: Float = 0f,
+    bleed: Float = 0f,
     dots: List<MixCurvePoint>? = null,
     faderOverride: FloatArray? = null,
     laneLine: FloatArray? = null,
@@ -930,11 +958,11 @@ private fun DrawScope.drawDeck(
         val beatPx = ((blendEnd - blendStart) / view.beats * pxPerSecond).toFloat()
         if (beatPx > 3f) {
             val anchor = boxLeft + boxWidth * view.beatMarks[0] + shift
-            var k = kotlin.math.floor(-anchor / beatPx).toInt()
+            var k = kotlin.math.floor((-bleed - anchor) / beatPx).toInt()
             while (true) {
                 val x = anchor + k * beatPx
-                if (x > size.width) break
-                if (x >= 0f && (x < boxLeft - 1f || x > boxRight + 1f)) {
+                if (x > size.width + bleed) break
+                if (x >= -bleed && (x < boxLeft - 1f || x > boxRight + 1f)) {
                     drawLine(
                         color = Color.White.copy(alpha = if (k % 4 == 0) 0.16f else 0.08f),
                         start = Offset(x, top),
@@ -961,7 +989,7 @@ private fun DrawScope.drawDeck(
             bin = last
             val x = ((deck.waveStart + first * secondsPerBin - shownStart) * pxPerSecond).toFloat() + shift
             val span = column * (last - first)
-            if (x + span < 0f || x > size.width) continue
+            if (x + span < -bleed || x > size.width + bleed) continue
             val mid = x + span / 2f
             val inBlend = mid in boxLeft..boxRight
             val blend = ((mid - boxLeft) / boxWidth).coerceIn(0f, 1f)
@@ -1037,8 +1065,45 @@ private fun DrawScope.drawDeck(
     }
 }
 
+/**
+ * Layer waveform selebar tiga kali layar, diposisikan supaya bagian tengahnya menutupi layar.
+ * Digambar sekali ke tekstur; [shift] (px) hanya dibaca di fase layer sehingga geseran murah.
+ */
+private fun Modifier.waveLayer(shift: () -> Float): Modifier = this
+    .layout { measurable, constraints ->
+        val w = constraints.maxWidth
+        val placeable = measurable.measure(Constraints.fixed(w * 3, constraints.maxHeight))
+        layout(w, constraints.maxHeight) { placeable.place(-w, 0) }
+    }
+    .graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+        translationX = shift()
+    }
+
 /** Detik sebelum titik mix-out tempat pratinjau mulai diputar. */
 private const val MixPreviewLeadSeconds = 4.0
+
+/** Detik tempat pratinjau mulai: tepi kiri waveform, supaya garis putar menyapu seluruh blok. */
+private fun mixPreviewFrom(view: MixTransitionView): Double =
+    (view.outStart - (view.outEnd - view.outStart).coerceAtLeast(0.5) * ContextFraction).coerceAtLeast(0.0)
+
+/** Garis satu lane (tipis, tanpa titik) untuk satu deck. */
+private class GhostLine(val outgoing: Boolean, val color: Color, val line: FloatArray)
+
+private fun DrawScope.drawLaneGhost(top: Float, height: Float, line: FloatArray, color: Color) {
+    if (line.size < 2) return
+    val boxLeft = size.width * BoxStart
+    val boxWidth = size.width * (BoxEnd - BoxStart)
+    val centre = top + height / 2f
+    val floor = top + height
+    val path = Path()
+    line.forEachIndexed { index, level ->
+        val x = boxLeft + boxWidth * index / (line.size - 1)
+        val y = floor - (floor - centre) * level
+        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(path, color.copy(alpha = 0.45f), style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round))
+}
 
 /** Tombol putar/henti pratinjau suara transisi, di celah antara deck keluar dan deck masuk. */
 @Composable
@@ -1060,7 +1125,7 @@ private fun MixPreviewButton(
                 PlayerSettings.requestMixPreview(
                     view.outId,
                     view.inId,
-                    if (playing) null else (view.outStart - MixPreviewLeadSeconds).coerceAtLeast(0.0),
+                    if (playing) null else mixPreviewFrom(view),
                 )
             },
         contentAlignment = Alignment.Center,

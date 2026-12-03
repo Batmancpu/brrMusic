@@ -1153,7 +1153,7 @@ class CrossfadeController(
         val rate = MixSandbox.SAMPLE_RATE
         val outMs = view.outgoing.durationMs
         val inMs = view.incoming.durationMs
-        val tail = 6.0
+        val tail = (view.outEnd - view.outStart).coerceAtLeast(0.5) * MIX_VIEW_CONTEXT
         val inTo = (view.inEnd + tail).let { if (inMs > 0L) minOf(it, inMs / 1000.0) else it }
         val outFrom = (from - 0.2).coerceAtLeast(0.0)
         val inFrom = view.inStart.coerceAtLeast(0.0)
@@ -1192,6 +1192,11 @@ class CrossfadeController(
         val fadeOut = pair?.fadeOut?.let { pts -> FloatArray(64) { pts.curveAt(it / 63f) } } ?: view.fadeOut
         val fadeIn = pair?.fadeIn?.let { pts -> FloatArray(64) { pts.curveAt(it / 63f) } } ?: view.fadeIn
         AppSettings.mixPreviewPlaying.value = true
+        // Garis putar menunggu di tepi kiri sampai audio benar-benar mulai.
+        if (AppSettings.smartMixView.value == null) {
+            AppSettings.smartMixProgress.value =
+                ((from - view.outStart) / (view.outEnd - view.outStart).coerceAtLeast(0.5)).toFloat()
+        }
         if (player.playWhenReady) {
             previewPausedPlayer = player
             player.playWhenReady = false
@@ -2613,7 +2618,7 @@ class CrossfadeController(
                 val inEnd = inStart + span * ratio
                 val warmOut = launch(Dispatchers.Default) {
                     runCatching {
-                        val from = (outStart - 8.2).coerceAtLeast(0.0)
+                        val from = (outStart - maxOf(8.2, pad)).coerceAtLeast(0.0)
                         previewAudio(cachedOutRegion, outItem, outDurationMs, from, outEnd + 6.0, rate)
                             ?.let { cachedOutRegion = it }
                     }
@@ -2621,7 +2626,7 @@ class CrossfadeController(
                 val warmIn = launch(Dispatchers.Default) {
                     runCatching {
                         val from = (inStart - 6.0).coerceAtLeast(0.0)
-                        val to = (inEnd + 12.0).let { if (inDurationMs > 0L) minOf(it, inDurationMs / 1000.0) else it }
+                        val to = (inEnd + maxOf(12.0, pad)).let { if (inDurationMs > 0L) minOf(it, inDurationMs / 1000.0) else it }
                         previewAudio(cachedInRegion, inItem, inDurationMs, from, to, rate)
                             ?.let { cachedInRegion = it }
                     }
