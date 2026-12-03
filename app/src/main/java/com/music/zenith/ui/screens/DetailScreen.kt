@@ -21,6 +21,7 @@ import androidx.compose.foundation.clickable
 
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import com.music.zenith.ui.components.GLASS_JELLY_PRESS_WIDE
+import com.music.zenith.ui.components.PageChromeAccent
 import com.music.zenith.ui.components.PageChromeTint
 import com.music.zenith.ui.components.glassJelly
 import com.music.zenith.ui.components.liquidGlassRim
@@ -541,6 +542,21 @@ fun DetailScreen(
     if (isLikedPage) {
         SideEffect { PageChromeTint.set(page.browseId, palette.background) }
     }
+    // Halaman artis dengan logo (Apple Music atau komunitas): warna dari server
+    // juga dipakai tombol back, share, tab aktif, dan mini player.
+    val chromeAccentColor: Color? = if (isArtist) {
+        val communityLogo = signature?.takeIf { it.framed }
+        val apple = appleArt
+        when {
+            communityLogo != null ->
+                (communityLogo.accent ?: apple?.keyColor)?.let { Color(it) }
+            apple?.logoUrl != null -> apple.keyColor?.let { Color(it) }
+            else -> null
+        }
+    } else {
+        null
+    }
+    SideEffect { PageChromeAccent.set(page.browseId, chromeAccentColor) }
 
     // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list

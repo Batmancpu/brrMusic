@@ -261,6 +261,7 @@ import com.music.zenith.playback.setQueueDragActive
 import com.music.zenith.ui.MainViewModel
 import com.music.zenith.ui.SearchSource
 import com.music.zenith.ui.components.BottomFadeScrim
+import com.music.zenith.ui.components.PageChromeAccent
 import com.music.zenith.ui.components.PageChromeTint
 import com.music.zenith.ui.components.TopFadeBlur
 import com.music.zenith.ui.components.FloatingBarsTapGuard
@@ -4390,6 +4391,12 @@ private fun ZenithApp(
                 } else {
                     MaterialTheme.colorScheme.background
                 }
+                // Aksen dari server untuk halaman artis yang punya logo (Apple Music
+                // atau komunitas); null di halaman lain, sehingga warna bawaan dipakai.
+                val chromeAccent = detail
+                    ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
+                    ?.let { PageChromeAccent.of(it.browseId) }
+                androidx.compose.runtime.SideEffect { PageChromeAccent.active = chromeAccent }
                 // Apple's scroll edge: what passes up under the status bar and the
                 // controls is blurred — hardest at the top, none just below the
                 // controls — rather than faded out to the page colour. It is a
@@ -4878,7 +4885,7 @@ private fun ZenithApp(
                                     Icon(
                                         SfIcons.Share,
                                         contentDescription = stringResource(R.string.share),
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
