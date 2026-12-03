@@ -904,6 +904,7 @@
     <string name="automix_style_blend_subtitle">Blend beat-match dengan pertukaran bass, bila tempo kedua lagu cocok</string>
     <string name="mix_edit_transition">Edit transisi</string>
     <string name="mix_edit_transition_hint">Panjang, gaya, dan titik dalam satu halaman</string>
+    <string name="mix_button">Mix</string>
     <string name="automix_custom_footer">Panjang atau gaya tetap menggantikan loop mix. Pasangan yang tidak muat dengan panjang tetap kembali ke Otomatis.</string>
 
     <string name="automix_performance_warning">Performa lebih tinggi menganalisis lebih cepat tetapi menggunakan lebih banyak baterai.</string>

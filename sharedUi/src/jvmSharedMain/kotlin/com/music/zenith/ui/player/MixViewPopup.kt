@@ -1340,7 +1340,7 @@ private fun formatDeckDuration(ms: Long): String {
     return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
 }
 
-private class Camelot(val code: String, val color: Color)
+class Camelot(val code: String, val color: Color)
 
 /** Pitch classes as the analyzer spells them, sharps and flats both. */
 private val PitchClasses = mapOf(
@@ -1356,7 +1356,7 @@ private val MinorCamelot = intArrayOf(5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10)
 private val CamelotHues = floatArrayOf(165f, 135f, 100f, 55f, 30f, 10f, 345f, 310f, 280f, 245f, 215f, 190f)
 
 /** "F minor" → 4A, tinted the way DJ software colours its key wheel; null for a key it cannot read. */
-private fun camelotOf(key: String): Camelot? {
+fun camelotOf(key: String): Camelot? {
     val parts = key.trim().replace('#', '♯').replace('b', '♭').split(' ')
     if (parts.size != 2) return null
     val pitch = PitchClasses[parts[0].replaceFirstChar { it.uppercase() }] ?: return null

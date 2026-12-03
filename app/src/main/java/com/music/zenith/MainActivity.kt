@@ -5719,17 +5719,7 @@ private fun ZenithApp(
                 } else {
                     null
                 },
-                onEditTransition = if (fromPlayer && song.videoId.isNotBlank() &&
-                    AppSettings.smartFadeEnabled.value &&
-                    controller?.currentMediaItem?.mediaId == song.videoId
-                ) {
-                    {
-                        songActions = null
-                        MixViewRequest.open = true
-                    }
-                } else {
-                    null
-                },
+                onEditTransition = null,
                 onToggleSpatialAudio = if (fromPlayer && song.videoId.isNotBlank()) {
                     { AppSettings.setSpatialAudioForTrack(song.videoId, !spatialAudioOn) }
                 } else {

@@ -433,6 +433,7 @@ fun DetailScreen(
     /** Membuka popup tambah lagu. Hanya diberikan untuk playlist milik akun; null menyembunyikan tombolnya. */
     onAddSongs: (() -> Unit)? = null,
 ) {
+    val mixPage = rememberMixPageState(page)
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
     // than the per-page one a release takes.
@@ -956,6 +957,11 @@ fun DetailScreen(
                     // numbers those rows instead, and so does this.
                     val numbered = page.type == BrowseType.ALBUM
                     val isCurrentRow = playingRowMatcher(matches.map { it.value }, currentSong)
+                    if (mixPage.isMix && state.data.isNotEmpty()) {
+                        item(key = "mix-toolbar") {
+                            MixToolbar(state = mixPage, palette = palette, onAddSongs = onAddSongs)
+                        }
+                    }
                     if (matches.isEmpty() && state.data.isNotEmpty()) {
                         item(key = "no-matches") {
                             MessageState(stringResource(R.string.nothing_matches, query))
@@ -1003,12 +1009,20 @@ fun DetailScreen(
                             isPlaying = isCurrent && isPlaying,
                             activeTint = palette.accent,
                             searchPlayingStyle = true,
+                            trailing = if (mixPage.active) {
+                                { MixTrackMeta(song, mixPage, palette) }
+                            } else {
+                                null
+                            },
                             swipeTint = if (isArtist) {
                                 appleArt?.keyColor?.let { Color(it) }
                             } else {
                                 albumLogo?.takeIf { isCatalogAlbumPage }?.let { logoInkOf(it) }
                             },
                         )
+                        if (mixPage.active && query.isBlank() && position < matches.lastIndex) {
+                            MixTransitionChip(song, matches[position + 1].value, palette)
+                        }
                         if (position < matches.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(
