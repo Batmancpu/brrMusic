@@ -187,13 +187,19 @@ object AppleArtistArtRepository {
     private fun lookup(artistName: String, key: String, titles: Set<String>): Entry? {
         val search = get(
             "https://itunes.apple.com/search?term=${URLEncoder.encode(artistName, "UTF-8")}" +
-                "&entity=musicArtist&limit=5",
+                "&entity=musicArtist&limit=10",
         ) ?: return null
         val results = JSONObject(search).optJSONArray("results") ?: JSONArray()
         var page: String? = null
-        for (i in 0 until results.length()) {
+        // Nama yang persis sama didahulukan; nama Apple yang diawali nama halaman
+        // ("Noel Gallagher" -> "Noel Gallagher's High Flying Birds") dicoba sesudahnya.
+        // Tetap harus lolos sharesTitles, jadi artis lain bernama mirip tidak terambil.
+        val order = (0 until results.length()).sortedBy { i ->
+            if (results.getJSONObject(i).optString("artistName").normalized() == key) 0 else 1
+        }
+        for (i in order) {
             val r = results.getJSONObject(i)
-            if (r.optString("artistName").normalized() != key) continue
+            if (!r.optString("artistName").normalized().startsWith(key)) continue
             val id = r.optLong("artistId").takeIf { it > 0 } ?: continue
             // Every same-named candidate is checked, not just the first: the one
             // Apple ranks highest is often the wrong one of two.
