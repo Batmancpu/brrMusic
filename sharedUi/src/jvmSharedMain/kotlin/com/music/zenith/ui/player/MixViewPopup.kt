@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
@@ -722,13 +723,24 @@ private fun MixDecks(
         // jadi tidak ada gambar ulang per frame dan drag tetap ringan.
         val waveOutFader = volOut ?: view.fadeOut
         val waveInFader = volIn ?: view.fadeIn
-        Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = outShift }) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                // Waveform dirender sekali ke tekstur, geseran hanya memindahkan tekstur itu.
+                compositingStrategy = CompositingStrategy.Offscreen
+                translationX = outShift
+            },
+        ) {
             drawDeck(
                 view, outgoing = true, top = DeckTop.toPx(), height = DeckHeight.toPx(), colors = outColors,
                 faderOverride = waveOutFader, drawOverlay = false,
             )
         }
-        Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = inShift }) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                translationX = inShift
+            },
+        ) {
             val deckHeight = DeckHeight.toPx()
             val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
             drawDeck(
@@ -753,14 +765,24 @@ private fun MixDecks(
             )
         }
         // Pratinjau selalu jalan: mulai sendiri, diulang terus, dan dimulai ulang setelah titik,
-        // panjang, atau kurva berubah.
+        // panjang, atau kurva berubah. Tombol henti menahannya sampai tombol putar ditekan lagi,
+        // dan selama waveform digeser pratinjau berhenti supaya decode dan mixer tidak berebut CPU.
+        var previewPaused by remember(view.outId, view.inId) { mutableStateOf(false) }
+        val dragging by remember(view.outStart, view.outEnd, view.inStart, view.inEnd) {
+            androidx.compose.runtime.derivedStateOf { outShift != 0f || inShift != 0f }
+        }
         if (editable) {
             val previewing by PlayerSettings.mixPreviewPlaying.collectAsStateWithLifecycle()
             var startedKey by remember { mutableStateOf<Any?>(null) }
             val editKey = listOf(view.outId, view.inId, view.outStart, view.outEnd, view.inStart, pair)
             val ready = view.outgoing.low.isNotEmpty() && view.incoming.low.isNotEmpty()
-            LaunchedEffect(editKey, previewing, ready) {
-                if (!ready) return@LaunchedEffect
+            LaunchedEffect(editKey, previewing, ready, previewPaused, dragging) {
+                if (!ready || previewPaused) return@LaunchedEffect
+                if (dragging) {
+                    if (previewing) PlayerSettings.requestMixPreview(view.outId, view.inId, null)
+                    // Jaga-jaga bila geseran tidak mengubah titik: pratinjau tetap kembali.
+                    kotlinx.coroutines.delay(4_000)
+                }
                 kotlinx.coroutines.delay(450)
                 if (previewing) {
                     if (startedKey != editKey) PlayerSettings.requestMixPreview(view.outId, view.inId, null)
@@ -818,6 +840,7 @@ private fun MixDecks(
         if (editable) {
             MixPreviewButton(
                 view = view,
+                onPausedChange = { previewPaused = it },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(
@@ -1019,7 +1042,11 @@ private const val MixPreviewLeadSeconds = 4.0
 
 /** Tombol putar/henti pratinjau suara transisi, di celah antara deck keluar dan deck masuk. */
 @Composable
-private fun MixPreviewButton(view: MixTransitionView, modifier: Modifier = Modifier) {
+private fun MixPreviewButton(
+    view: MixTransitionView,
+    modifier: Modifier = Modifier,
+    onPausedChange: (Boolean) -> Unit = {},
+) {
     val playing by PlayerSettings.mixPreviewPlaying.collectAsStateWithLifecycle()
     Box(
         modifier = modifier
@@ -1028,6 +1055,8 @@ private fun MixPreviewButton(view: MixTransitionView, modifier: Modifier = Modif
             .background(Color.Black.copy(alpha = 0.72f))
             .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(15.dp))
             .clickable {
+                // Sedang main berarti ini tombol henti: tahan pratinjau agar tidak mulai sendiri lagi.
+                onPausedChange(playing)
                 PlayerSettings.requestMixPreview(
                     view.outId,
                     view.inId,
