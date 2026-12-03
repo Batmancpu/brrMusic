@@ -555,7 +555,7 @@ async function sendPreview(base, common, caption, url) {
 async function notifyArtwork(docId, item) {
   try {
     const base = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN;
-    const label = item.kind === "album" ? "album logo" : "signature";
+    const label = item.kind === "album" ? "album logo" : item.style === "logo" ? "signature logo (Apple Music style)" : "signature";
     const text = "\uD83C\uDFA8 <b>New " + label + " awaiting approval</b>\n\n" +
       "<b>Artist:</b> <code>" + esc(item.artist) + "</code>\n" +
       (item.kind === "album" ? "<b>Album:</b> <code>" + esc(item.album) + "</code>\n" : "") +
@@ -601,7 +601,8 @@ async function artworkAction(body, session, used, res, role) {
       res.status(403).json({ error: "gif_admin_only" });
       return;
     }
-    const ext = kind === "album" && body.ext === "gif" ? "gif" : "png";
+    const logoStyle = kind === "signature" && body.style === "logo";
+    const ext = (kind === "album" || logoStyle) && body.ext === "gif" ? "gif" : "png";
     const name = session.uid + "-" + crypto.randomUUID() + "." + ext;
     const r = await fetch(SUPABASE_URL + "/storage/v1/object/upload/sign/" + ART_BUCKET + "/" + name, {
       method: "POST",
@@ -621,14 +622,15 @@ async function artworkAction(body, session, used, res, role) {
       res.status(403).json({ error: "gif_admin_only" });
       return;
     }
+    const logoStyle = kind === "signature" && body.style === "logo";
     if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif)$").test(name) ||
-        (name.endsWith(".gif") && kind !== "album")) {
+        (name.endsWith(".gif") && kind !== "album" && !logoStyle)) {
       res.status(400).json({ error: "bad_file" });
       return;
     }
     const artist = String(body.artist || "").trim();
     const album = kind === "album" ? String(body.album || "").trim() : "";
-    const accent = kind === "album" && /^#[0-9a-fA-F]{6}$/.test(String(body.accent || ""))
+    const accent = (kind === "album" || logoStyle) && /^#[0-9a-fA-F]{6}$/.test(String(body.accent || ""))
       ? String(body.accent).toLowerCase()
       : "";
     if (!artist || artist.length >= 120 || (kind === "album" && (!album || album.length >= 120))) {
@@ -700,6 +702,7 @@ async function artworkAction(body, session, used, res, role) {
           key: { stringValue: key },
           url: { stringValue: url },
           format: { stringValue: isGif ? "gif" : "png" },
+          ...(logoStyle ? { style: { stringValue: "logo" } } : {}),
           status: { stringValue: "pending" },
           likes: { integerValue: "0" },
           createdAt: { timestampValue: new Date().toISOString() },
@@ -718,7 +721,7 @@ async function artworkAction(body, session, used, res, role) {
     const createdDoc = await created.json();
     const docId = String(createdDoc.name || "").split("/").pop();
     if (docId) {
-      await notifyArtwork(docId, { kind, artist, album, url, accent, width: dims.width, height: dims.height, uname: session.name });
+      await notifyArtwork(docId, { kind, artist, album, url, accent, style: logoStyle ? "logo" : "", width: dims.width, height: dims.height, uname: session.name });
     }
     res.status(200).json({ ok: true });
     return;

@@ -805,7 +805,8 @@ fun DetailScreen(
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
-                        playColor = appleArt?.keyColor?.let { Color(it) },
+                        playColor = signature?.takeIf { it.framed }?.accent?.let { Color(it) }
+                            ?: appleArt?.keyColor?.let { Color(it) },
                     )
                     }
                 }
@@ -841,7 +842,7 @@ fun DetailScreen(
             val hasStats = isArtist &&
                 (page.subscriberCountText != null || page.monthlyListenerCount != null)
             // The header holds Apple's logo here, so the ink goes at the foot of the page instead.
-            val aboutSignature = if (isArtist && appleArt?.logoUrl != null) signature else null
+            val aboutSignature = if (isArtist && appleArt?.logoUrl != null && signature?.framed != true) signature else null
             val showAbout = (!description.isNullOrBlank() &&
                 (page.type == BrowseType.ALBUM || isArtist)) || hasStats || aboutSignature != null
             fun LazyListScope.aboutItem() {
@@ -1818,7 +1819,9 @@ private fun ArtistHeader(
 ) {
     Box(Modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(artHeight + HEADER_DROP - ARTIST_HEADER_LIFT))
-        val logoUrl = appleArt?.logoUrl
+        // An Apple Music style upload replaces Apple's own title logo.
+        val framedSignature = signature?.framed == true
+        val logoUrl = appleArt?.logoUrl?.takeIf { !framedSignature }
         // Secondary provider: drawn only when Apple has no title logo.
         val signatureUrl = signature?.imageUrl.takeIf { logoUrl == null }
         val imageUrl = logoUrl ?: signatureUrl
@@ -1844,7 +1847,7 @@ private fun ArtistHeader(
             // Scanned paper (jpeg/png) goes through the ink transformation
             // (white paper to transparency, strokes to white); vectors are
             // tinted at draw time instead.
-            val isSignatureScan = logoUrl == null && signature != null && !isSignatureSvg
+            val isSignatureScan = logoUrl == null && signature != null && !isSignatureSvg && !framedSignature
             val aspect = (if (logoUrl != null) appleArt?.logoAspect else signature?.aspect)
                 ?.coerceIn(0.4f, 6f) ?: 1f
             // Remembered, and at the size the URL already names: nothing about the
@@ -1877,7 +1880,7 @@ private fun ArtistHeader(
             // photograph it is meant to sit on. A signature is a panoramic ink
             // strip and reads best smaller than a title logo.
             val isSignature = logoUrl == null && signature != null
-            val sizeFactor = if (isSignature) SIGNATURE_SCALE else 1f
+            val sizeFactor = if (isSignature && !framedSignature) SIGNATURE_SCALE else 1f
             val maxLogoHeight = artHeight * ARTIST_LOGO_MAX_HEIGHT * sizeFactor
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).enterReveal(500),
@@ -1901,18 +1904,22 @@ private fun ArtistHeader(
                     }
                 },
                 modifier = Modifier
-                    .padding(top = 14.dp, bottom = if (isSignature) 6.dp else 20.dp)
+                    .padding(top = 14.dp, bottom = if (framedSignature) 14.dp else if (isSignature) 6.dp else 20.dp)
                     // Sized from the incoming width in layout rather than through a
                     // BoxWithConstraints, which would subcompose the image.
                     .layout { measurable, constraints ->
-                        val widest = constraints.maxWidth * ARTIST_LOGO_WIDTH * sizeFactor
+                        val widest = if (framedSignature) {
+                            constraints.maxWidth.toFloat()
+                        } else {
+                            constraints.maxWidth * ARTIST_LOGO_WIDTH * sizeFactor
+                        }
                         val height = minOf(widest / aspect, maxLogoHeight.toPx()).roundToInt()
                         val width = (height * aspect).roundToInt()
                         val placeable = measurable.measure(Constraints.fixed(width, height))
                         layout(width, height) { placeable.place(0, 0) }
                     },
             )
-            if (isSignature && logoShown) {
+            if (isSignature && !framedSignature && logoShown) {
                 SignedByCaption(
                     name = page.title,
                     palette = palette,

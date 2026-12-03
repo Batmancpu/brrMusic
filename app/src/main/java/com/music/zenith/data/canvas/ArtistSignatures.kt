@@ -29,6 +29,10 @@ data class ArtistSignature(
     val aspect: Float,
     /** Lowercased asset format (`svg`, `png`, …); "" when unknown. */
     val format: String = "",
+    /** Apple Music style logo upload: a pre-framed 16:9 canvas, drawn like an album logo, no "Signed by". */
+    val framed: Boolean = false,
+    /** Manual button colour (opaque ARGB) set on the web; null means none. */
+    val accent: Int? = null,
 )
 
 /**
@@ -43,6 +47,7 @@ object ArtistSignatureRepository {
     private const val CACHE_SIZE = 64
     private const val MISS_TTL_MS = 3 * 60 * 1000L
     const val MAX_BASE_URL_LENGTH = 500
+    private val ACCENT_HEX = Regex("^#[0-9a-fA-F]{6}$")
 
     /** Rebuilt at runtime; must match the APP_KEY secret on the signature Worker. */
     private val APP_KEY: String by lazy { com.music.zenith.ui.performance.FrameTuning.budget() }
@@ -172,6 +177,9 @@ object ArtistSignatureRepository {
                     imageUrl = url,
                     aspect = extractAspect(sig),
                     format = extractFormat(sig, url),
+                    framed = sig.optString("style") == "logo",
+                    accent = sig.optString("accent").takeIf { ACCENT_HEX.matches(it) }
+                        ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() },
                 )
             }
         }

@@ -214,6 +214,8 @@
   .apRow i { flex: none; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(255,255,255,0.15); }
   .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: var(--accText, #111); background: var(--acc, #fff); }
   .accInput { width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; }
+  #artBox.sigLogo .apMeta, #artBox.sigLogo .apRow { display: none; }
+  #artBox.sigLogo .apCred { padding-bottom: calc(var(--u) * 20); }
   #artBox:has(#artPreview[hidden]) .sigPrev { display: none; }
   .sigPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
   .sgPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; border-radius: 18px; overflow: hidden; color: #fff; }
@@ -296,7 +298,7 @@
         </label>
         <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
         <div class="appPrev">
-          <div class="apTitle">App preview (rough). Keep the logo above the red band so it does not touch the artist name.</div>
+          <div id="apTitleText" class="apTitle">App preview (rough). Keep the logo above the red band so it does not touch the artist name.</div>
           <div id="apPhone" class="apPhone">
             <div id="apBox" class="apBox">
               <div id="apIn" class="apIn"><canvas id="apCv"></canvas><img id="apGif" alt="" hidden></div>
@@ -318,6 +320,7 @@
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
       <div id="artOpts" class="optCard" hidden>
         <div class="optRow"><span>Preview</span><div id="bgChips" class="chips"><button type="button" data-bg="bgDark">Dark</button><button type="button" data-bg="bgCheck" class="on">Checker</button><button type="button" data-bg="bgLight">Light</button></div></div>
+        <div id="sigStyleRow" class="optRow" hidden><span>Apple Music style (logo)</span><div class="chips"><button id="sigLogoBtn" type="button">Off</button></div></div>
         <label class="optRow keyRow" hidden><span>Remove background</span><input id="optBg" type="checkbox" checked></label>
         <label class="optRow keyRow" hidden><span>Strength</span><input id="optTol" type="range" min="0" max="100" value="35"></label>
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
@@ -742,6 +745,12 @@ async function readClipboardInfo() {
 
 let info = null;
 let kind = "canvas";
+let sigLogo = false;
+const framed = (k) => k === "album" || (k === "signature" && sigLogo);
+const sigStyle = () => (kind === "signature" && sigLogo ? "logo" : "");
+const AP_TITLE_ALBUM = "App preview (rough). Keep the logo above the red band so it does not touch the artist name.";
+const AP_TITLE_LOGO = "App preview (rough): Apple Music style. The logo sits directly above the artist name, with no \"Signed by\" text. Keep it above the red band.";
+const SIG_LOGO_HINT = "Apple Music style: upload the artist's logo itself, not a signature. A solid background is removed automatically; a transparent PNG works best. Zoom, move, center, set a custom color or (admin) use a GIF, same as album logos.";
 
 const ART_RULES = {
   signature: { minW: 150, maxW: 2400, minH: 40, maxH: 1600, minAspect: 0.8, maxAspect: 10 },
@@ -823,6 +832,11 @@ function resetUpload() {
 function applyKind(next) {
   if (next === kind) return;
   kind = next;
+  sigLogo = false;
+  $("sigLogoBtn").classList.remove("on");
+  $("sigLogoBtn").textContent = "Off";
+  $("artBox").classList.remove("sigLogo");
+  $("apTitleText").textContent = AP_TITLE_ALBUM;
   const ui = KIND_UI[next];
   const art = next !== "canvas";
   for (const b of document.querySelectorAll("#seg button")) b.classList.toggle("on", b.dataset.kind === next);
@@ -834,7 +848,8 @@ function applyKind(next) {
   $("artRules").hidden = !art;
   $("artRules").textContent = art ? ui.hint : "";
   $("artOpts").hidden = !art;
-  $("accRow").hidden = next !== "album";
+  $("accRow").hidden = !framed(next);
+  $("sigStyleRow").hidden = next !== "signature";
   for (const row of document.querySelectorAll(".keyRow")) row.hidden = !art;
   $("keyNote").textContent = "";
   $("artDropText").textContent = art ? ui.drop : "";
@@ -1061,9 +1076,9 @@ async function svgImage(file) {
 }
 
 async function processArtwork(file, forKind) {
-  const srcKey = [file.name, file.size, file.lastModified, forKind, artBgState.on, artBgState.tol, artBgState.holes].join("|");
-  if (forKind === "album" && artSrc && srcKey === artSrcKey) return composeArt();
-  if (forKind === "signature" && sigSrc && srcKey === sigKey) return composeSig();
+  const srcKey = [file.name, file.size, file.lastModified, forKind, framed(forKind), artBgState.on, artBgState.tol, artBgState.holes].join("|");
+  if (framed(forKind) && artSrc && srcKey === artSrcKey) return composeArt();
+  if (forKind === "signature" && !framed(forKind) && sigSrc && srcKey === sigKey) return composeSig();
   const img = isSvg(file) ? await svgImage(file) : await readImage(file);
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
@@ -1085,7 +1100,7 @@ async function processArtwork(file, forKind) {
   const cropped = cropToInk(cv);
   if (!cropped) throw new Error("empty");
   if (cropped.coverage < 0.004) throw new Error("sparse");
-  if (forKind === "album") {
+  if (framed(forKind)) {
     artSrc = cropped.canvas;
     artSrcKey = srcKey;
     return composeArt();
@@ -1143,9 +1158,10 @@ $("artFile").onchange = async () => {
   if (!file) { setArtPreview(null); return; }
   $("status").textContent = "Processing...";
   try {
-    const out = forKind === "album" && isGif(file) ? await gifInfo(file) : await processArtwork(file, forKind);
-    if (forKind !== kind) return;
-    if (forKind !== "album") {
+    const wasFramed = framed(forKind);
+    const out = wasFramed && isGif(file) ? await gifInfo(file) : await processArtwork(file, forKind);
+    if (forKind !== kind || wasFramed !== framed(kind)) return;
+    if (!wasFramed) {
       setArtPreview(out.blob);
       if (forKind === "signature") showSigEdit(out);
     } else {
@@ -1188,7 +1204,7 @@ $("optHoles").onchange = () => { artBgState.holes = $("optHoles").checked; repro
 // Manual album accent: when on, the app uses this colour for the play button
 // and tints instead of the colour read from the logo (PNG, SVG and GIF alike).
 function accentValue() {
-  return kind === "album" && $("optAccentOn").checked ? $("optAccent").value.toLowerCase() : "";
+  return framed(kind) && $("optAccentOn").checked ? $("optAccent").value.toLowerCase() : "";
 }
 function applyAccent() {
   $("accPick").hidden = !$("optAccentOn").checked;
@@ -1206,6 +1222,32 @@ function applyAccent() {
 }
 $("optAccentOn").onchange = applyAccent;
 $("optAccent").oninput = applyAccent;
+
+// Apple Music style for signatures: the upload is a logo on the same 16:9
+// frame as an album logo (zoom, move, center, custom color, GIF for admins).
+function setSigStyle(on) {
+  sigLogo = on;
+  const btn = $("sigLogoBtn");
+  btn.classList.toggle("on", on);
+  btn.textContent = on ? "On" : "Off";
+  $("artBox").classList.toggle("sigLogo", on);
+  $("apTitleText").textContent = on ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
+  $("artRules").textContent = on ? SIG_LOGO_HINT : KIND_UI.signature.hint;
+  $("accRow").hidden = !framed(kind);
+  $("optAccentOn").checked = false;
+  applyAccent();
+  sigZoom = 1;
+  artView.x = 0;
+  artView.y = 0;
+  artView.z = 1;
+  $("optZoom").value = 100;
+  $("keyNote").textContent = "";
+  picked = null;
+  updateSend();
+  if ($("artFile").files[0]) $("artFile").onchange();
+  else $("checks").innerHTML = "";
+}
+$("sigLogoBtn").onclick = () => setSigStyle(!sigLogo);
 
 // Album logo placement: the ink image sits on a fixed 16:9 transparent frame
 // that the user pans and zooms; the frame is what gets baked into the PNG.
@@ -1561,7 +1603,7 @@ function showArtStage(gif) {
 }
 
 function setArtZoom(z) {
-  if (kind === "signature") {
+  if (kind === "signature" && !framed(kind)) {
     sigZoom = Math.min(1, Math.max(0.3, z));
     $("optZoom").value = Math.round(sigZoom * 100);
     reprocessArt();
@@ -1638,14 +1680,15 @@ async function sendArtwork() {
   $("send").disabled = true;
   $("status").textContent = "Uploading...";
   try {
-    const name = await uploadVideo(picked.blob, kind, picked.gif);
+    const name = await uploadVideo(picked.blob, kind, picked.gif, sigStyle());
     await api("upload", {
       action: "submit",
       kind,
       name,
       artist: info.artist,
       album: kind === "album" ? info.album : "",
-      accent: accentValue()
+      accent: accentValue(),
+      style: sigStyle()
     });
     $("status").textContent = "";
     info = null;
@@ -1768,8 +1811,8 @@ function inspect(file) {
   });
 }
 
-async function uploadVideo(file, kind, gif) {
-  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : "png" } : { action: "ticket" });
+async function uploadVideo(file, kind, gif, style) {
+  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : "png", style: style || "" } : { action: "ticket" });
   if (DEV && ticket.name === "dev.mp4") return ticket.name;
   if (!ticket.uploadUrl || !ticket.name) throw new Error("upload permission was not granted");
   const prog = $("prog");
