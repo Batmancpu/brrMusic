@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try { if (window.top !== window.self && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.top.location = window.location.href; } catch (e) {}</script>
 <title>Zenith Canvas</title>
 <style>
@@ -231,6 +231,14 @@
   .sgCol { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; }
   .sgCol img { display: block; max-width: none; margin: calc(var(--u) * 14) 0 calc(var(--u) * 6); }
   .sgCap { margin-bottom: calc(var(--u) * 20); font-size: calc(var(--u) * 14); opacity: 0.8; }
+  .apLookup { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--muted); background: var(--card); }
+  .apLookup button { flex: none; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--accent); background: var(--card2); }
+  .apHero { display: none; }
+  #artBox.apple .apPhone, #artBox.apple .sgPhone { position: relative; background: var(--apWash); }
+  #artBox.apple .sgArt { background: none; }
+  #artBox.apple .apHero { display: block; position: absolute; left: 0; top: 0; z-index: 0; width: 100%; height: calc(var(--u) * 379); background: var(--apHero) center top / cover no-repeat; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
+  #artBox.apple .apPhone > :not(.apHero) { position: relative; z-index: 1; }
+  #artBox.apple .apActs i { background: var(--apElev); }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
@@ -305,9 +313,11 @@
           <span class="swap">Change image</span>
         </label>
         <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+        <div id="apLookup" class="apLookup" hidden><span id="apLookupText"></span><button id="apNext" type="button" hidden>Not this artist?</button></div>
         <div class="appPrev">
           <div id="apTitleText" class="apTitle">App preview (rough). Keep the logo above the red band so it does not touch the artist name.</div>
           <div id="apPhone" class="apPhone">
+            <div class="apHero"></div>
             <div id="apBox" class="apBox">
               <div id="apIn" class="apIn"><canvas id="apCv"></canvas><img id="apGif" alt="" hidden></div>
             </div>
@@ -325,6 +335,7 @@
           <div class="apTitle">App preview (rough): artist page header. Zoom below 100% makes the signature smaller.</div>
           <div id="sgPhone" class="sgPhone">
             <div class="sgArt">
+              <div class="apHero"></div>
               <div class="sgCol"><img id="sgImg" alt=""><div id="sgCap" class="sgCap">Signed by Artist</div></div>
             </div>
           </div>
@@ -757,6 +768,10 @@ async function readClipboardInfo() {
 }
 
 let info = null;
+// Apple Music's art for the pasted artist: { idx, candidates, art }. Drives the
+// app-style preview (hero photo, page colour, button colour).
+let apple = null;
+let appleRun = 0;
 let kind = "canvas";
 let sigLogo = false;
 const framed = (k) => k === "album" || (k === "signature" && sigLogo);
@@ -1222,7 +1237,7 @@ function accentValue() {
 function applyAccent() {
   $("accPick").hidden = !$("optAccentOn").checked;
   const phone = $("apPhone");
-  const hex = accentValue();
+  const hex = accentValue() || appleKeyHex();
   if (hex) {
     const n = parseInt(hex.slice(1), 16);
     const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -1808,6 +1823,7 @@ function updateSend() {
 }
 
 function renderInfo() {
+  if (!info) clearApple();
   const rows = [["iSong", info && info.song], ["iArtist", info && info.artist], ["iAlbum", info && info.album]];
   for (const [id, value] of rows) {
     const el = $(id);
@@ -1825,10 +1841,126 @@ $("paste").onclick = async () => {
   }
   info = kind === "signature" ? { ...parsed, artist: primaryArtist(parsed.artist) } : parsed;
   renderInfo();
+  if (kind === "signature") loadApple(info.artist);
   $("status").textContent = "Song info pasted successfully.";
 };
 
 
+
+// Apple Music art for the pasted artist, read the way the app reads it, so the
+// preview below matches the app's artist page: hero photo, page colour (the app's
+// own HSL rules, dark theme) and the colour Apple fills the play button with.
+function hexRgb(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  let h = 0, s = 0;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [h, s, l];
+}
+function hslHex(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const m = l - c / 2;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h / 60) % 6];
+  return "#" + rgb.map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+}
+function adaptSat(s, min, max) {
+  return s < 0.12 ? s : Math.min(max, Math.max(min, s));
+}
+function withHsl(hex, sat, light) {
+  const [h, s, l] = rgbHsl(...hexRgb(hex));
+  return hslHex(h, Math.min(1, Math.max(0, sat(s))), Math.min(1, Math.max(0, light(l))));
+}
+function applePalette(art) {
+  return {
+    wash: withHsl(art.bg, (s) => adaptSat(s, 0.18, 0.58), (l) => Math.min(0.24, Math.max(0.14, l))),
+    elevated: withHsl(art.bg, (s) => adaptSat(s, 0.20, 0.62), () => 0.22),
+    accent: art.key || withHsl(art.accent, (s) => adaptSat(s, 0.55, 1), (l) => Math.min(0.78, Math.max(0.62, l)))
+  };
+}
+function appleKeyHex() {
+  return apple && apple.art ? applePalette(apple.art).accent : "";
+}
+
+function clearApple() {
+  appleRun++;
+  apple = null;
+  const box = $("artBox");
+  box.classList.remove("apple");
+  for (const k of ["--apHero", "--apWash", "--apElev"]) box.style.removeProperty(k);
+  $("apLookup").hidden = true;
+  applyAccent();
+}
+
+function paintApple() {
+  const box = $("artBox");
+  const row = $("apLookupText");
+  const cand = apple.candidates[apple.idx];
+  const more = apple.candidates.length > 1;
+  $("apLookup").hidden = false;
+  $("apNext").hidden = !more;
+  if (!apple.art) {
+    box.classList.remove("apple");
+    row.textContent = "No Apple Music art found for " + (info && info.artist) + ". The preview stays plain.";
+    applyAccent();
+    return;
+  }
+  const pal = applePalette(apple.art);
+  box.style.setProperty("--apHero", "url(" + JSON.stringify(apple.art.hero) + ")");
+  box.style.setProperty("--apWash", pal.wash);
+  box.style.setProperty("--apElev", pal.elevated);
+  box.classList.add("apple");
+  row.textContent = "Apple Music: " + cand.name + (cand.genre ? " · " + cand.genre : "") +
+    (more ? " (" + (apple.idx + 1) + " of " + apple.candidates.length + ")" : "");
+  applyAccent();
+  updateAppPreview();
+}
+
+async function loadApple(name, id) {
+  const run = ++appleRun;
+  $("apLookup").hidden = false;
+  $("apLookupText").textContent = "Loading " + name + " from Apple Music...";
+  $("apNext").hidden = true;
+  try {
+    const res = await fetch("/api/apple-artist?name=" + encodeURIComponent(name) + (id ? "&id=" + id : ""));
+    const data = await res.json();
+    if (run !== appleRun) return;
+    if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+    apple = data;
+    paintApple();
+  } catch (error) {
+    if (run !== appleRun) return;
+    apple = { idx: 0, candidates: [], art: null };
+    paintApple();
+  }
+}
+
+$("apNext").onclick = () => {
+  if (!apple || apple.candidates.length < 2 || !info) return;
+  const next = (apple.idx + 1) % apple.candidates.length;
+  loadApple(info.artist, apple.candidates[next].id);
+};
+
+// The preview needs the artist, so the signature picture is chosen only after
+// the song info is pasted from the app.
+$("artDrop").addEventListener("click", (ev) => {
+  if (kind !== "signature" || info) return;
+  ev.preventDefault();
+  $("status").textContent = "Paste the song info from the app first. The preview loads the artist's Apple Music page.";
+  $("paste").scrollIntoView({ block: "center", behavior: "smooth" });
+});
 
 function inspect(file) {
   return new Promise((resolve) => {
