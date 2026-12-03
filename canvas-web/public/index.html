@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net https://*.apple.com https://*.mzstatic.com; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try { if (window.top !== window.self && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.top.location = window.location.href; } catch (e) {}</script>
 <title>Zenith Canvas</title>
 <style>
@@ -200,7 +200,8 @@
   #artGrid::before, #artGrid::after { content: ""; position: absolute; left: 0; right: 0; height: 8%; background: rgba(250,88,106,0.22); }
   #artGrid::before { top: 0; }
   #artGrid::after { bottom: 0; }
-  #artBox:has(#artStage[hidden]) .appPrev { display: none; }
+  #artBox:not(.hasInfo):has(#artStage[hidden]) .appPrev { display: none; }
+  #artBox.hasInfo:not(.frm) .appPrev { display: none; }
   .appPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
   .apTitle { margin-bottom: 8px; font-size: 13px; color: var(--muted); }
   #artGrid::before { display: none; }
@@ -224,7 +225,8 @@
   .apActs i svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .apActs b { flex: none; width: calc(var(--u) * 70); height: calc(var(--u) * 70); border-radius: 50%; display: grid; place-items: center; color: var(--accText, #111); background: var(--acc, #fff); }
   .apActs b svg { width: 40%; height: 40%; fill: currentColor; }
-  #artBox:has(#artPreview[hidden]) .sigPrev { display: none; }
+  #artBox:not(.hasInfo):has(#artPreview[hidden]) .sigPrev { display: none; }
+  #artBox.hasInfo.frm .sigPrev { display: none; }
   .sigPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
   .sgPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; border-radius: 18px; overflow: hidden; color: #fff; }
   .sgArt { position: relative; height: calc(var(--u) * 379); background: linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%), linear-gradient(180deg, #8a7a9c 0%, #5b4a66 55%, #2a2030 100%); }
@@ -239,6 +241,32 @@
   #artBox.apple .apHero { display: block; position: absolute; left: 0; top: 0; z-index: 0; width: 100%; height: calc(var(--u) * 379); background: var(--apHero) center top / cover no-repeat; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
   #artBox.apple .apPhone > :not(.apHero) { position: relative; z-index: 1; }
   #artBox.apple .apActs i { background: var(--apElev); }
+  .apPhone, .sgPhone { position: relative; height: calc(var(--u) * 780); }
+  .sgPhone { background: #231a2c; }
+  .apFill { margin-top: calc(var(--u) * 14); padding: 0 calc(var(--u) * 16); text-align: left; }
+  .apCard { display: flex; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 12); border-radius: calc(var(--u) * 24); background: var(--apElev, rgba(255,255,255,0.1)); }
+  .apCard i { flex: none; width: calc(var(--u) * 96); height: calc(var(--u) * 96); border-radius: calc(var(--u) * 12); background: rgba(255,255,255,0.18); }
+  .apCard span, .apSong span, .apMini span { flex: 1; display: grid; gap: calc(var(--u) * 8); }
+  .apCard b, .apSong b, .apMini b { display: block; height: calc(var(--u) * 11); border-radius: 6px; background: rgba(255,255,255,0.2); }
+  .apCard b:nth-child(2) { width: 55%; height: calc(var(--u) * 16); background: rgba(255,255,255,0.32); }
+  .apCard b:nth-child(3), .apSong b:nth-child(2) { width: 40%; }
+  .apMini b { width: 45%; }
+  .apSec { margin: calc(var(--u) * 22) 0 calc(var(--u) * 10); font-size: calc(var(--u) * 22); font-weight: 600; }
+  .apSong { display: flex; align-items: center; gap: calc(var(--u) * 12); margin-bottom: calc(var(--u) * 12); }
+  .apSong i { flex: none; width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: calc(var(--u) * 8); background: rgba(255,255,255,0.18); }
+  #artBox .apOv, #artBox.apple .apPhone > .apOv { position: absolute; left: 0; right: 0; z-index: 3; }
+  .apTop { top: calc(var(--u) * 34); display: flex; justify-content: space-between; padding: 0 calc(var(--u) * 16); pointer-events: none; }
+  .apBack, .apShare { height: calc(var(--u) * 43); border-radius: 999px; display: flex; align-items: center; color: var(--acc, #fff); background: var(--apElev, rgba(255,255,255,0.18)); }
+  .apBack { width: calc(var(--u) * 43); justify-content: center; }
+  .apShare { width: calc(var(--u) * 100); justify-content: space-between; padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 24); }
+  .apShare em { width: calc(var(--u) * 28); height: calc(var(--u) * 28); border-radius: 50%; background: rgba(255,255,255,0.35); }
+  .apTop svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .apDock { bottom: calc(var(--u) * 14); padding: 0 calc(var(--u) * 12); }
+  .apMini { display: flex; align-items: center; gap: calc(var(--u) * 10); height: calc(var(--u) * 50); margin-bottom: calc(var(--u) * 8); padding: 0 calc(var(--u) * 12); border-radius: calc(var(--u) * 25); background: rgba(10,10,14,0.82); }
+  .apMini i { flex: none; width: calc(var(--u) * 34); height: calc(var(--u) * 34); border-radius: calc(var(--u) * 6); background: rgba(255,255,255,0.2); }
+  .apNav { display: flex; align-items: center; justify-content: space-between; height: calc(var(--u) * 54); padding: 0 calc(var(--u) * 28); border-radius: calc(var(--u) * 27); background: rgba(10,10,14,0.82); }
+  .apNav i { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: calc(var(--u) * 7); background: rgba(255,255,255,0.25); }
+  .apHero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
@@ -772,6 +800,75 @@ let info = null;
 // app-style preview (hero photo, page colour, button colour).
 let apple = null;
 let appleRun = 0;
+let heroVideo = "";
+
+// Full-screen app mock around the preview: back and share buttons on top, filler
+// content, mini player and tab bar below, so the page reads like the app.
+const PHONE_TOP = '<div class="apOv apTop"><i class="apBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></i>' +
+  '<span class="apShare"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7"/></svg><em></em></span></div>';
+const PHONE_FILL = '<div class="apFill"><div class="apCard"><i></i><span><b></b><b></b><b></b></span></div>' +
+  '<div class="apSec">Top songs</div>' +
+  '<div class="apSong"><i></i><span><b></b><b></b></span></div>'.repeat(4) + '</div>' +
+  '<div class="apOv apDock"><div class="apMini"><i></i><span><b></b><b></b></span></div>' +
+  '<div class="apNav"><i></i><i></i><i></i><i></i></div></div>';
+for (const ph of [$("apPhone"), $("sgPhone")]) {
+  ph.insertAdjacentHTML("afterbegin", PHONE_TOP);
+  ph.insertAdjacentHTML("beforeend", PHONE_FILL);
+}
+
+function fitPhones() {
+  for (const id of ["apPhone", "sgPhone"]) {
+    const ph = $(id);
+    const u = ph ? ph.clientWidth / 360 : 0;
+    if (u) ph.style.setProperty("--u", u + "px");
+  }
+}
+window.addEventListener("resize", fitPhones);
+
+function videoUrlOk(u) {
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" && /(^|\.)(apple\.com|mzstatic\.com)$/.test(x.hostname);
+  } catch (e) {
+    return false;
+  }
+}
+
+// Apple's looping artist clip (HLS), drawn over the still photo. Only browsers
+// that play HLS natively get it; the others keep the still picture.
+function syncVideo() {
+  const ok = !!heroVideo && !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
+  for (const h of document.querySelectorAll("#artBox .apHero")) {
+    const cur = h.querySelector("video");
+    const want = ok && h.offsetParent !== null;
+    if (!want) { if (cur) cur.remove(); continue; }
+    if (cur && cur.dataset.src === heroVideo) continue;
+    if (cur) cur.remove();
+    const v = document.createElement("video");
+    v.muted = true;
+    v.loop = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.dataset.src = heroVideo;
+    v.src = heroVideo;
+    v.onerror = () => v.remove();
+    h.appendChild(v);
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+}
+
+// Shows the preview as soon as the song info is pasted, before any image is chosen.
+function syncPrev() {
+  const box = $("artBox");
+  const name = (info && info.artist) || "Artist";
+  box.classList.toggle("hasInfo", !!(info && info.artist));
+  box.classList.toggle("frm", framed(kind));
+  $("apCred").textContent = name;
+  $("sgCap").textContent = "Signed by " + name;
+  fitPhones();
+  syncVideo();
+}
 let kind = "canvas";
 let sigLogo = false;
 const framed = (k) => k === "album" || (k === "signature" && sigLogo);
@@ -1236,16 +1333,20 @@ function accentValue() {
 }
 function applyAccent() {
   $("accPick").hidden = !$("optAccentOn").checked;
-  const phone = $("apPhone");
+  const phones = [$("apPhone"), $("sgPhone")];
   const hex = accentValue() || appleKeyHex();
   if (hex) {
     const n = parseInt(hex.slice(1), 16);
     const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-    phone.style.setProperty("--acc", hex);
-    phone.style.setProperty("--accText", lum < 0.55 ? "#fff" : "#111");
+    for (const phone of phones) {
+      phone.style.setProperty("--acc", hex);
+      phone.style.setProperty("--accText", lum < 0.55 ? "#fff" : "#111");
+    }
   } else {
-    phone.style.removeProperty("--acc");
-    phone.style.removeProperty("--accText");
+    for (const phone of phones) {
+      phone.style.removeProperty("--acc");
+      phone.style.removeProperty("--accText");
+    }
   }
 }
 $("optAccentOn").onchange = applyAccent;
@@ -1279,6 +1380,7 @@ function setSigStyle(on) {
   btn.classList.toggle("on", on);
   btn.textContent = on ? "On" : "Off";
   $("artBox").classList.toggle("sigLogo", on);
+  syncPrev();
   $("apTitleText").textContent = on ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
   $("artRules").textContent = on ? SIG_LOGO_HINT : KIND_UI.signature.hint;
   $("accRow").hidden = !framed(kind);
@@ -1830,6 +1932,7 @@ function renderInfo() {
     el.textContent = value || (info && id === "iAlbum" ? "-" : "Not pasted yet");
     el.classList.toggle("empty", !value);
   }
+  syncPrev();
   updateSend();
 }
 
@@ -1915,6 +2018,8 @@ function appleKeyHex() {
 
 function clearApple() {
   appleRun++;
+  heroVideo = "";
+  syncVideo();
   apple = null;
   const box = $("artBox");
   box.classList.remove("apple");
@@ -1931,6 +2036,8 @@ function paintApple() {
   $("apLookup").hidden = false;
   $("apNext").hidden = !more;
   if (!apple.art) {
+    heroVideo = "";
+    syncVideo();
     const yt = ytFallback();
     if (yt) {
       box.style.setProperty("--apHero", "url(" + JSON.stringify(yt.hero) + ")");
@@ -1952,6 +2059,8 @@ function paintApple() {
   box.style.setProperty("--apWash", pal.wash);
   box.style.setProperty("--apElev", pal.elevated);
   box.classList.add("apple");
+  heroVideo = videoUrlOk(apple.art.videoUrl) ? apple.art.videoUrl : "";
+  syncVideo();
   row.textContent = "Apple Music: " + cand.name + (cand.genre ? " · " + cand.genre : "") +
     (more ? " (" + (apple.idx + 1) + " of " + apple.candidates.length + ")" : "");
   applyAccent();

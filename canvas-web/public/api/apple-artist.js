@@ -95,6 +95,7 @@ function parse(html) {
     logo: logoUrl,
     aspect: logoUrl ? logo.width / logo.height : 1,
     video: !!video,
+    videoUrl: video,
     bg,
     accent: hex(colours.textColor1) || bg,
     key: hex(header.keyColor)
