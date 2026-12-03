@@ -287,6 +287,10 @@
   .apNav { position: relative; width: calc(var(--u) * 259.5); height: calc(var(--u) * 56); padding: 0 calc(var(--u) * 24); border-radius: calc(var(--u) * 28); }
   .apNav i { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
   .apNav::after { content: ""; position: absolute; left: calc(100% + var(--u) * 8.5); top: 0; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(10,10,14,0.82); }
+  #artBox.apple .apHero { overflow: hidden; -webkit-mask-image: none; mask-image: none; }
+  .apHero::before { content: ""; position: absolute; inset: 0; background: var(--apHero) center top / cover no-repeat; filter: blur(calc(var(--u) * 28)); -webkit-mask-image: linear-gradient(180deg, transparent 55%, #000 85%); mask-image: linear-gradient(180deg, transparent 55%, #000 85%); }
+  .apHero:has(video)::before { display: none; }
+  .apHero::after { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: calc(var(--u) * -1); background: linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--apWash) 30%, transparent) 65%, color-mix(in srgb, var(--apWash) 72%, transparent) 82%, color-mix(in srgb, var(--apWash) 95%, transparent) 94%, var(--apWash) 100%); }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
