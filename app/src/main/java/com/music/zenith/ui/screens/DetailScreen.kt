@@ -432,6 +432,8 @@ fun DetailScreen(
     reorder: (@Composable (ArtworkPalette) -> Unit)? = null,
     /** Membuka popup tambah lagu. Hanya diberikan untuk playlist milik akun; null menyembunyikan tombolnya. */
     onAddSongs: (() -> Unit)? = null,
+    /** Mengetuk chip transisi di halaman mix: daftar lagu dan indeks lagu keluar. Null membuat chip hanya tampilan. */
+    onEditMixTransition: ((List<Song>, Int) -> Unit)? = null,
 ) {
     val mixPage = rememberMixPageState(page)
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
@@ -1021,7 +1023,12 @@ fun DetailScreen(
                             },
                         )
                         if (mixPage.active && query.isBlank() && position < matches.lastIndex) {
-                            MixTransitionChip(song, matches[position + 1].value, palette)
+                            MixTransitionChip(
+                                out = song,
+                                inn = matches[position + 1].value,
+                                palette = palette,
+                                onClick = onEditMixTransition?.let { edit -> { edit(queue, position) } },
+                            )
                         }
                         if (position < matches.lastIndex) {
                             HorizontalDivider(

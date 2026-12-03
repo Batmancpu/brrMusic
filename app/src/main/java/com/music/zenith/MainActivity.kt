@@ -3832,6 +3832,12 @@ private fun ZenithApp(
                                     viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
                                 },
                                 onAddSuggested = { song -> viewModel.addSuggestedSong(page.browseId, song) },
+                                onEditMixTransition = { songs, index ->
+                                    // Lagu keluar jadi lagu aktif, lagu masuk jadi berikutnya, lalu editor dibuka di atas player.
+                                    playDetailSongs(songs, index)
+                                    showNowPlaying = true
+                                    MixViewRequest.open = true
+                                },
                                 onAddSongs = if (localPlaylists.any { it.browseId == page.browseId }) {
                                     {
                                         // Kept on this device: same popup, picks go to the local store.

@@ -178,7 +178,12 @@ internal fun MixTrackMeta(song: Song, state: MixPageState, palette: ArtworkPalet
 
 /** Chip di antara dua lagu yang menunjukkan gaya transisinya (Auto bila belum diatur). */
 @Composable
-internal fun MixTransitionChip(out: Song, inn: Song, palette: ArtworkPalette) {
+internal fun MixTransitionChip(
+    out: Song,
+    inn: Song,
+    palette: ArtworkPalette,
+    onClick: (() -> Unit)? = null,
+) {
     val configs by AppSettings.mixPairConfigs.collectAsStateWithLifecycle()
     val style = configs[mixPairKey(out.videoId, inn.videoId)]?.style ?: AutomixTransitionStyle.AUTO
     val label = stringResource(
@@ -198,6 +203,7 @@ internal fun MixTransitionChip(out: Song, inn: Song, palette: ArtworkPalette) {
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .background(palette.elevated)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
