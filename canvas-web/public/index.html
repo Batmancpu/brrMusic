@@ -313,7 +313,7 @@
   #maintBar { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 999; height: 12px; line-height: 12px; font-size: 9px; font-weight: 600; text-align: center; color: #fff; background: var(--accent); pointer-events: none; }
   .ctlOv { display: flex; flex-direction: column; text-align: left; color: #fff; border-radius: 18px; overflow: hidden; background: rgba(20,12,14,0.8); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 0 0 0.5px rgba(255,255,255,0.16), 0 10px 28px rgba(0,0,0,0.5); }
   #artBox .ctlOv, #artBox.apple .apPhone > .ctlOv, #artBox.apple .sgPhone > .ctlOv { position: absolute; z-index: 6; left: 10px; right: 10px; bottom: auto; }
-  #artBox .ctlOv.min, #artBox.apple .apPhone > .ctlOv.min, #artBox.apple .sgPhone > .ctlOv.min { left: auto; }
+  #artBox .ctlOv.min, #artBox.apple .apPhone > .ctlOv.min, #artBox.apple .sgPhone > .ctlOv.min { left: calc(var(--u) * 286); right: auto; bottom: calc(var(--u) * 21); width: calc(var(--u) * 56); height: calc(var(--u) * 56); }
   .ctlOv:has(#artOpts[hidden]) { display: none; }
   .ctlHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; font-size: 13px; }
   .ctlHead button { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(255,255,255,0.16); }
@@ -323,8 +323,9 @@
   .ctlOv .chips button { padding: 5px 10px; font-size: 12px; color: rgba(255,255,255,0.75); background: rgba(255,255,255,0.14); }
   .ctlOv .chips button.on { color: #fff; background: var(--accent); }
   .ctlOv .hexInput { width: 84px; }
-  .ctlOv.min { border-radius: 999px; }
-  .ctlOv.min .ctlHead { padding: 5px; }
+  .ctlOv.min { border-radius: 50%; background: rgba(10,10,14,0.82); box-shadow: none; }
+  .ctlOv.min .ctlHead { flex: 1; width: 100%; height: 100%; padding: 0; }
+  .ctlOv.min .ctlHead button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: transparent; }
   .ctlOv.min .ctlHead b, .ctlOv.min #artOpts { display: none; }
 </style>
 </head>
@@ -992,6 +993,7 @@ function placeCtl() {
   const ph = framed(kind) ? $("apPhone") : $("sgPhone");
   if (!ov || !ph) return;
   if (ov.parentElement !== ph) ph.appendChild(ov);
+  if (ov.classList.contains("min")) { ov.style.top = "auto"; ov.style.maxHeight = "none"; return; }
   const row = [...ph.querySelectorAll(".apRow, .apActs")].find((e) => e.offsetParent !== null);
   const top = row ? row.offsetTop + row.offsetHeight : ph.clientHeight * 0.47;
   ov.style.top = Math.round(top + 6) + "px";
@@ -999,7 +1001,9 @@ function placeCtl() {
 }
 $("ctlHide").onclick = () => {
   const min = $("ctlOv").classList.toggle("min");
-  $("ctlHide").textContent = min ? "Controls" : "Hide";
+  if (min) $("ctlHide").innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>';
+  else $("ctlHide").textContent = "Hide";
+  $("ctlHide").setAttribute("aria-label", min ? "Show controls" : "Hide controls");
   placeCtl();
 };
 if (window.ResizeObserver) {
