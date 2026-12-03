@@ -214,6 +214,9 @@
   .apRow i { flex: none; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(255,255,255,0.15); }
   .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: var(--accText, #111); background: var(--acc, #fff); }
   .accInput { width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; }
+  .accCtl { display: flex; align-items: center; gap: 8px; }
+  .hexInput { width: 98px; padding: 7px 10px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text); background: var(--card2); outline: none; }
+  .hexInput.bad { box-shadow: 0 0 0 1.5px var(--bad); }
   #artBox.sigLogo .apMeta, #artBox.sigLogo .apRow, #artBox.sigLogo .apCred { display: none; }
   .apActs { display: none; }
   #artBox.sigLogo .apActs { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 26); margin: calc(var(--u) * 14) 0 0; padding-bottom: calc(var(--u) * 28); }
@@ -336,7 +339,7 @@
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
         <div id="accRow" hidden>
           <label class="optRow"><span>Custom button color</span><input id="optAccentOn" type="checkbox"></label>
-          <label id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><input id="optAccent" class="accInput" type="color" value="#ffffff"></label>
+          <div id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><div class="accCtl"><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB" aria-label="Hex color"><input id="optAccent" class="accInput" type="color" value="#ffffff"></div></div>
         </div>
         <div id="artEdit" hidden>
           <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
@@ -1231,7 +1234,27 @@ function applyAccent() {
   }
 }
 $("optAccentOn").onchange = applyAccent;
-$("optAccent").oninput = applyAccent;
+function normHex(raw) {
+  let s = String(raw || "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(s)) s = s.split("").map((c) => c + c).join("");
+  return /^[0-9a-fA-F]{6}$/.test(s) ? "#" + s.toLowerCase() : "";
+}
+$("optAccent").oninput = () => {
+  $("optAccentHex").value = $("optAccent").value.toUpperCase();
+  $("optAccentHex").classList.remove("bad");
+  applyAccent();
+};
+$("optAccentHex").oninput = () => {
+  const hex = normHex($("optAccentHex").value);
+  $("optAccentHex").classList.toggle("bad", !hex);
+  if (!hex) return;
+  $("optAccent").value = hex;
+  applyAccent();
+};
+$("optAccentHex").onblur = () => {
+  $("optAccentHex").value = $("optAccent").value.toUpperCase();
+  $("optAccentHex").classList.remove("bad");
+};
 
 // Apple Music style for signatures: the upload is a logo on the same 16:9
 // frame as an album logo (zoom, move, center, custom color, GIF for admins).
