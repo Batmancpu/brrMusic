@@ -584,7 +584,8 @@ private fun GlassNowPlaying(
                     // Glyph centres 44dp apart, as Apple's are.
                     Spacer(Modifier.width(4.dp))
                     MiniPlayerNextButton(
-                        tint = contentColor.copy(alpha = if (controlsLocked) 0.3f else 1f),
+                        tint = (PageChromeAccent.active ?: contentColor)
+                            .copy(alpha = if (controlsLocked) 0.3f else 1f),
                         enabled = !controlsLocked,
                         slot = glyphSlot,
                         onClick = {
