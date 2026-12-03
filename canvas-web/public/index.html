@@ -763,7 +763,7 @@ const framed = (k) => k === "album" || (k === "signature" && sigLogo);
 const sigStyle = () => (kind === "signature" && sigLogo ? "logo" : "");
 const AP_TITLE_ALBUM = "App preview (rough). Keep the logo above the red band so it does not touch the artist name.";
 const AP_TITLE_LOGO = "App preview (rough): Apple Music style. The logo replaces the artist name and the shuffle, play and favorite buttons sit right below it. No \"Signed by\" text. Keep the logo above the red band.";
-const SIG_LOGO_HINT = "Apple Music style: upload the artist's logo itself, not a signature. A solid background is removed automatically; a transparent PNG works best. Zoom, move, center, set a custom color or (admin) use a GIF, same as album logos.";
+const SIG_LOGO_HINT = "Apple Music style: upload the artist's logo itself, not a signature. A solid background is removed automatically; a transparent PNG works best. Zoom, move, center or set a custom color, same as album logos.";
 
 const ART_RULES = {
   signature: { minW: 150, maxW: 2400, minH: 40, maxH: 1600, minAspect: 0.8, maxAspect: 10 },
