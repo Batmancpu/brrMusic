@@ -1905,6 +1905,7 @@ private fun ArtistHeader(
                 },
                 modifier = Modifier
                     .padding(top = 14.dp, bottom = if (framedSignature) 14.dp else if (isSignature) 6.dp else 20.dp)
+                    .then(if (framedSignature) Modifier.padding(horizontal = HEADER_GUTTER) else Modifier)
                     // Sized from the incoming width in layout rather than through a
                     // BoxWithConstraints, which would subcompose the image.
                     .layout { measurable, constraints ->
@@ -1913,10 +1914,22 @@ private fun ArtistHeader(
                         } else {
                             constraints.maxWidth * ARTIST_LOGO_WIDTH * sizeFactor
                         }
-                        val height = minOf(widest / aspect, maxLogoHeight.toPx()).roundToInt()
+                        val height = minOf(
+                            widest / aspect,
+                            if (framedSignature) ALBUM_GIF_MAX_HEIGHT_DP.dp.toPx() else maxLogoHeight.toPx(),
+                        ).roundToInt()
                         val width = (height * aspect).roundToInt()
                         val placeable = measurable.measure(Constraints.fixed(width, height))
-                        layout(width, height) { placeable.place(0, 0) }
+                        if (framedSignature) {
+                            // Same placement as an album logo: the frame's lower edge (minus its
+                            // bottom margin) sits on a fixed slot and the rest is drawn upward
+                            // over the photo, so the buttons below never move.
+                            val slot = ALBUM_LOGO_SLOT_DP.dp.toPx().roundToInt()
+                            val bottomEdge = (height * (1f - ALBUM_GIF_TRIM_BOTTOM)).roundToInt()
+                            layout(width, slot) { placeable.place(0, slot - bottomEdge) }
+                        } else {
+                            layout(width, height) { placeable.place(0, 0) }
+                        }
                     },
             )
             if (isSignature && !framedSignature && logoShown) {
