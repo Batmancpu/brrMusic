@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net https://*.apple.com https://*.mzstatic.com; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net https://*.apple.com https://*.mzstatic.com; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com https://*.apple.com https://*.mzstatic.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try { if (window.top !== window.self && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.top.location = window.location.href; } catch (e) {}</script>
 <title>Zenith Canvas</title>
 <style>
@@ -858,27 +858,72 @@ function videoUrlOk(u) {
   }
 }
 
-// Apple's looping artist clip (HLS), drawn over the still photo. Only browsers
-// that play HLS natively get it; the others keep the still picture.
+// Apple's looping artist clip (HLS), drawn over the still photo. Played through
+// hls.js where the browser has Media Source, natively otherwise (iOS Safari).
+const HLS_SRC = "https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.light.min.js";
+let hlsLib = null;
+function loadHls() {
+  if (!hlsLib) {
+    hlsLib = new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = HLS_SRC;
+      s.onload = () => resolve(window.Hls || null);
+      s.onerror = () => { s.remove(); hlsLib = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+  }
+  return hlsLib;
+}
+
+function dropVideo(v) {
+  if (v.hls) { v.hls.destroy(); v.hls = null; }
+  v.remove();
+}
+
+function playVideo(v) {
+  const p = v.play();
+  if (p && p.catch) p.catch(() => {});
+}
+
+async function attachVideo(v, url) {
+  const fail = (why) => {
+    console.warn("Artist video failed:", why);
+    if (v.isConnected) $("apLookupText").textContent = "Apple Music video could not play (" + why + "). Showing the still photo.";
+    dropVideo(v);
+  };
+  const Hls = await loadHls();
+  if (!v.isConnected) return;
+  if (Hls && Hls.isSupported()) {
+    const hls = new Hls({ enableWorker: false });
+    v.hls = hls;
+    hls.on(Hls.Events.ERROR, (e, data) => { if (data.fatal) fail(data.details); });
+    hls.on(Hls.Events.MANIFEST_PARSED, () => playVideo(v));
+    hls.loadSource(url);
+    hls.attachMedia(v);
+  } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
+    v.onerror = () => fail("playback error");
+    v.src = url;
+    playVideo(v);
+  } else {
+    fail(Hls ? "browser not supported" : "player did not load");
+  }
+}
+
 function syncVideo() {
-  const ok = !!heroVideo && !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
   for (const h of document.querySelectorAll("#artBox .apHero")) {
     const cur = h.querySelector("video");
-    const want = ok && h.offsetParent !== null;
-    if (!want) { if (cur) cur.remove(); continue; }
+    const want = !!heroVideo && h.offsetParent !== null;
+    if (!want) { if (cur) dropVideo(cur); continue; }
     if (cur && cur.dataset.src === heroVideo) continue;
-    if (cur) cur.remove();
+    if (cur) dropVideo(cur);
     const v = document.createElement("video");
     v.muted = true;
     v.loop = true;
     v.autoplay = true;
     v.playsInline = true;
     v.dataset.src = heroVideo;
-    v.src = heroVideo;
-    v.onerror = () => v.remove();
     h.appendChild(v);
-    const p = v.play();
-    if (p && p.catch) p.catch(() => {});
+    attachVideo(v, heroVideo);
   }
 }
 
