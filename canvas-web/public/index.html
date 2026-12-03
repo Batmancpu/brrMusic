@@ -268,13 +268,25 @@
   .apNav i { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: calc(var(--u) * 7); background: rgba(255,255,255,0.25); }
   .apHero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
   #artBox.sigLogo .apPhone { padding-top: calc(var(--u) * 285); }
-  #artBox.sigLogo .apActs { padding-bottom: calc(var(--u) * 9); }
-  .apSec { margin: calc(var(--u) * 32) 0 calc(var(--u) * 13); }
-  .apSong { margin-bottom: calc(var(--u) * 8); }
+  #artBox.sigLogo .apActs { gap: calc(var(--u) * 24); padding-bottom: calc(var(--u) * 8); }
+  .apActs b svg { width: 56%; height: 56%; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  #artBox.apple .apActs b { color: var(--apWash); }
+  #artBox .apActs i, #artBox .apCard { background: rgba(255,255,255,0.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
+  .apCard { position: relative; padding-right: calc(var(--u) * 61); }
+  .apCard::after { content: "+"; position: absolute; right: calc(var(--u) * 19); top: calc(50% - var(--u) * 16); width: calc(var(--u) * 32); height: calc(var(--u) * 32); border-radius: 50%; display: grid; place-items: center; font-size: calc(var(--u) * 20); background: rgba(255,255,255,0.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
+  .apSec { margin: calc(var(--u) * 32) 0 calc(var(--u) * 12); line-height: calc(var(--u) * 28); }
+  .apSong { position: relative; width: calc(var(--u) * 317); margin-bottom: calc(var(--u) * 8); }
+  .apSong::after { content: ""; position: absolute; left: calc(var(--u) * 329); top: 0; width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: calc(var(--u) * 7); background: rgba(255,255,255,0.18); }
+  .apBack, .apShare { height: calc(var(--u) * 44); }
+  .apBack { width: calc(var(--u) * 44); }
   .apDock { bottom: calc(var(--u) * 21); padding: 0 calc(var(--u) * 18); }
-  .apMini { height: calc(var(--u) * 42); margin-bottom: calc(var(--u) * 10); border-radius: calc(var(--u) * 21); }
-  .apNav { position: relative; width: calc(var(--u) * 259); height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); }
-  .apNav::after { content: ""; position: absolute; left: calc(100% + var(--u) * 9); top: 0; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(10,10,14,0.82); }
+  .apMini { gap: calc(var(--u) * 9); height: calc(var(--u) * 42.5); margin-bottom: calc(var(--u) * 8.5); padding: 0 calc(var(--u) * 16); border-radius: calc(var(--u) * 22); }
+  .apMini i { width: calc(var(--u) * 30.4); height: calc(var(--u) * 30.4); border-radius: calc(var(--u) * 5.7); }
+  .apMini span { gap: calc(var(--u) * 5); }
+  .apMini b { height: calc(var(--u) * 9); }
+  .apNav { position: relative; width: calc(var(--u) * 259.5); height: calc(var(--u) * 56); padding: 0 calc(var(--u) * 24); border-radius: calc(var(--u) * 28); }
+  .apNav i { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
+  .apNav::after { content: ""; position: absolute; left: calc(100% + var(--u) * 8.5); top: 0; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(10,10,14,0.82); }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
@@ -362,7 +374,7 @@
             <div class="apRow"><i></i><b>▶ Play</b><i></i></div>
             <div class="apActs">
               <i><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></i>
-              <b><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></b>
+              <b><svg viewBox="0 0 24 24"><path d="M6.8 4.8L19.2 12 6.8 19.2z"/></svg></b>
               <i><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></i>
             </div>
           </div>
