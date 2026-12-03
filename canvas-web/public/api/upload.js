@@ -637,7 +637,7 @@ async function artworkAction(body, session, used, res, role) {
       res.status(400).json({ error: "bad_text" });
       return;
     }
-    const key = kind + "|" + fold(album) + "|" + fold(artist);
+    const key = (logoStyle ? "signaturelogo" : kind) + "|" + fold(album) + "|" + fold(artist);
     if (await artworkDuplicate(session.uid, key)) {
       res.status(409).json({ error: "duplicate" });
       return;

@@ -33,6 +33,8 @@ data class ArtistSignature(
     val framed: Boolean = false,
     /** Manual button colour (opaque ARGB) set on the web; null means none. */
     val accent: Int? = null,
+    /** For an Apple Music style logo: the artist's regular signature, shown in About instead. */
+    val companion: ArtistSignature? = null,
 )
 
 /**
@@ -163,9 +165,23 @@ object ArtistSignatureRepository {
         var best: ArtistSignature? = null
         var bestScore = Int.MIN_VALUE
         var bestArea = -1L
+        var logo: ArtistSignature? = null
         for (i in 0 until signatures.length()) {
             val sig = signatures.optJSONObject(i) ?: continue
             val url = extractUrl(sig) ?: continue
+            // An Apple Music style logo is kept apart; the regular signatures compete for the other slot.
+            if (sig.optString("style") == "logo") {
+                if (logo == null) {
+                    logo = ArtistSignature(
+                        imageUrl = url,
+                        aspect = extractAspect(sig),
+                        format = extractFormat(sig, url),
+                        framed = true,
+                        accent = accentOf(sig),
+                    )
+                }
+                continue
+            }
             val score = rank(sig, url)
             // Resolution only breaks ties: a larger raster of the same rank
             // upscales less on the header.
@@ -183,8 +199,12 @@ object ArtistSignatureRepository {
                 )
             }
         }
-        return best
+        return logo?.copy(companion = best) ?: best
     }
+
+    private fun accentOf(sig: JSONObject): Int? =
+        sig.optString("accent").takeIf { ACCENT_HEX.matches(it) }
+            ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() }
 
     private fun extractFormat(sig: JSONObject, url: String): String {
         sig.optJSONObject("asset")?.optString("format")?.lowercase(Locale.ROOT)

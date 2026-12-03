@@ -842,7 +842,13 @@ fun DetailScreen(
             val hasStats = isArtist &&
                 (page.subscriberCountText != null || page.monthlyListenerCount != null)
             // The header holds Apple's logo here, so the ink goes at the foot of the page instead.
-            val aboutSignature = if (isArtist && appleArt?.logoUrl != null && signature?.framed != true) signature else null
+            // A logo upload takes the header; the artist's regular signature then closes the page.
+            val aboutSignature = when {
+                !isArtist -> null
+                signature?.framed == true -> signature?.companion
+                appleArt?.logoUrl != null -> signature
+                else -> null
+            }
             val showAbout = (!description.isNullOrBlank() &&
                 (page.type == BrowseType.ALBUM || isArtist)) || hasStats || aboutSignature != null
             fun LazyListScope.aboutItem() {
