@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://ljckgisqhlypvszlckvf.supabase.co https://*.mzstatic.com https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com; media-src 'self' blob: https://ljckgisqhlypvszlckvf.supabase.co https://interactive-examples.mdn.mozilla.net; connect-src 'self' https://ljckgisqhlypvszlckvf.supabase.co https://*.googleapis.com; frame-src https://oauth.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try { if (window.top !== window.self && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.top.location = window.location.href; } catch (e) {}</script>
 <title>Zenith Canvas</title>
 <style>
@@ -746,8 +746,8 @@ window.addEventListener("popstate", (e) => {
 renderAuth();
 
 function parseSongInfo(text) {
-  const out = { song: "", artist: "", album: "" };
-  const map = { judul: "song", title: "song", song: "song", lagu: "song", artis: "artist", artist: "artist", album: "album" };
+  const out = { song: "", artist: "", album: "", photo: "", colors: "" };
+  const map = { judul: "song", title: "song", song: "song", lagu: "song", artis: "artist", artist: "artist", album: "album", foto: "photo", photo: "photo", warna: "colors", colors: "colors" };
   for (const line of String(text || "").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Za-z]+)\s*[:=]\s*(.*)$/);
     if (!m) continue;
@@ -1890,8 +1890,27 @@ function applePalette(art) {
     accent: art.key || withHsl(art.accent, (s) => adaptSat(s, 0.55, 1), (l) => Math.min(0.78, Math.max(0.62, l)))
   };
 }
+// YouTube header photo and page colors copied from the app's artist page. Used
+// only when Apple Music has no art for the artist, so the preview matches the app.
+function ytFallback() {
+  if (!info || !info.photo || !info.colors) return null;
+  let host = "";
+  try {
+    const u = new URL(info.photo);
+    if (u.protocol !== "https:") return null;
+    host = u.hostname;
+  } catch (e) {
+    return null;
+  }
+  if (!/(^|\.)(googleusercontent\.com|ggpht\.com|ytimg\.com)$/.test(host)) return null;
+  const c = info.colors.split(",").map((s) => s.trim().toLowerCase());
+  if (c.length !== 3 || !c.every((s) => /^#[0-9a-f]{6}$/.test(s))) return null;
+  return { hero: info.photo, wash: c[0], elevated: c[1], accent: c[2] };
+}
 function appleKeyHex() {
-  return apple && apple.art ? applePalette(apple.art).accent : "";
+  if (apple && apple.art) return applePalette(apple.art).accent;
+  const yt = apple ? ytFallback() : null;
+  return yt ? yt.accent : "";
 }
 
 function clearApple() {
@@ -1912,6 +1931,17 @@ function paintApple() {
   $("apLookup").hidden = false;
   $("apNext").hidden = !more;
   if (!apple.art) {
+    const yt = ytFallback();
+    if (yt) {
+      box.style.setProperty("--apHero", "url(" + JSON.stringify(yt.hero) + ")");
+      box.style.setProperty("--apWash", yt.wash);
+      box.style.setProperty("--apElev", yt.elevated);
+      box.classList.add("apple");
+      row.textContent = "No Apple Music art for " + (info && info.artist) + ". Using the artist photo and colors copied from the app.";
+      applyAccent();
+      updateAppPreview();
+      return;
+    }
     box.classList.remove("apple");
     row.textContent = "No Apple Music art found for " + (info && info.artist) + ". The preview stays plain.";
     applyAccent();

@@ -542,6 +542,26 @@ fun DetailScreen(
     if (isLikedPage) {
         SideEffect { PageChromeTint.set(page.browseId, palette.background) }
     }
+    // Apple tidak punya art untuk artis ini: foto header YouTube dan warna halaman
+    // dititipkan ke Song Info supaya salinannya bisa dipakai preview web.
+    val ytPhoto = page.thumbnailUrl
+    SideEffect {
+        if (isArtist && appleArt == null && ytPhoto != null && palette.ready) {
+            com.music.zenith.ui.components.ArtistPageSnapshot.set(
+                browseId = page.browseId,
+                name = page.title,
+                photoUrl = ytPhoto,
+                wash = palette.wash,
+                elevated = palette.elevated,
+                accent = palette.accent,
+            )
+        } else {
+            com.music.zenith.ui.components.ArtistPageSnapshot.clear(page.browseId)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(page.browseId) {
+        onDispose { com.music.zenith.ui.components.ArtistPageSnapshot.clear(page.browseId) }
+    }
     // Halaman artis dengan logo (Apple Music atau komunitas): warna dari server
     // juga dipakai tombol back, share, tab aktif, dan mini player.
     val chromeAccentColor: Color? = if (isArtist) {
