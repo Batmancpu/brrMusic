@@ -326,6 +326,8 @@ interface PlayerSettingsSource {
     val mixPreview: StateFlow<MixTransitionView?>
     /** The listener's per-pair transition choices, keyed by [com.music.zenith.data.settings.mixPairKey]. */
     val mixPairConfigs: StateFlow<Map<String, MixPairConfig>>
+    /** Pasangan lagu ("idKeluar>idMasuk") dari playlist Mix yang boleh diedit; null di luar playlist Mix. */
+    val mixCustomizablePair: StateFlow<String?>
     /** The global Automix style and length, which a pair without its own choice follows. */
     val automixTransitionStyle: StateFlow<AutomixTransitionStyle>
     val automixTransitionLength: StateFlow<AutomixTransitionLength>

@@ -205,7 +205,16 @@ internal fun MixViewPopup(
                         }
                     }
                 }
-                MixViewContent(view, progress, live, editable = true)
+                val customizable by PlayerSettings.mixCustomizablePair.collectAsStateWithLifecycle()
+                val canEdit = customizable == mixPairKey(view.outId, view.inId)
+                if (!canEdit) {
+                    androidx.compose.material3.Text(
+                        text = "Edit transisi custom hanya di playlist Mix",
+                        color = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
+                MixViewContent(view, progress, live, editable = canEdit)
             }
         }
     }
@@ -674,7 +683,7 @@ private fun MixDecks(
     var outShift by remember(view.outStart, view.outEnd) { mutableStateOf(0f) }
     var inShift by remember(view.inStart, view.inEnd) { mutableStateOf(0f) }
     val configs by PlayerSettings.mixPairConfigs.collectAsStateWithLifecycle()
-    val pair = configs[mixPairKey(view.outId, view.inId)]
+    val pair = if (editable) configs[mixPairKey(view.outId, view.inId)] else null
     var liveOut by remember(lane, pair?.curveOf(lane, true)) { mutableStateOf<List<MixCurvePoint>?>(null) }
     var liveIn by remember(lane, pair?.curveOf(lane, false)) { mutableStateOf<List<MixCurvePoint>?>(null) }
     val outDots = if (editable) liveOut ?: pair?.curveOf(lane, true) else null
@@ -749,7 +758,9 @@ private fun MixDecks(
             val previewing by PlayerSettings.mixPreviewPlaying.collectAsStateWithLifecycle()
             var startedKey by remember { mutableStateOf<Any?>(null) }
             val editKey = listOf(view.outId, view.inId, view.outStart, view.outEnd, view.inStart, pair)
-            LaunchedEffect(editKey, previewing) {
+            val ready = view.outgoing.low.isNotEmpty() && view.incoming.low.isNotEmpty()
+            LaunchedEffect(editKey, previewing, ready) {
+                if (!ready) return@LaunchedEffect
                 kotlinx.coroutines.delay(450)
                 if (previewing) {
                     if (startedKey != editKey) PlayerSettings.requestMixPreview(view.outId, view.inId, null)

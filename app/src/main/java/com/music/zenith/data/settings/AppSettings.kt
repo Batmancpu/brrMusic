@@ -792,6 +792,12 @@ object AppSettings {
     /** Pengaturan transisi per pasangan lagu ("idKeluar>idMasuk"); pasangan tanpa entri mengikuti pengaturan global. */
     val mixPairConfigs = MutableStateFlow<Map<String, MixPairConfig>>(emptyMap())
 
+    /** Id playlist (tanpa awalan "VL") yang dibuat sebagai Mix: hanya di sana pilihan transisi custom berlaku. */
+    val mixPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Pasangan lagu ("idKeluar>idMasuk") yang sedang diputar dari playlist Mix; hanya pasangan ini yang boleh diedit. */
+    val mixCustomizablePair = MutableStateFlow<String?>(null)
+
     /** True selama editor transisi terbuka; controller hanya menyusun pratinjau transisi berikutnya saat itu. */
     val mixEditorWanted = MutableStateFlow(false)
 
@@ -1675,6 +1681,7 @@ object AppSettings {
         spatialAudioByTrack.value = readSpatialAudioByTrack()
         mixPointsByTrack.value = readMixPoints()
         mixPairConfigs.value = readMixPairConfigs()
+        mixPlaylistIds.value = prefs.getStringSet(KEY_MIX_PLAYLIST_IDS, emptySet())?.toSet() ?: emptySet()
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -2137,6 +2144,22 @@ object AppSettings {
 
     /** Menghapus kedua titik mix [trackId], kembali ke pilihan Automix. */
     fun clearMixPoints(trackId: String) = writeMixPoints(trackId, null)
+
+    /** Menandai playlist [playlistId] sebagai Mix, sehingga edit transisi custom berlaku di dalamnya. */
+    fun addMixPlaylist(playlistId: String) {
+        val id = playlistId.removePrefix("VL")
+        if (id.isBlank()) return
+        val next = mixPlaylistIds.value + id
+        mixPlaylistIds.value = next
+        prefs.edit().putStringSet(KEY_MIX_PLAYLIST_IDS, next).apply()
+    }
+
+    /** Mencabut tanda Mix dari playlist [playlistId]. */
+    fun removeMixPlaylist(playlistId: String) {
+        val next = mixPlaylistIds.value - playlistId.removePrefix("VL")
+        mixPlaylistIds.value = next
+        prefs.edit().putStringSet(KEY_MIX_PLAYLIST_IDS, next).apply()
+    }
 
     /** Menyimpan pengaturan transisi satu pasangan lagu; null atau semua kosong menghapusnya. */
     fun setMixPairConfig(outId: String, inId: String, config: MixPairConfig?) {
@@ -3834,6 +3857,7 @@ object AppSettings {
     private const val KEY_MIX_POINTS_BY_TRACK = "mix_points_by_track"
     private const val MAX_MIX_POINT_TRACKS = 2000
     private const val KEY_MIX_PAIR_CONFIGS = "mix_pair_configs"
+    private const val KEY_MIX_PLAYLIST_IDS = "mix_playlist_ids"
     private const val MAX_MIX_PAIR_CONFIGS = 2000
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"

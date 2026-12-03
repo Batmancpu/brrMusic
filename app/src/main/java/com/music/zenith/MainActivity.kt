@@ -6096,6 +6096,20 @@ private fun ZenithApp(
                         }
                     }
                 },
+                onCreateMix = { title, privacy, cover ->
+                    viewModel.createPlaylist(title, privacy, target, cover, mix = true) { created ->
+                        if (target == null) {
+                            viewModel.openDetail(
+                                created.browseId,
+                                created.title,
+                                created.subtitle,
+                                created.thumbnailUrl,
+                                BrowseType.PLAYLIST,
+                            )
+                            addSongsPlaylist = created
+                        }
+                    }
+                },
             )
         }
 

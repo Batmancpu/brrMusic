@@ -1814,11 +1814,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         }
         val began = SystemClock.elapsedRealtime()
         // Permintaan baru membatalkan decode lama yang masih berjalan.
-        val epoch = waveEpoch.incrementAndGet()
+        val epochCounter = waveEpochs.getOrPut(trackId) { java.util.concurrent.atomic.AtomicInteger() }
+        val epoch = epochCounter.incrementAndGet()
         val copy = editorCopyToRead(trackId, analysisUri, durationSeconds, toSeconds) ?: return null
         val chosen = SystemClock.elapsedRealtime()
         val bands = copy.open()?.use { source ->
-            MixWaveform.build(source, fromSeconds, toSeconds, bins) { stopped || waveEpoch.get() != epoch }
+            MixWaveform.build(source, fromSeconds, toSeconds, bins) { stopped || epochCounter.get() != epoch }
         }
         Log.d(
             TAG,
@@ -1856,7 +1857,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     }
 
     /** Generasi decode waveform: permintaan baru membatalkan decode lama yang masih berjalan. */
-    private val waveEpoch = java.util.concurrent.atomic.AtomicInteger()
+    private val waveEpochs = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
 
     /**
      * Audio stereo untuk pratinjau editor mix, dibaca dari salinan yang sama dengan yang dipakai

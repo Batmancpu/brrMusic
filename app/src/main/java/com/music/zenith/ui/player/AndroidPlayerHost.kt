@@ -108,6 +108,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val smartMixProgress get() = AppSettings.smartMixProgress
         override val mixPreview get() = AppSettings.mixPreview
         override val mixPairConfigs get() = AppSettings.mixPairConfigs
+        override val mixCustomizablePair get() = AppSettings.mixCustomizablePair
         override val automixTransitionStyle get() = AppSettings.automixTransitionStyle
         override val automixTransitionLength get() = AppSettings.automixTransitionLength
         override val smartTransitionWindow get() = AppSettings.smartTransitionWindow
