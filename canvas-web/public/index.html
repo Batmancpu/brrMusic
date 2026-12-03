@@ -214,8 +214,13 @@
   .apRow i { flex: none; width: calc(var(--u) * 56); height: calc(var(--u) * 56); border-radius: 50%; background: rgba(255,255,255,0.15); }
   .apRow b { flex: 1; height: calc(var(--u) * 56); border-radius: calc(var(--u) * 28); display: grid; place-items: center; font-size: calc(var(--u) * 20); font-weight: 500; color: var(--accText, #111); background: var(--acc, #fff); }
   .accInput { width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; }
-  #artBox.sigLogo .apMeta, #artBox.sigLogo .apRow { display: none; }
-  #artBox.sigLogo .apCred { padding-bottom: calc(var(--u) * 20); }
+  #artBox.sigLogo .apMeta, #artBox.sigLogo .apRow, #artBox.sigLogo .apCred { display: none; }
+  .apActs { display: none; }
+  #artBox.sigLogo .apActs { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 26); margin: calc(var(--u) * 14) 0 0; padding-bottom: calc(var(--u) * 28); }
+  .apActs i { flex: none; width: calc(var(--u) * 52); height: calc(var(--u) * 52); border-radius: 50%; display: grid; place-items: center; color: var(--acc, #fff); background: rgba(255,255,255,0.15); }
+  .apActs i svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .apActs b { flex: none; width: calc(var(--u) * 70); height: calc(var(--u) * 70); border-radius: 50%; display: grid; place-items: center; color: var(--accText, #111); background: var(--acc, #fff); }
+  .apActs b svg { width: 40%; height: 40%; fill: currentColor; }
   #artBox:has(#artPreview[hidden]) .sigPrev { display: none; }
   .sigPrev { margin: 12px 0 0; padding: 12px 14px 14px; border-radius: 12px; background: var(--card); }
   .sgPhone { --u: 1px; width: min(100%, 360px); margin: 0 auto; border-radius: 18px; overflow: hidden; color: #fff; }
@@ -306,6 +311,11 @@
             <div id="apCred" class="apCred">Artist</div>
             <div class="apMeta">Album • 2025</div>
             <div class="apRow"><i></i><b>▶ Play</b><i></i></div>
+            <div class="apActs">
+              <i><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></i>
+              <b><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></b>
+              <i><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></i>
+            </div>
           </div>
         </div>
         <div class="sigPrev">
@@ -749,7 +759,7 @@ let sigLogo = false;
 const framed = (k) => k === "album" || (k === "signature" && sigLogo);
 const sigStyle = () => (kind === "signature" && sigLogo ? "logo" : "");
 const AP_TITLE_ALBUM = "App preview (rough). Keep the logo above the red band so it does not touch the artist name.";
-const AP_TITLE_LOGO = "App preview (rough): Apple Music style. The logo sits directly above the artist name, with no \"Signed by\" text. Keep it above the red band.";
+const AP_TITLE_LOGO = "App preview (rough): Apple Music style. The logo replaces the artist name and the shuffle, play and favorite buttons sit right below it. No \"Signed by\" text. Keep the logo above the red band.";
 const SIG_LOGO_HINT = "Apple Music style: upload the artist's logo itself, not a signature. A solid background is removed automatically; a transparent PNG works best. Zoom, move, center, set a custom color or (admin) use a GIF, same as album logos.";
 
 const ART_RULES = {
