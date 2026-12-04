@@ -552,8 +552,18 @@ async function sendPreview(base, common, caption, url) {
   }
 }
 
+// Opens the site's app preview for this artwork (see api/review.js).
+function reviewLink(docId) {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const site = process.env.SITE_URL || (host ? "https://" + host : "");
+  if (!site) return "";
+  const sig = crypto.createHmac("sha256", process.env.SESSION_SECRET).update("review:" + docId).digest("base64url");
+  return site.replace(/\/+$/, "") + "/?review=" + encodeURIComponent(docId) + "&sig=" + sig;
+}
+
 async function notifyArtwork(docId, item) {
   try {
+    const link = reviewLink(docId);
     const base = "https://api.telegram.org/bot" + process.env.TELEGRAM_BOT_TOKEN;
     const label = item.kind === "album" ? "album logo" : item.style === "logo" ? "signature logo (Apple Music style)" : "signature";
     const text = "\uD83C\uDFA8 <b>New " + label + " awaiting approval</b>\n\n" +
@@ -567,10 +577,13 @@ async function notifyArtwork(docId, item) {
       chat_id: process.env.TELEGRAM_CHAT_ID,
       parse_mode: "HTML",
       reply_markup: {
-        inline_keyboard: [[
-          { text: "\u2705 Approve", callback_data: "oka:" + docId },
-          { text: "\u274C Reject", callback_data: "noa:" + docId }
-        ]]
+        inline_keyboard: [
+          ...(link ? [[{ text: "\uD83D\uDC41 Preview in app", url: link }]] : []),
+          [
+            { text: "\u2705 Approve", callback_data: "oka:" + docId },
+            { text: "\u274C Reject", callback_data: "noa:" + docId }
+          ]
+        ]
       }
     };
     if (process.env.TELEGRAM_THREAD_ID) common.message_thread_id = Number(process.env.TELEGRAM_THREAD_ID);
