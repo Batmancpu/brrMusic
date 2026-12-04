@@ -3111,6 +3111,7 @@ private fun ZenithApp(
                 } else {
                     scope.launch {
                         val found = YtMusicRepository.findArtistPageId(name).getOrNull()
+                            ?: YtMusicRepository.findArtistPageIdForTrack(name, song).getOrNull()
                         if (found != null) {
                             viewModel.openDetail(
                                 found,
