@@ -236,6 +236,15 @@
   .apLookup { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--muted); background: var(--card); }
   .apLookup button { flex: none; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--accent); background: var(--card2); }
   .apHero { display: none; }
+  .apName, .apTrk { display: none; }
+  .apName { margin-top: calc(var(--u) * 8); padding: 0 calc(var(--u) * 24); font-size: calc(var(--u) * 26); font-weight: 700; line-height: 1.15; }
+  #artBox.alb .apName:not([hidden]) { display: block; }
+  #artBox.alb .apTrk:not([hidden]) { display: block; margin-top: calc(var(--u) * 22); }
+  #artBox.alb .apFill > .apCard, #artBox.alb .apFill > .apSec, #artBox.alb .apFill > .apSong { display: none; }
+  .apTr { display: flex; align-items: center; gap: calc(var(--u) * 14); height: calc(var(--u) * 44); border-bottom: 0.5px solid rgba(255,255,255,0.12); font-size: calc(var(--u) * 15); }
+  .apTr em { flex: none; width: calc(var(--u) * 20); font-style: normal; font-size: calc(var(--u) * 13); text-align: center; opacity: 0.6; }
+  .apTr span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  .apTr::after { content: "\22EF"; flex: none; opacity: 0.6; }
   #artBox.apple .apPhone, #artBox.apple .sgPhone { position: relative; background: var(--apWash); }
   #artBox.apple .sgArt { background: none; }
   #artBox.apple .apHero { display: block; position: absolute; left: 0; top: 0; z-index: 0; width: 100%; height: calc(var(--u) * 379); background: var(--apHero) center top / cover no-repeat; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
@@ -391,8 +400,9 @@
             <div id="apBox" class="apBox">
               <div id="apIn" class="apIn"><canvas id="apCv"></canvas><img id="apGif" alt="" hidden></div>
             </div>
+            <div id="apName" class="apName" hidden></div>
             <div id="apCred" class="apCred">Artist</div>
-            <div class="apMeta">Album • 2025</div>
+            <div id="apMeta" class="apMeta">Album • 2025</div>
             <div class="apRow"><i></i><b>▶ Play</b><i></i></div>
             <div class="apActs">
               <i><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></i>
@@ -846,6 +856,11 @@ let info = null;
 let apple = null;
 let appleRun = 0;
 let heroVideo = "";
+// Apple Music's album for the pasted album logo info: { idx, candidates, art }.
+let albumData = null;
+let albumRun = 0;
+let albumMeta = "";
+let albumName = "";
 
 // Full-screen app mock around the preview: back and share buttons on top, filler
 // content, mini player and tab bar below, so the page reads like the app.
@@ -861,6 +876,7 @@ for (const ph of [$("apPhone"), $("sgPhone")]) {
   ph.insertAdjacentHTML("beforeend", PHONE_FILL);
 }
 $("sgPhone").querySelector(".sgArt").after($("apPhone").querySelector(".apActs").cloneNode(true));
+$("apPhone").querySelector(".apFill").insertAdjacentHTML("beforeend", '<div id="apTrk" class="apTrk" hidden></div>');
 
 function fitPhones() {
   for (const id of ["apPhone", "sgPhone"]) {
@@ -977,6 +993,7 @@ function syncPrev() {
   box.classList.toggle("frm", framed(kind));
   $("apCred").textContent = name;
   $("sgCap").textContent = "Signed by " + name;
+  syncAlbumText();
   fitPhones();
   placeCtl();
   syncVideo();
@@ -1089,6 +1106,7 @@ function resetUpload() {
   setPreview(null);
   setArtPreview(null);
   picked = null;
+  syncAlbumText();
   updateSend();
 }
 
@@ -1610,6 +1628,7 @@ function showSigEdit(out) {
 
 function updateAppPreview() {
   const ph = $("apPhone");
+  syncAlbumText();
   if (!ph || artStage.hidden) return;
   const u = ph.clientWidth / AP_SCREEN;
   if (!u) return;
@@ -2083,6 +2102,7 @@ $("paste").onclick = async () => {
   info = kind === "signature" ? { ...parsed, artist: primaryArtist(parsed.artist) } : parsed;
   renderInfo();
   if (kind === "signature") loadApple(info.artist);
+  if (kind === "album") loadAlbum(primaryArtist(info.artist), info.album);
   $("status").textContent = "Song info pasted successfully.";
 };
 
@@ -2156,6 +2176,7 @@ function appleKeyHex() {
 
 function clearApple() {
   appleRun++;
+  clearAlbum();
   heroVideo = "";
   syncVideo();
   apple = null;
@@ -2224,7 +2245,139 @@ async function loadApple(name, id) {
   }
 }
 
+// Album preview: Apple Music's cover is the page hero, as AlbumHero in the app,
+// with the album's own name, genre, year and track list below.
+function coverOk(u) {
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" && /(^|\.)mzstatic\.com$/.test(x.hostname);
+  } catch (e) {
+    return false;
+  }
+}
+
+// Fallback when Apple's page gave no colour: the cover's average, if the CDN
+// lets the page read its pixels.
+function sampleCover(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 16;
+        c.height = 16;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0, 16, 16);
+        const d = g.getImageData(0, 0, 16, 16).data;
+        let r = 0, gr = 0, b = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+        const n = d.length / 4;
+        resolve("#" + [r, gr, b].map((v) => Math.round(v / n).toString(16).padStart(2, "0")).join(""));
+      } catch (e) {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function syncAlbumText() {
+  const on = $("artBox").classList.contains("alb");
+  const logo = !$("artStage").hidden || !$("artGifImg").hidden;
+  $("apMeta").textContent = on && albumMeta ? albumMeta : "Album • 2025";
+  $("apName").textContent = albumName;
+  $("apName").hidden = !on || logo;
+  $("apTrk").hidden = !on;
+}
+
+function clearAlbum() {
+  albumRun++;
+  albumData = null;
+  albumMeta = "";
+  albumName = "";
+  $("artBox").classList.remove("alb");
+  $("apTrk").textContent = "";
+  syncAlbumText();
+}
+
+function paintAlbum() {
+  const box = $("artBox");
+  const row = $("apLookupText");
+  const more = albumData.candidates.length > 1;
+  const art = albumData.art;
+  $("apLookup").hidden = false;
+  $("apNext").hidden = !more;
+  heroVideo = "";
+  syncVideo();
+  if (!art || !coverOk(art.cover)) {
+    box.classList.remove("apple", "alb");
+    for (const k of ["--apHero", "--apWash", "--apElev"]) box.style.removeProperty(k);
+    albumMeta = "";
+    albumName = "";
+    $("apTrk").textContent = "";
+    row.textContent = "No Apple Music album found for " + ((info && info.album) || "this album") + ". The preview stays plain.";
+    applyAccent();
+    syncAlbumText();
+    return;
+  }
+  const cand = albumData.candidates[albumData.idx];
+  const pal = applePalette({ bg: art.bg || "#3a3a3f", key: art.key || null });
+  box.style.setProperty("--apHero", "url(" + JSON.stringify(art.cover) + ")");
+  box.style.setProperty("--apWash", pal.wash);
+  box.style.setProperty("--apElev", pal.elevated);
+  box.classList.add("apple", "alb");
+  albumMeta = [cand.genre, cand.year].filter(Boolean).join(" • ");
+  albumName = cand.name;
+  const trk = $("apTrk");
+  trk.textContent = "";
+  (art.tracks || []).slice(0, 6).forEach((t, i) => {
+    const r = document.createElement("div");
+    r.className = "apTr";
+    const n = document.createElement("em");
+    n.textContent = String(i + 1);
+    const s = document.createElement("span");
+    s.textContent = t;
+    r.append(n, s);
+    trk.appendChild(r);
+  });
+  row.textContent = "Apple Music: " + cand.name + " · " + cand.artist +
+    (more ? " (" + (albumData.idx + 1) + " of " + albumData.candidates.length + ")" : "");
+  applyAccent();
+  syncAlbumText();
+  updateAppPreview();
+}
+
+async function loadAlbum(artist, album, id) {
+  const run = ++albumRun;
+  $("apLookup").hidden = false;
+  $("apLookupText").textContent = "Loading " + album + " from Apple Music...";
+  $("apNext").hidden = true;
+  let data;
+  try {
+    const res = await fetch(
+      "/api/apple-album?artist=" + encodeURIComponent(artist) + "&album=" + encodeURIComponent(album) + (id ? "&id=" + id : "")
+    );
+    data = await res.json();
+    if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+  } catch (error) {
+    data = { idx: 0, candidates: [], art: null };
+  }
+  if (run !== albumRun) return;
+  if (data.art && !data.art.bg && coverOk(data.art.cover)) data.art.bg = await sampleCover(data.art.cover);
+  if (run !== albumRun) return;
+  albumData = data;
+  paintAlbum();
+}
+
 $("apNext").onclick = () => {
+  if (kind === "album") {
+    if (!albumData || albumData.candidates.length < 2 || !info) return;
+    const nextAlbum = (albumData.idx + 1) % albumData.candidates.length;
+    loadAlbum(primaryArtist(info.artist), info.album, albumData.candidates[nextAlbum].id);
+    return;
+  }
   if (!apple || apple.candidates.length < 2 || !info) return;
   const next = (apple.idx + 1) % apple.candidates.length;
   loadApple(info.artist, apple.candidates[next].id);
