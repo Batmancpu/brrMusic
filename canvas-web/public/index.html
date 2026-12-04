@@ -1444,6 +1444,7 @@ function renderChecks(rows) {
 
 $("artFile").onchange = async () => {
   const file = $("artFile").files[0];
+  if (file && blockArtWithoutInfo()) { $("artFile").value = ""; return; }
   const forKind = kind;
   $("checks").innerHTML = "";
   picked = null;
@@ -2413,13 +2414,17 @@ $("apNext").onclick = () => {
   loadApple(info.artist, apple.candidates[next].id);
 };
 
-// The preview needs the artist, so the signature picture is chosen only after
-// the song info is pasted from the app.
-$("artDrop").addEventListener("click", (ev) => {
-  if (kind !== "signature" || info) return;
-  ev.preventDefault();
-  $("status").textContent = "Paste the song info from the app first. The preview loads the artist's Apple Music page.";
+// The preview needs the artist (and the album for an album logo), so a signature
+// or album logo picture is chosen only after the song info is pasted from the app.
+function blockArtWithoutInfo() {
+  if (kind === "canvas" || infoReady()) return false;
+  $("status").textContent = "Paste the song info from the app first. " +
+    (kind === "album" ? "The preview loads the album from Apple Music." : "The preview loads the artist's Apple Music page.");
   $("paste").scrollIntoView({ block: "center", behavior: "smooth" });
+  return true;
+}
+$("artDrop").addEventListener("click", (ev) => {
+  if (blockArtWithoutInfo()) ev.preventDefault();
 });
 
 function inspect(file) {
