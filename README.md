@@ -21,6 +21,7 @@
 <a href="#features">Features</a> ·
 <a href="#whats-different-from-bitchord">What's different</a> ·
 <a href="#community">Community</a> ·
+<a href="#support">Support</a> ·
 <a href="#credits">Credits</a>
 </p>
 
@@ -151,6 +152,14 @@ Zenith is my personal fork of [BitChord](https://github.com/kushagrasinghx/BitCh
 ## Community
 
 Join the discussion, share feedback or ask for help on [r/ZenithMusic](https://www.reddit.com/r/ZenithMusic/s/gN6chb7onR). Bug reports and feature requests are still welcome as [GitHub issues](../../issues).
+
+---
+
+## Support
+
+If you enjoy Zenith, you can support its development on Saweria. Thank you!
+
+<a href="https://saweria.co/Zeuxxi"><img src="https://img.shields.io/badge/Support%20on-Saweria-ff4d6d?style=for-the-badge&amp;labelColor=0d1117" alt="Support on Saweria" /></a>
 
 ---
 
