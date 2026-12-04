@@ -571,8 +571,7 @@ async function notifyArtwork(docId, item) {
       (item.kind === "album" ? "<b>Album:</b> <code>" + esc(item.album) + "</code>\n" : "") +
       "<b>Uploader:</b> <code>" + esc(item.uname || "-") + "</code>\n" +
       "<b>Size:</b> " + item.width + "x" + item.height + "\n" +
-      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "") + "\n" +
-      '<a href="' + esc(item.url) + '">Open image</a>';
+      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "");
     const common = {
       chat_id: process.env.TELEGRAM_CHAT_ID,
       parse_mode: "HTML",
