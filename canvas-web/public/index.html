@@ -316,7 +316,7 @@
   .sgArt { height: calc(var(--u) * 359); }
   .sgPhone .apActs { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 24); padding-bottom: calc(var(--u) * 8); }
   .optCard { margin: 0 0 12px; border-radius: 12px; background: var(--card); overflow: hidden; }
-  body.review .tabs, body.review .upBar, body.review .upFoot, body.review #artDrop, body.review #apLogoNote, body.review #ctlOv, body.review .upBody > :not(#artBox):not(#reviewNote) { display: none !important; }
+  body.review .tabs, body.review .upBar, body.review .upFoot, body.review #artDrop, body.review #apLookup, body.review #apLogoNote, body.review #ctlOv, body.review .upBody > :not(#artBox):not(#reviewNote) { display: none !important; }
   .optRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 0.5px solid var(--line); }
   .optRow:first-child { border-top: 0; }
   .optRow input[type=range] { flex: 1; max-width: 55%; accent-color: var(--accent); }
@@ -1999,6 +1999,13 @@ for (const chip of document.querySelectorAll("#bgChips button")) {
   };
 }
 
+// The Apple Music result on screen at upload, so the admin preview shows the same one.
+function previewAppleId() {
+  const data = kind === "album" ? albumData : apple;
+  const cand = data && data.candidates[data.idx];
+  return cand ? cand.id : 0;
+}
+
 async function sendArtwork() {
   if (!infoReady() || !picked) { $("status").textContent = "Paste the info from the app first."; return; }
   if (!session()) { $("status").textContent = "Sign in with Telegram first."; return; }
@@ -2013,7 +2020,8 @@ async function sendArtwork() {
       artist: info.artist,
       album: kind === "album" ? info.album : "",
       accent: accentValue(),
-      style: sigStyle()
+      style: sigStyle(),
+      appleId: previewAppleId()
     });
     $("status").textContent = "";
     info = null;
@@ -3128,8 +3136,8 @@ async function openReview(id, sig) {
   }
   syncPrev();
   applyAccent();
-  if (kind === "album") loadAlbum(primaryArtist(art.artist), art.album);
-  else loadApple(art.artist);
+  if (kind === "album") loadAlbum(primaryArtist(art.artist), art.album, art.appleId);
+  else loadApple(art.artist, art.appleId);
   if (!framed(kind)) {
     artUrl = art.url;
     $("artPreview").src = art.url;

@@ -724,7 +724,8 @@ async function artworkAction(body, session, used, res, role) {
           specVersion: { integerValue: "1" },
           uid: { stringValue: session.uid },
           uname: { stringValue: String(session.name || "") },
-          ...(accent ? { accent: { stringValue: accent } } : {})
+          ...(accent ? { accent: { stringValue: accent } } : {}),
+          ...(Number.isSafeInteger(body.appleId) && body.appleId > 0 ? { appleId: { integerValue: String(body.appleId) } } : {})
         }
       }),
       signal: AbortSignal.timeout(8000)

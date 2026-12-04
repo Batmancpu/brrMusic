@@ -78,6 +78,7 @@ module.exports = async (req, res) => {
       url: text("url"),
       format: text("format"),
       accent: text("accent"),
+      appleId: Number((f.appleId && f.appleId.integerValue) || 0),
       status: text("status"),
       width: Number((f.width && f.width.integerValue) || 0),
       height: Number((f.height && f.height.integerValue) || 0)
