@@ -241,10 +241,21 @@
   #artBox.alb .apName:not([hidden]) { display: block; }
   #artBox.alb .apTrk:not([hidden]) { display: block; margin-top: calc(var(--u) * 22); }
   #artBox.alb .apFill > .apCard, #artBox.alb .apFill > .apSec, #artBox.alb .apFill > .apSong { display: none; }
-  .apTr { display: flex; align-items: center; gap: calc(var(--u) * 14); height: calc(var(--u) * 44); border-bottom: 0.5px solid rgba(255,255,255,0.12); font-size: calc(var(--u) * 15); }
-  .apTr em { flex: none; width: calc(var(--u) * 20); font-style: normal; font-size: calc(var(--u) * 13); text-align: center; opacity: 0.6; }
+  .apTr { position: relative; display: flex; align-items: center; height: calc(var(--u) * 60); font-size: calc(var(--u) * 17); }
+  .apTr::before { content: ""; position: absolute; left: calc(var(--u) * 40); right: calc(var(--u) * -16); bottom: 0; height: 1px; background: rgba(255,255,255,0.1); }
+  .apTr em { flex: none; width: calc(var(--u) * 24); margin-right: calc(var(--u) * 16); font-style: normal; text-align: center; opacity: 0.6; }
+  .apTr i { flex: none; display: grid; place-items: center; width: calc(var(--u) * 15); height: calc(var(--u) * 15); margin-right: calc(var(--u) * 6); border-radius: calc(var(--u) * 3); font-style: normal; font-size: calc(var(--u) * 11); font-weight: 700; line-height: 1; color: var(--apWash, #111); background: #fff; }
   .apTr span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-  .apTr::after { content: "\22EF"; flex: none; opacity: 0.6; }
+  .apTr::after { content: "\22EE"; flex: none; margin-right: calc(var(--u) * 2); font-size: calc(var(--u) * 22); opacity: 0.7; }
+  .apRow i svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .apMeta svg { width: calc(var(--u) * 16); height: calc(var(--u) * 16); margin-right: calc(var(--u) * 4); vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #artBox.albK .apPhone { padding-top: calc(var(--u) * 303.5); }
+  #artBox.albK .apRow { gap: calc(var(--u) * 14); margin: calc(var(--u) * 18) calc(var(--u) * 36) 0; }
+  #artBox.albK .apRow i { display: grid; place-items: center; width: calc(var(--u) * 50); height: calc(var(--u) * 50); color: var(--acc, #fff); background: rgba(255,255,255,0.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
+  #artBox.albK .apRow b { height: calc(var(--u) * 50); border-radius: calc(var(--u) * 25); font-size: calc(var(--u) * 20); }
+  #artBox.alb .apMeta { font-size: calc(var(--u) * 14); font-weight: 300; opacity: 1; color: color-mix(in srgb, var(--apWash) 40%, #fff); }
+  #artBox.albK .apShare em { display: grid; place-items: center; width: calc(var(--u) * 36); background: none; font-style: normal; font-size: calc(var(--u) * 13); letter-spacing: calc(var(--u) * 1); line-height: 1; }
+  #artBox.albK .apShare em::before { content: "\2022\2022\2022"; }
   #artBox.apple .apPhone, #artBox.apple .sgPhone { position: relative; background: var(--apWash); }
   #artBox.apple .sgArt { background: none; }
   #artBox.apple .apHero { display: block; position: absolute; left: 0; top: 0; z-index: 0; width: 100%; height: calc(var(--u) * 379); background: var(--apHero) center top / cover no-repeat; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
@@ -394,7 +405,7 @@
         <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
         <div id="apLookup" class="apLookup" hidden><span id="apLookupText"></span><button id="apNext" type="button" hidden>Not this artist?</button></div>
         <div class="appPrev">
-          <div id="apTitleText" class="apTitle">App preview (rough). Keep the logo above the red band so it does not touch the artist name.</div>
+          <div id="apTitleText" class="apTitle">App preview (rough): album page header. Keep the logo above the artist name.</div>
           <div id="apPhone" class="apPhone">
             <div class="apHero"></div>
             <div id="apBox" class="apBox">
@@ -403,7 +414,7 @@
             <div id="apName" class="apName" hidden></div>
             <div id="apCred" class="apCred">Artist</div>
             <div id="apMeta" class="apMeta">Album • 2025</div>
-            <div class="apRow"><i></i><b>▶ Play</b><i></i></div>
+            <div class="apRow"><i><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></i><b>▶ Play</b><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></div>
             <div class="apActs">
               <i><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></i>
               <b><svg viewBox="0 0 24 24"><path d="M6.8 4.8L19.2 12 6.8 19.2z"/></svg></b>
@@ -991,6 +1002,7 @@ function syncPrev() {
   const name = (info && info.artist) || "Artist";
   box.classList.toggle("hasInfo", !!(info && info.artist));
   box.classList.toggle("frm", framed(kind));
+  box.classList.toggle("albK", kind === "album");
   $("apCred").textContent = name;
   $("sgCap").textContent = "Signed by " + name;
   syncAlbumText();
@@ -1028,7 +1040,7 @@ if (window.ResizeObserver) {
   for (const el of [$("apPhone"), $("sgPhone"), $("apBox"), document.querySelector(".sgArt")]) ctlRo.observe(el);
 }
 placeCtl();
-const AP_TITLE_ALBUM = "App preview (rough). Keep the logo above the red band so it does not touch the artist name.";
+const AP_TITLE_ALBUM = "App preview (rough): album page header. Keep the logo above the artist name.";
 const AP_TITLE_LOGO = "App preview (rough): Apple Music style. The logo replaces the artist name and the shuffle, play and favorite buttons sit right below it. No \"Signed by\" text. Keep the logo above the red band.";
 const SIG_LOGO_HINT = "Apple Music style: upload the artist's logo itself, not a signature. A solid background is removed automatically; a transparent PNG works best. Zoom, move, center or set a custom color, same as album logos.";
 
@@ -2286,7 +2298,16 @@ function sampleCover(url) {
 function syncAlbumText() {
   const on = $("artBox").classList.contains("alb");
   const logo = !$("artStage").hidden || !$("artGifImg").hidden;
-  $("apMeta").textContent = on && albumMeta ? albumMeta : "Album • 2025";
+  const meta = $("apMeta");
+  meta.textContent = on && albumMeta ? albumMeta : "Album • 2025";
+  if (on && albumMeta) {
+    const wave = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    wave.setAttribute("viewBox", "0 0 24 24");
+    const wavePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    wavePath.setAttribute("d", "M2 12c2-6 3-6 5 0s3 6 5 0 3-6 5 0 3 6 5 0");
+    wave.appendChild(wavePath);
+    meta.append(" • ", wave, "Lossless");
+  }
   $("apName").textContent = albumName;
   $("apName").hidden = !on || logo;
   $("apTrk").hidden = !on;
@@ -2333,13 +2354,20 @@ function paintAlbum() {
   const trk = $("apTrk");
   trk.textContent = "";
   (art.tracks || []).slice(0, 6).forEach((t, i) => {
+    const track = typeof t === "string" ? { name: t, explicit: false } : t;
     const r = document.createElement("div");
     r.className = "apTr";
     const n = document.createElement("em");
     n.textContent = String(i + 1);
+    r.appendChild(n);
+    if (track.explicit) {
+      const badge = document.createElement("i");
+      badge.textContent = "E";
+      r.appendChild(badge);
+    }
     const s = document.createElement("span");
-    s.textContent = t;
-    r.append(n, s);
+    s.textContent = track.name;
+    r.appendChild(s);
     trk.appendChild(r);
   });
   row.textContent = "Apple Music: " + cand.name + " · " + cand.artist +

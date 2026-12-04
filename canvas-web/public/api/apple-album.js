@@ -77,7 +77,7 @@ async function tracksOf(id) {
       .filter((r) => r.wrapperType === "track" && r.trackName)
       .sort((a, b) => (a.discNumber || 1) - (b.discNumber || 1) || (a.trackNumber || 0) - (b.trackNumber || 0))
       .slice(0, 8)
-      .map((r) => String(r.trackName));
+      .map((r) => ({ name: String(r.trackName), explicit: r.trackExplicitness === "explicit" }));
   } catch (error) {
     return [];
   }
