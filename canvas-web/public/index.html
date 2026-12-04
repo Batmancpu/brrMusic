@@ -235,6 +235,8 @@
   .sgCap { margin-bottom: calc(var(--u) * 20); font-size: calc(var(--u) * 14); opacity: 0.8; }
   .apLookup { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--muted); background: var(--card); }
   .apLookup button { flex: none; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--accent); background: var(--card2); }
+  .apLogoNote { display: flex; align-items: center; gap: 12px; margin: 8px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.4; color: var(--muted); background: var(--card); }
+  .apLogoNote img { flex: none; width: 96px; max-height: 44px; padding: 6px 8px; box-sizing: content-box; object-fit: contain; border-radius: 8px; background: #2a2a2e; }
   .apHero { display: none; }
   .apName, .apTrk { display: none; }
   .apName { margin-top: calc(var(--u) * 8); padding: 0 calc(var(--u) * 24); font-size: calc(var(--u) * 26); font-weight: 700; line-height: 1.15; }
@@ -404,6 +406,7 @@
         </label>
         <input id="artFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
         <div id="apLookup" class="apLookup" hidden><span id="apLookupText"></span><button id="apNext" type="button" hidden>Not this artist?</button></div>
+        <div id="apLogoNote" class="apLogoNote" hidden><img id="apLogoImg" alt="" hidden><span id="apLogoText"></span></div>
         <div class="appPrev">
           <div id="apTitleText" class="apTitle">App preview (rough): album page header. Keep the logo above the artist name.</div>
           <div id="apPhone" class="apPhone">
@@ -1550,6 +1553,7 @@ function setSigStyle(on) {
   btn.textContent = on ? "On" : "Off";
   $("artBox").classList.toggle("sigLogo", on);
   syncPrev();
+  paintLogoNote();
   $("apTitleText").textContent = on ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
   $("artRules").textContent = on ? SIG_LOGO_HINT : KIND_UI.signature.hint;
   $("accRow").hidden = !framed(kind);
@@ -2187,12 +2191,42 @@ function appleKeyHex() {
   return yt ? yt.accent : "";
 }
 
+// Apple Music's own title logo for the pasted artist, so the uploader knows the
+// artist already has one. In the app it is drawn in the header over a plain
+// signature (which then goes to the foot of the page); only an Apple Music
+// style upload replaces it.
+function paintLogoNote() {
+  const note = $("apLogoNote");
+  const img = $("apLogoImg");
+  const text = $("apLogoText");
+  const art = kind === "signature" && apple && apple.art;
+  if (!art) {
+    note.hidden = true;
+    img.removeAttribute("src");
+    img.hidden = true;
+    return;
+  }
+  note.hidden = false;
+  if (art.logo && coverOk(art.logo)) {
+    img.src = art.logo;
+    img.hidden = false;
+    text.textContent = sigLogo
+      ? "Apple Music already has an official logo for this artist. Your Apple Music style logo will replace it in the app."
+      : "Apple Music already has an official logo for this artist, so the app shows it in the header and your signature goes at the bottom of the page. Turn on Apple Music style to replace it.";
+  } else {
+    img.removeAttribute("src");
+    img.hidden = true;
+    text.textContent = "Apple Music has no official logo for this artist yet.";
+  }
+}
+
 function clearApple() {
   appleRun++;
   clearAlbum();
   heroVideo = "";
   syncVideo();
   apple = null;
+  paintLogoNote();
   const box = $("artBox");
   box.classList.remove("apple");
   for (const k of ["--apHero", "--apWash", "--apElev"]) box.style.removeProperty(k);
@@ -2207,6 +2241,7 @@ function paintApple() {
   const more = apple.candidates.length > 1;
   $("apLookup").hidden = false;
   $("apNext").hidden = !more;
+  paintLogoNote();
   if (!apple.art) {
     heroVideo = "";
     syncVideo();
@@ -2241,6 +2276,7 @@ function paintApple() {
 
 async function loadApple(name, id) {
   const run = ++appleRun;
+  $("apLogoNote").hidden = true;
   $("apLookup").hidden = false;
   $("apLookupText").textContent = "Loading " + name + " from Apple Music...";
   $("apNext").hidden = true;
