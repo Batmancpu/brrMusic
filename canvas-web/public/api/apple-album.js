@@ -52,7 +52,44 @@ function findColours(node) {
   return null;
 }
 
-async function coloursOf(link) {
+// Motion cover, read the way the app does (AppleMusicCanvas.motionUrls): the
+// square clip first, then the raw one, then the tall one.
+const MOTION_KEYS = ["motionDetailSquare", "motionSquareVideo1x1", "motionDetailRaw", "motionDetailTall", "motionTallVideo3x4"];
+
+function findMotion(node) {
+  if (Array.isArray(node)) {
+    for (const v of node) {
+      const f = findMotion(v);
+      if (f) return f;
+    }
+  } else if (node && typeof node === "object") {
+    if (MOTION_KEYS.some((k) => node[k] && typeof node[k] === "object")) return node;
+    for (const k of Object.keys(node)) {
+      const f = findMotion(node[k]);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+function motionLink(video, key) {
+  const asset = video && video[key];
+  if (!asset || typeof asset !== "object") return null;
+  const u = asset.video || asset.videoUrl || asset.hlsUrl || asset.url;
+  return typeof u === "string" && u.startsWith("http") ? u : null;
+}
+
+function motionUrl(video) {
+  for (const key of ["motionDetailSquare", "motionSquareVideo1x1", "motionDetailRaw", "motionDetailTall", "motionTallVideo3x4"]) {
+    const u = motionLink(video, key);
+    if (u) return u;
+  }
+  return null;
+}
+
+// The album page's own data (no token needed): Apple's colours and, when the
+// album has one, its motion cover.
+async function pageOf(link) {
   try {
     const page = String(link || "").split("?")[0];
     if (!/^https:\/\/music\.apple\.com\//.test(page)) return null;
@@ -63,10 +100,90 @@ async function coloursOf(link) {
     const start = html.indexOf(">", marker) + 1;
     const end = html.indexOf("</script>", start);
     if (start <= 0 || end < 0) return null;
-    return findColours(JSON.parse(html.slice(start, end)));
+    const data = JSON.parse(html.slice(start, end));
+    const motion = findMotion(data);
+    return { colours: findColours(data), videoUrl: motion ? motionUrl(motion) : null };
   } catch (error) {
     return null;
   }
+}
+
+// Fallback like the app's searchAlbumCatalog: the catalogue API lists the clip
+// as editorialVideo. Its bearer token is the one the Apple Music web player
+// ships in its JS bundle, picked by issuer and kept until shortly before expiry.
+const AMP = "https://amp-api.music.apple.com/v1/catalog/us";
+const WEB_PLAYER = "https://music.apple.com/us/browse";
+const TOKEN_RETRY_MS = 30 * 60 * 1000;
+const rejected = new Set();
+let token = null;
+let tokenExp = 0;
+let tokenRetry = 0;
+
+function jwtPart(jwt, i) {
+  try {
+    return Buffer.from(String(jwt).split(".")[i], "base64url").toString("utf8");
+  } catch (error) {
+    return "";
+  }
+}
+
+function jwtExpiry(jwt) {
+  const m = /"exp"\s*:\s*(\d+)/.exec(jwtPart(jwt, 1));
+  return m ? Number(m[1]) * 1000 : null;
+}
+
+async function bearer() {
+  const now = Date.now();
+  if (token && now < tokenExp - 60000) return token;
+  if (now < tokenRetry) return null;
+  try {
+    const html = await getText(WEB_PLAYER);
+    const scripts = [...new Set((html || "").match(/\/assets\/index(?:-legacy)?[~-][A-Za-z0-9_-]+\.js/g) || [])];
+    for (const path of scripts) {
+      const js = await getText("https://music.apple.com" + path);
+      if (!js) continue;
+      const found = [...new Set(js.match(/ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g) || [])]
+        .filter((j) => !rejected.has(j))
+        .map((j) => ({ j, exp: jwtExpiry(j) }))
+        .filter((c) => c.exp && c.exp > now);
+      if (!found.length) continue;
+      const pick = found.find((c) => jwtPart(c.j, 0).includes("WebPlayKid") || jwtPart(c.j, 1).includes("AMPWebPlay")) || found[0];
+      token = pick.j;
+      tokenExp = pick.exp;
+      return token;
+    }
+  } catch (error) {
+    // falls through to the back-off below
+  }
+  tokenRetry = now + TOKEN_RETRY_MS;
+  return null;
+}
+
+async function catalogMotion(id) {
+  const work = (async () => {
+    try {
+      const t = await bearer();
+      if (!t) return null;
+      const r = await fetch(AMP + "/albums/" + id + "?extend=editorialVideo", {
+        headers: { Authorization: "Bearer " + t, Origin: "https://music.apple.com", Referer: "https://music.apple.com/", "User-Agent": UA },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (r.status === 401) {
+        rejected.add(t);
+        token = null;
+        tokenExp = 0;
+        return null;
+      }
+      if (!r.ok) return null;
+      const body = await r.json();
+      const first = body && body.data && body.data[0];
+      return motionUrl(first && first.attributes && first.attributes.editorialVideo);
+    } catch (error) {
+      return null;
+    }
+  })();
+  const cap = new Promise((resolve) => setTimeout(() => resolve(null), 6000));
+  return Promise.race([work, cap]);
 }
 
 async function tracksOf(id) {
@@ -117,7 +234,9 @@ async function lookup(artist, album, wantId) {
   const idx = wantId ? Math.max(0, candidates.findIndex((c) => c.id === wantId)) : 0;
   const pick = candidates[idx];
   if (!pick.cover) return { candidates, idx, art: null };
-  const [tracks, colours] = await Promise.all([tracksOf(pick.id), coloursOf(pick.link)]);
+  const [tracks, page] = await Promise.all([tracksOf(pick.id), pageOf(pick.link)]);
+  const colours = page && page.colours;
+  const videoUrl = (page && page.videoUrl) || (await catalogMotion(pick.id));
   return {
     candidates,
     idx,
@@ -125,7 +244,8 @@ async function lookup(artist, album, wantId) {
       cover: pick.cover,
       bg: colours ? colours.bg : null,
       key: colours ? colours.key : null,
-      tracks
+      tracks,
+      videoUrl: videoUrl || null
     }
   };
 }

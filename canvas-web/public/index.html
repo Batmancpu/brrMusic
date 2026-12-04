@@ -2349,6 +2349,8 @@ function paintAlbum() {
   box.style.setProperty("--apWash", pal.wash);
   box.style.setProperty("--apElev", pal.elevated);
   box.classList.add("apple", "alb");
+  heroVideo = videoUrlOk(art.videoUrl) ? art.videoUrl : "";
+  syncVideo();
   albumMeta = [cand.genre, cand.year].filter(Boolean).join(" • ");
   albumName = cand.name;
   const trk = $("apTrk");
