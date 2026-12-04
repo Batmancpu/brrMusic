@@ -844,8 +844,8 @@ window.addEventListener("popstate", (e) => {
 renderAuth();
 
 function parseSongInfo(text) {
-  const out = { song: "", artist: "", album: "", photo: "", colors: "" };
-  const map = { judul: "song", title: "song", song: "song", lagu: "song", artis: "artist", artist: "artist", album: "album", foto: "photo", photo: "photo", warna: "colors", colors: "colors" };
+  const out = { song: "", artist: "", album: "", photo: "", colors: "", cover: "", albumColors: "" };
+  const map = { judul: "song", title: "song", song: "song", lagu: "song", artis: "artist", artist: "artist", album: "album", foto: "photo", photo: "photo", warna: "colors", colors: "colors", albumcover: "cover", albumcolors: "albumColors" };
   for (const line of String(text || "").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Za-z]+)\s*[:=]\s*(.*)$/);
     if (!m) continue;
@@ -2021,7 +2021,9 @@ async function sendArtwork() {
       album: kind === "album" ? info.album : "",
       accent: accentValue(),
       style: sigStyle(),
-      appleId: previewAppleId()
+      appleId: previewAppleId(),
+      cover: kind === "album" ? info.cover : "",
+      albumColors: kind === "album" ? info.albumColors : ""
     });
     $("status").textContent = "";
     info = null;
@@ -2194,6 +2196,21 @@ function ytFallback() {
   if (c.length !== 3 || !c.every((s) => /^#[0-9a-f]{6}$/.test(s))) return null;
   return { hero: info.photo, wash: c[0], elevated: c[1], accent: c[2] };
 }
+// YouTube album cover and page colors copied from the app's album page, used
+// only when Apple Music has no match for the album.
+function ytAlbumFallback() {
+  if (!info || !info.cover || !info.albumColors) return null;
+  try {
+    const u = new URL(info.cover);
+    if (u.protocol !== "https:" || !/(^|\.)(googleusercontent\.com|ggpht\.com|ytimg\.com)$/.test(u.hostname)) return null;
+  } catch (e) {
+    return null;
+  }
+  const c = info.albumColors.split(",").map((s) => s.trim().toLowerCase());
+  if (c.length !== 2 || !c.every((s) => /^#[0-9a-f]{6}$/.test(s))) return null;
+  return { cover: info.cover, wash: c[0], elevated: c[1] };
+}
+
 function appleKeyHex() {
   if (apple && apple.art) return applePalette(apple.art).accent;
   const yt = apple ? ytFallback() : null;
@@ -2378,6 +2395,21 @@ function paintAlbum() {
   $("apNext").hidden = !more;
   heroVideo = "";
   syncVideo();
+  const yt = !art || !coverOk(art.cover) ? ytAlbumFallback() : null;
+  if (yt) {
+    box.style.setProperty("--apHero", "url(" + JSON.stringify(yt.cover) + ")");
+    box.style.setProperty("--apWash", yt.wash);
+    box.style.setProperty("--apElev", yt.elevated);
+    box.classList.add("apple", "alb");
+    albumMeta = "";
+    albumName = info.album;
+    $("apTrk").textContent = "";
+    row.textContent = "No Apple Music album for " + info.album + ". Using the cover and colors copied from the app.";
+    applyAccent();
+    syncAlbumText();
+    updateAppPreview();
+    return;
+  }
   if (!art || !coverOk(art.cover)) {
     box.classList.remove("apple", "alb");
     for (const k of ["--apHero", "--apWash", "--apElev"]) box.style.removeProperty(k);
@@ -3125,7 +3157,7 @@ async function openReview(id, sig) {
   }
   kind = art.kind;
   sigLogo = art.style === "logo";
-  info = { song: "", artist: art.artist, album: art.album, photo: "", colors: "" };
+  info = { song: "", artist: art.artist, album: art.album, photo: "", colors: "", cover: art.cover, albumColors: art.albumColors };
   note.textContent = art.artist + (art.album ? " \u00B7 " + art.album : "") + " (" + art.status + "). Approve or reject it in Telegram.";
   $("artBox").hidden = false;
   $("artBox").classList.toggle("sigLogo", sigLogo);

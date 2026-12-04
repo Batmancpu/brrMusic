@@ -552,6 +552,15 @@ async function sendPreview(base, common, caption, url) {
   }
 }
 
+// The app's own album cover and colors, kept for the preview when Apple Music has no match.
+function albumFallback(body) {
+  const cover = String(body.cover || "");
+  const colors = String(body.albumColors || "").toLowerCase();
+  if (cover.length > 600 || !/^https:\/\/[a-z0-9.-]+\.(googleusercontent\.com|ggpht\.com|ytimg\.com)\//.test(cover) ||
+      !/^#[0-9a-f]{6},#[0-9a-f]{6}$/.test(colors)) return {};
+  return { cover: { stringValue: cover }, albumColors: { stringValue: colors } };
+}
+
 // Opens the site's app preview for this artwork (see api/review.js).
 function reviewLink(docId) {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
@@ -725,7 +734,8 @@ async function artworkAction(body, session, used, res, role) {
           uid: { stringValue: session.uid },
           uname: { stringValue: String(session.name || "") },
           ...(accent ? { accent: { stringValue: accent } } : {}),
-          ...(Number.isSafeInteger(body.appleId) && body.appleId > 0 ? { appleId: { integerValue: String(body.appleId) } } : {})
+          ...(Number.isSafeInteger(body.appleId) && body.appleId > 0 ? { appleId: { integerValue: String(body.appleId) } } : {}),
+          ...(kind === "album" ? albumFallback(body) : {})
         }
       }),
       signal: AbortSignal.timeout(8000)

@@ -42,5 +42,20 @@ object ArtistPageSnapshot {
         return "\nFoto: ${snap.photoUrl}\nWarna: ${hex(snap.wash)},${hex(snap.elevated)},${hex(snap.accent)}"
     }
 
+    private class AlbumSnap(val title: String, val coverUrl: String, val wash: Color, val elevated: Color)
+
+    private var album: AlbumSnap? = null
+
+    /** Sampul dan warna album terakhir yang dibuka, disimpan sampai album lain dibuka. */
+    fun setAlbum(title: String, coverUrl: String, wash: Color, elevated: Color) {
+        album = AlbumSnap(title, coverUrl, wash, elevated)
+    }
+
+    fun albumLines(albumTitle: String): String {
+        val snap = album ?: return ""
+        if (!albumTitle.trim().equals(snap.title.trim(), ignoreCase = true)) return ""
+        return "\nAlbumCover: ${snap.coverUrl}\nAlbumColors: ${hex(snap.wash)},${hex(snap.elevated)}"
+    }
+
     private fun hex(color: Color): String = "#%06x".format(color.toArgb() and 0xFFFFFF)
 }

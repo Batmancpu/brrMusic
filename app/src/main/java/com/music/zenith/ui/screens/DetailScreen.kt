@@ -562,6 +562,17 @@ fun DetailScreen(
     androidx.compose.runtime.DisposableEffect(page.browseId) {
         onDispose { com.music.zenith.ui.components.ArtistPageSnapshot.clear(page.browseId) }
     }
+    // Cadangan untuk preview web saat Apple Music tidak punya album ini.
+    SideEffect {
+        if (page.type == BrowseType.ALBUM && ytPhoto != null && palette.ready) {
+            com.music.zenith.ui.components.ArtistPageSnapshot.setAlbum(
+                title = page.title,
+                coverUrl = ytPhoto.artworkAt(HEADER_ART_PX) ?: ytPhoto,
+                wash = palette.wash,
+                elevated = palette.elevated,
+            )
+        }
+    }
     // Halaman artis dengan logo (Apple Music atau komunitas): warna dari server
     // juga dipakai tombol back, share, tab aktif, dan mini player.
     val chromeAccentColor: Color? = if (isArtist) {
