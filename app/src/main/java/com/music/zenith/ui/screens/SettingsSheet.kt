@@ -1,7 +1,9 @@
 package com.music.zenith.ui.screens
 
 import com.music.zenith.ui.icons.SfIcons
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.annotation.StringRes
 import android.content.Intent
 import android.media.AudioFormat
@@ -2634,13 +2636,38 @@ private fun AutomixTransitionStyle.localizedLabel(): String = stringResource(
  */
 internal fun openEqualizer(context: Context, sessionId: Int) {
     val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-        putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+        if (sessionId > 0) putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
         putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
         putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
     }
-    runCatching { context.startActivity(intent) }.onFailure {
-        Toast.makeText(context, context.getString(R.string.no_equalizer), Toast.LENGTH_SHORT).show()
+    val pm = context.packageManager
+    val activity = context.findActivity()
+    val launched = intent.resolveActivity(pm) != null && runCatching {
+        if (activity != null) {
+            // System effect panels inspect getCallingPackage(), which is null with plain startActivity().
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, 0)
+        } else {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }.isSuccess
+    if (launched) return
+
+    val soundSettings = Intent(Settings.ACTION_SOUND_SETTINGS).apply {
+        if (activity == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+    if (soundSettings.resolveActivity(pm) != null &&
+        runCatching { context.startActivity(soundSettings) }.isSuccess
+    ) {
+        return
+    }
+    Toast.makeText(context, context.getString(R.string.no_equalizer), Toast.LENGTH_SHORT).show()
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Above this, the cache limit slider's subtitle warns rather than reassures. */
