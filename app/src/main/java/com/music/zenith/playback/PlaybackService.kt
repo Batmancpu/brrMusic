@@ -706,8 +706,17 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             val window = boundedContextWindow ?: return@launch
             if (snapshot.contextToken != boundedContextToken) return@launch
+            val extended = snapshot.songs.size > window.canonicalSize
             window.extendTo(snapshot.songs.size)
             boundedContextRequest?.let { BoundedContextRequests.publish(it, snapshot) }
+            val exoPlayer = player
+            if (extended && window.isShuffleEnabled && exoPlayer != null) {
+                if (ListenTogether.state.value.inParty || crossfade?.isTransitioning() == true) {
+                    boundedEditState = BoundedQueueEdits.requestRefresh(boundedEditState)
+                } else {
+                    replaceBoundedUpcoming(exoPlayer, window)
+                }
+            }
             player?.let(::saveBoundedContextSnapshot)
             scheduleBoundedContextTopUp()
         }
