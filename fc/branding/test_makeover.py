@@ -3,9 +3,9 @@ import importlib.util
 import unittest
 import sys
 from xml.etree import ElementTree as ET
-sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent))
-import icons
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+import icons
 
 MODULE = Path(__file__).with_name("makeover.py")
 SPEC = importlib.util.spec_from_file_location("brr_makeover", MODULE)
