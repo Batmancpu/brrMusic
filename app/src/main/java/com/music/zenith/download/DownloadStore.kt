@@ -204,12 +204,18 @@ object DownloadStore {
     private fun resolveFolder(context: Context, tree: Uri, create: Boolean): Uri? {
         val root = treeRoot(tree)
         val name = displayName(context, root) ?: return null
-        if (isAppFolder(name)) return root
-        treeChild(context, root, FOLDER, true)?.let { return it }
+        if (isAppFolder(name)) return root.takeIf { canCreateChildren(context, it) }
+        treeChild(context, root, FOLDER, true)?.let { return it.takeIf { child -> canCreateChildren(context, child) } }
         if (!create) return null
         return DocumentsContract.createDocument(context.contentResolver, root,
-            DocumentsContract.Document.MIME_TYPE_DIR, FOLDER)?.takeIf { displayName(context, it)?.let(::isAppFolder) == true }
+            DocumentsContract.Document.MIME_TYPE_DIR, FOLDER)?.takeIf { displayName(context, it)?.let(::isAppFolder) == true && canCreateChildren(context, it) }
     }
+
+    private fun canCreateChildren(context: Context, document: Uri): Boolean =
+        context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
+            null, null, null)?.use {
+            it.moveToFirst() && (it.getInt(0) and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0
+        } == true
 
     fun destination(context: Context): Uri? = runCatching {
         selectedTree(context)?.let { resolveFolder(context, it, false) }
@@ -223,6 +229,7 @@ object DownloadStore {
             android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous = listOf(AppSettings.downloadFolderUri.value, AppSettings.localMusicFolderUri.value)
             .filter { it.isNotBlank() }.map(Uri::parse).distinct()
+        if (DownloadSession.state.value.busy) return false
         val alreadyGranted = hasGrant(context, tree)
         val success = runCatching {
             resolver.takePersistableUriPermission(tree, flags)

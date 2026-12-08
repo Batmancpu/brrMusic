@@ -237,6 +237,9 @@ fun SettingsScreen(
     section: SettingsCategory? = null,
     /** Opens one category as a page of its own. */
     onOpenSection: (SettingsCategory) -> Unit = {},
+    downloadFolderReady: Boolean = false,
+    folderChangeEnabled: Boolean = true,
+    onChooseDownloadFolder: () -> Unit = {},
     /** Opens a choice with more options than its row can show, as a page. */
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
     /** Opens the dialog that orders and hides Home's rows. */
@@ -413,17 +416,6 @@ fun SettingsScreen(
     ) {
         showPerformanceConfirmation = true
     }
-    val downloadFolderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { folder ->
-        if (folder != null) backupScope.launch {
-            val granted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                DownloadStore.selectFolder(context, folder)
-            }
-            if (!granted) Toast.makeText(context, "Could not access the brrMusic folder", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     /**
      * Both halves go through the system document picker rather than a path of
      * this app's own choosing. That is what puts the file somewhere the user can
@@ -685,17 +677,20 @@ fun SettingsScreen(
                     badge = stringResource(R.string.blocking).takeIf { wifiOnlyDownloads && metered == true },
                 )
             }
-            val downloadFolderTitle = "Download folder"
+            val downloadFolderTitle = stringResource(R.string.music_download_folder)
             row(downloadFolderTitle, "folder", "location", "music folder") {
                 SettingsRow(
                     icon = SfIcons.Folder,
                     title = downloadFolderTitle,
-                    subtitle = if (DownloadStore.destination(context) != null) {
+                    subtitle = if (downloadFolderReady) {
                         val label = LocalMediaRepository.selectedFolderLabel(downloadFolderUri).orEmpty()
                         if (label.substringAfterLast('/') == DownloadStore.FOLDER) label
                         else listOf(label, DownloadStore.FOLDER).filter { it.isNotBlank() }.joinToString("/")
-                    } else "Choose a folder for brrMusic",
-                    onClick = { downloadFolderPicker.launch(downloadFolderUri.takeIf { it.isNotBlank() }?.let(Uri::parse)) },
+                    } else stringResource(R.string.music_folder_required),
+                    onClick = {
+                        if (folderChangeEnabled) onChooseDownloadFolder()
+                        else Toast.makeText(context, R.string.music_folder_wait_for_downloads, Toast.LENGTH_SHORT).show()
+                    },
                 )
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
@@ -1440,17 +1435,12 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
-            val localMusicFolderTitle = stringResource(R.string.local_music_folder)
-            row(localMusicFolderTitle, "folder", "offline", "files") {
+            if (!searching) {
                 SettingsRow(
                     icon = SfIcons.Folder,
-                    title = localMusicFolderTitle,
-                    subtitle = if (DownloadStore.destination(context) != null) {
-                        val label = LocalMediaRepository.selectedFolderLabel(downloadFolderUri).orEmpty()
-                        if (label.substringAfterLast('/') == DownloadStore.FOLDER) label
-                        else listOf(label, DownloadStore.FOLDER).filter { it.isNotBlank() }.joinToString("/")
-                    } else "Choose a folder for brrMusic",
-                    onClick = { downloadFolderPicker.launch(downloadFolderUri.takeIf { it.isNotBlank() }?.let(Uri::parse)) },
+                    title = stringResource(R.string.music_download_folder),
+                    subtitle = stringResource(R.string.music_folder_managed_in_downloads),
+                    onClick = { onOpenSection(SettingsCategory.DOWNLOADS) },
                 )
             }
             val filterNonMusicAudioTitle = stringResource(R.string.filter_non_music_audio)

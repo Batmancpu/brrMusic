@@ -229,6 +229,7 @@ import com.music.zenith.playback.revertToOriginal
 import com.music.zenith.playback.swapToVersion
 import com.music.zenith.playback.smart.VersionAudioAligner
 import com.music.zenith.download.DownloadStore
+import com.music.zenith.download.DownloadSession
 import com.music.zenith.download.MediaTagger
 import com.music.zenith.download.DownloadTarget
 import com.music.zenith.download.Downloads
@@ -1307,6 +1308,19 @@ private fun ZenithApp(
     // taken again whenever the record of what's on disk changes.
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.downloadFolderUri.collectAsStateWithLifecycle()
+    val downloadSession by DownloadSession.state.collectAsStateWithLifecycle()
+    var folderCheckRevision by remember { mutableStateOf(0) }
+    val folderLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(folderLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) folderCheckRevision++
+        }
+        folderLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { folderLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val downloadFolderReady by produceState(false, localMusicFolderUri, folderCheckRevision, route) {
+        value = withContext(Dispatchers.IO) { DownloadStore.destination(context) != null }
+    }
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val webdavUrl by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
@@ -1390,7 +1404,7 @@ private fun ZenithApp(
             viewModel.reloadLocalDetail(openPage.browseId)
         }
     }
-    LaunchedEffect(localMusicFolderUri, filterNonMusicAudio) {
+    LaunchedEffect(localMusicFolderUri, filterNonMusicAudio, folderCheckRevision) {
         val open = topDetail?.browseId
         if (open == "local:all" || open == "local:downloads" ||
             LocalGroups.folderOf(open) == "local:all" || LocalGroups.folderOf(open) == "local:downloads") {
@@ -2553,6 +2567,8 @@ private fun ZenithApp(
      * permission arrives as forty loose tracks.
      */
     var downloadPendingFrom by remember { mutableStateOf<DownloadTarget?>(null) }
+    var retryPendingFrom by remember { mutableStateOf<String?>(null) }
+    var folderPickerOpen by remember { mutableStateOf(false) }
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Refusing costs the progress notification, not the download. */ }
@@ -2561,26 +2577,53 @@ private fun ZenithApp(
     ) { folder ->
         val songs = downloadPending
         val from = downloadPendingFrom
+        val retryFrom = retryPendingFrom
         downloadPending = emptyList()
         downloadPendingFrom = null
+        retryPendingFrom = null
         if (folder != null) scope.launch {
             val granted = withContext(Dispatchers.IO) { DownloadStore.selectFolder(context, folder) }
+            folderPickerOpen = false
+            folderCheckRevision++
             if (granted) {
-                songs.forEach { Downloads.enqueue(context, it, from?.title) }
+                songs.forEach { Downloads.enqueue(context, it, from?.title ?: retryFrom) }
                 if (from != null) Downloads.markRequested(from.id, songs.map { it.videoId })
+                if (songs.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 viewModel.reloadLocalDetail("local:all")
                 viewModel.reloadLocalDetail("local:downloads")
                 viewModel.loadLibrarySongs()
             } else {
-                Toast.makeText(context, "Could not access the brrMusic folder", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, R.string.music_folder_access_failed, Toast.LENGTH_SHORT).show()
             }
+        } else {
+            folderPickerOpen = false
+            if (songs.isNotEmpty()) Toast.makeText(context, R.string.music_folder_download_cancelled, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val chooseDownloadFolder: () -> Unit = {
+        if (!folderPickerOpen && !DownloadSession.state.value.busy) {
+            folderPickerOpen = true
+            storagePermission.launch(AppSettings.downloadFolderUri.value.takeIf { it.isNotBlank() }?.let(Uri::parse))
+        }
+    }
+    val retryDownload: (Song, String?) -> Unit = { song, from ->
+        if (DownloadStore.destination(context) != null) {
+            Downloads.enqueue(context, song, from)
+        } else if (!folderPickerOpen && !DownloadSession.state.value.busy) {
+            downloadPending = listOf(song)
+            retryPendingFrom = from
+            chooseDownloadFolder()
+        } else {
+            Toast.makeText(context, R.string.music_folder_wait_for_downloads, Toast.LENGTH_SHORT).show()
         }
     }
     // The Search tab's Library source reads the Local Music folder, so it asks
     // for the same permission opening that folder does.
     val onSearchSourceChange: (SearchSource) -> Unit = { source ->
         if (source == SearchSource.LIBRARY && !LocalMediaRepository.canReadLocalMusic(context)) {
-            storagePermission.launch(null)
+            chooseDownloadFolder()
         }
         viewModel.setSearchSource(source)
     }
@@ -2593,7 +2636,7 @@ private fun ZenithApp(
                 return@let
             }
             if (id == "local:all" && !LocalMediaRepository.canReadLocalMusic(context)) {
-                storagePermission.launch(null)
+                chooseDownloadFolder()
             }
             // Opened from a shelf's "Show all" page, it stacks over the grid
             // exactly as one opened from the Library tab stacks over that, so
@@ -2676,9 +2719,13 @@ private fun ZenithApp(
             }
 
             if (needsStorage) {
-                downloadPending = songs
-                downloadPendingFrom = from
-                storagePermission.launch(null)
+                if (!folderPickerOpen && !DownloadSession.state.value.busy) {
+                    downloadPending = songs
+                    downloadPendingFrom = from
+                    chooseDownloadFolder()
+                } else {
+                    Toast.makeText(context, R.string.music_folder_wait_for_downloads, Toast.LENGTH_SHORT).show()
+                }
             } else {
                 songs.forEach { Downloads.enqueue(context, it, from?.title) }
                 if (from != null) Downloads.markRequested(from.id, songs.map { it.videoId })
@@ -2726,7 +2773,7 @@ private fun ZenithApp(
                 context.getString(R.string.wifi_only_download_refusal),
                 Toast.LENGTH_LONG,
             ).show()
-            requested.size > 1 -> {
+            requested.size > 1 && (songs.isEmpty() || DownloadStore.destination(context) != null) -> {
                 val message = if (songs.isEmpty()) {
                     context.getString(R.string.already_downloaded)
                 } else {
@@ -3525,6 +3572,9 @@ private fun ZenithApp(
                         } else if (pageRoute == AppRoute.Downloads) {
                             DownloadManagerPage(
                                 onCleared = { navigator.pop() },
+                                folderReady = downloadFolderReady,
+                                onChooseFolder = chooseDownloadFolder,
+                                onRetrySong = retryDownload,
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.ListenTogether) {
@@ -3568,6 +3618,9 @@ private fun ZenithApp(
                             SettingsScreen(
                                 section = (pageRoute as? AppRoute.SettingsSection)?.category,
                                 onOpenSection = { navigator.push(AppRoute.SettingsSection(it)) },
+                                downloadFolderReady = downloadFolderReady,
+                                folderChangeEnabled = !downloadSession.busy && !folderPickerOpen,
+                                onChooseDownloadFolder = chooseDownloadFolder,
                                 onOpenChoice = { navigator.push(AppRoute.SettingsChoice(it)) },
                                 windowWidth = windowWidth,
                                 signedIn = signedIn,
@@ -3658,6 +3711,9 @@ private fun ZenithApp(
                                     tabs = if (isDevice) LocalFolderTab.DEVICE else LocalFolderTab.BASIC,
                                     playlists = if (isDevice) offlinePlaylistGroups else emptyList(),
                                     onCreatePlaylist = if (isDevice) ({ creatingOfflinePlaylist = true }) else null,
+                                    folderReady = downloadFolderReady,
+                                    folderChangeEnabled = !downloadSession.busy && !folderPickerOpen,
+                                    onChooseFolder = if (isDownloads || isDevice) chooseDownloadFolder else null,
                                 )
                             } else {
                                 null
