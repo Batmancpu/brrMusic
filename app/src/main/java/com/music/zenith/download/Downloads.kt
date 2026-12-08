@@ -183,6 +183,14 @@ object Downloads {
      */
     fun enqueue(context: Context, song: Song, from: String? = null) {
         val id = song.videoId
+        if (DownloadStore.destination(context) == null) {
+            val inFlight = _active.value[id]
+            if (inFlight !is DownloadState.Queued && inFlight !is DownloadState.Running) {
+                DownloadSession.queued(song, from)
+                fail(id, "Choose the brrMusic download folder in Settings")
+            }
+            return
+        }
         // A copy straight out of the song cache spends no data, so the Wi-Fi
         // rule has nothing to say about it.
         if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
@@ -355,7 +363,7 @@ object Downloads {
         val uri = recorded.toUri()
         if (DownloadStore.exists(context, uri)) return@withContext uri
         Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        forget(videoId)
+        if (!DownloadStore.hasLostFolderGrant(context, uri)) forget(videoId)
         null
     }
 
@@ -411,7 +419,7 @@ object Downloads {
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
         val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
         val deleted = DownloadStore.delete(context, uri)
-        forget(videoId)
+        if (deleted || !DownloadStore.hasLostFolderGrant(context, uri)) forget(videoId)
         deleted
     }
 
@@ -802,7 +810,7 @@ object Downloads {
                         localDateModifiedSeconds = dateModifiedSeconds,
                     )
                 )
-            } else {
+            } else if (!DownloadStore.hasLostFolderGrant(context, uri)) {
                 // Clear every id for the shared file. Leaving its second alias
                 // behind would make a later menu claim the missing download
                 // still exists.
@@ -854,7 +862,7 @@ object Downloads {
                     // Both a video id and its catalogue replacement can name
                     // this file. Prune every alias now that the one disk check
                     // has established that the shared file is gone.
-                    saved.filterValues { it == uriString }.keys.forEach(::forget)
+                    if (!DownloadStore.hasLostFolderGrant(context, uri)) saved.filterValues { it == uriString }.keys.forEach(::forget)
                     return@mapNotNull null
                 }
 

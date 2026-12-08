@@ -37,6 +37,15 @@ import org.junit.Test
  */
 class DownloadStoreTest {
 
+    @Test
+    fun `only the exact app directory is used directly`() {
+        assertEquals("brrMusic", DownloadStore.FOLDER)
+        assertTrue(DownloadStore.isAppFolder("brrMusic"))
+        assertFalse(DownloadStore.isAppFolder("Music"))
+        assertFalse(DownloadStore.isAppFolder("Zenith"))
+        assertFalse(DownloadStore.needsLegacyPermission())
+    }
+
     private fun song(title: String, artist: String, videoId: String = "abc123") =
         Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = null)
 

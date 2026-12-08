@@ -1306,7 +1306,7 @@ private fun ZenithApp(
     // stale counts and a missing row in three places rather than one. So it is
     // taken again whenever the record of what's on disk changes.
     val savedDownloads by Downloads.saved.collectAsStateWithLifecycle()
-    val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
+    val localMusicFolderUri by AppSettings.downloadFolderUri.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val webdavUrl by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
@@ -1392,9 +1392,11 @@ private fun ZenithApp(
     }
     LaunchedEffect(localMusicFolderUri, filterNonMusicAudio) {
         val open = topDetail?.browseId
-        if (open == "local:all" || LocalGroups.folderOf(open) == "local:all") {
+        if (open == "local:all" || open == "local:downloads" ||
+            LocalGroups.folderOf(open) == "local:all" || LocalGroups.folderOf(open) == "local:downloads") {
             viewModel.reloadLocalDetail(open!!)
         }
+        viewModel.loadLibrarySongs()
     }
     LaunchedEffect(webdavUrl) {
         if (topDetail?.browseId == com.music.zenith.data.webdav.WebDavConfig.BROWSE_ID) {
@@ -2542,11 +2544,7 @@ private fun ZenithApp(
     }
 
     // ---- Downloads ----
-    // Two permissions, and never both on one device: writing to the shared
-    // Music folder needs storage access below API 29 and none at all from
-    // 29 on, where MediaStore grants an app its own rows; notifications are
-    // only asked for from API 33. So the branches below are mutually exclusive
-    // by SDK level, and nothing here can stack two dialogs on each other.
+    // SAF folder access is requested only when music storage is needed.
     var downloadPending by remember { mutableStateOf<List<Song>>(emptyList()) }
     /**
      * What the pending batch was asked for as, held alongside it for the same
@@ -2559,46 +2557,30 @@ private fun ZenithApp(
         ActivityResultContracts.RequestPermission(),
     ) { /* Refusing costs the progress notification, not the download. */ }
     val storagePermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { folder ->
         val songs = downloadPending
         val from = downloadPendingFrom
         downloadPending = emptyList()
         downloadPendingFrom = null
-        when {
-            songs.isEmpty() -> Unit
-            granted -> {
+        if (folder != null) scope.launch {
+            val granted = withContext(Dispatchers.IO) { DownloadStore.selectFolder(context, folder) }
+            if (granted) {
                 songs.forEach { Downloads.enqueue(context, it, from?.title) }
                 if (from != null) Downloads.markRequested(from.id, songs.map { it.videoId })
+                viewModel.reloadLocalDetail("local:all")
+                viewModel.reloadLocalDetail("local:downloads")
+                viewModel.loadLibrarySongs()
+            } else {
+                Toast.makeText(context, "Could not access the brrMusic folder", Toast.LENGTH_SHORT).show()
             }
-            // The one case where refusing is fatal: below API 29 there is no
-            // other way to reach the Music folder.
-            else -> Toast
-                .makeText(context, context.getString(R.string.storage_required_save), Toast.LENGTH_SHORT)
-                .show()
         }
-    }
-    val mediaPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            viewModel.reloadLocalDetail("local:all")
-            viewModel.reloadLocalDetail("local:downloads")
-            viewModel.loadLibrarySongs()
-        } else {
-            Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
-        }
-    }
-    val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
     }
     // The Search tab's Library source reads the Local Music folder, so it asks
     // for the same permission opening that folder does.
     val onSearchSourceChange: (SearchSource) -> Unit = { source ->
         if (source == SearchSource.LIBRARY && !LocalMediaRepository.canReadLocalMusic(context)) {
-            mediaPermissionLauncher.launch(mediaPermission)
+            storagePermission.launch(null)
         }
         viewModel.setSearchSource(source)
     }
@@ -2610,8 +2592,8 @@ private fun ZenithApp(
                 navigator.push(AppRoute.Spotify)
                 return@let
             }
-            if ((id == "local:all" || id == "local:downloads") && !LocalMediaRepository.canReadLocalMusic(context)) {
-                mediaPermissionLauncher.launch(mediaPermission)
+            if (id == "local:all" && !LocalMediaRepository.canReadLocalMusic(context)) {
+                storagePermission.launch(null)
             }
             // Opened from a shelf's "Show all" page, it stacks over the grid
             // exactly as one opened from the Library tab stacks over that, so
@@ -2655,7 +2637,10 @@ private fun ZenithApp(
         // without a cover, and re-downloading adopts the untagged copy rather
         // than replacing it.
         val songs = requested
-            .filter { it.videoId !in saved }
+            .filter { song ->
+                val uri = saved[song.videoId]
+                uri == null || DownloadStore.hasLostFolderGrant(context, Uri.parse(uri))
+            }
             .map { song ->
                 val cover = from?.thumbnailUrl
                 if (song.thumbnailUrl.isNullOrBlank() && !cover.isNullOrBlank()) {
@@ -2676,16 +2661,12 @@ private fun ZenithApp(
         val blocked = songs.isNotEmpty() && !AppSettings.downloadsAllowedNow &&
             songs.none { Downloads.servableFromCache(it.videoId) }
         if (songs.isNotEmpty() && !blocked) {
-            val needsStorage = AppSettings.exportDownloads.value && DownloadStore.needsLegacyPermission() &&
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                ) != PackageManager.PERMISSION_GRANTED
+            val needsStorage = DownloadStore.destination(context) == null
 
             // Asked for here rather than at launch because here is where it means
             // something: a download is the first thing this app does that the user
             // is expected to walk away from.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            if (!needsStorage && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.POST_NOTIFICATIONS,
@@ -2697,7 +2678,7 @@ private fun ZenithApp(
             if (needsStorage) {
                 downloadPending = songs
                 downloadPendingFrom = from
-                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                storagePermission.launch(null)
             } else {
                 songs.forEach { Downloads.enqueue(context, it, from?.title) }
                 if (from != null) Downloads.markRequested(from.id, songs.map { it.videoId })
