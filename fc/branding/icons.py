@@ -1,183 +1,227 @@
-"""Single-source brrMusic note for Android vectors, SVG and raster exports."""
+"""Approved brrMusic glass artwork. Generate launcher assets in release workspace."""
+from pathlib import Path
+import base64
+import io
 from xml.etree import ElementTree as ET
+from PIL import Image, ImageDraw, ImageFilter
 
-# Original double eighth-note silhouette, redrawn with balanced stems and bowls.
-NOTE = ('M 35 37 C 35 34 36 32 39 31 L 73 20 C 76 19 78 21 78 24 '
-        'L 78 65 C 78 73 71 79 63 80 C 55 81 50 77 51 71 '
-        'C 52 65 58 61 67 60 L 69 60 L 69 38 L 44 46 L 44 77 '
-        'C 44 85 37 91 29 92 C 21 93 16 89 17 83 '
-        'C 18 77 25 73 33 72 L 35 72 Z')
-# Center optically inside the adaptive icon's 66dp safe circle.
-SCALE, TX, TY = .70, 20.2, 14.0
-TILE = 'M 39 18 L 69 18 C 82 18 90 26 90 39 L 90 69 C 90 82 82 90 69 90 L 39 90 C 26 90 18 82 18 69 L 18 39 C 18 26 26 18 39 18 Z'
-FULL = 'M 0 0 L 108 0 L 108 108 L 0 108 Z'
-HIGHLIGHT = 'M 25 39 C 25 29 30 24 40 24 L 68 24 C 76 24 81 27 84 33'
-PALETTES = {
-    'default': (('#FFFFFF', '#F8F9FB', '#DDE2E9'), ('#101216', '#30343D', '#17191F'), '#FFFFFF', '#B6BEC9'),
-    'light': (('#FFFFFF', '#F2F6FA', '#CDD8E7'), ('#11151E', '#384354', '#181E29'), '#FFFFFF', '#A6B8CD'),
-    'dark': (('#414854', '#232830', '#101318'), ('#FFFFFF', '#DEE7F3', '#AAB9CB'), '#778595', '#101218'),
-}
+MASTER = Path(__file__).resolve().parents[1] / 'icon' / 'approved-glass.webp'
+MODES = ('default', 'light', 'gold', 'red', 'dark')
+# Smooth trace of the actual approved black note, for small alpha-only icons.
+NOTE = ('M 75 71 C 75 64 79 61 85 58 L 135 38 C 140 36 143 38 143 44 '
+        'L 142 122 C 142 134 130 143 118 145 C 108 146 102 140 103 132 '
+        'C 104 122 116 113 130 111 C 133 110 134 109 134 106 L 134 75 '
+        'C 134 71 133 70 129 72 L 88 87 C 84 89 83 91 83 96 L 83 137 '
+        'C 82 149 72 158 62 160 C 51 161 45 155 47 145 '
+        'C 49 135 61 129 72 127 C 74 127 75 125 75 122 Z')
 NS = 'http://schemas.android.com/apk/res/android'
 
 
-def vector(body, width='108dp', gradient=True):
-    return (f'<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="{NS}" '
-            + ('xmlns:aapt="http://schemas.android.com/aapt" ' if gradient else '')
-            + f'android:width="{width}" android:height="{width}" android:viewportWidth="108" android:viewportHeight="108">\n'
-            + body + '\n</vector>\n')
-
-
-def solid(path, fill):
-    return f'<path android:pathData="{path}" android:fillColor="{fill}"/>'
-
-
-def gradient(path, colors, top, bottom, stroke=None):
-    stops = ''.join(f'<item android:offset="{i/(len(colors)-1):g}" android:color="{color}"/>' for i,color in enumerate(colors))
-    edge = f' android:strokeColor="{stroke}" android:strokeWidth="0.65" android:strokeLineJoin="round"' if stroke else ''
-    return (f'<path android:pathData="{path}"{edge}><aapt:attr name="android:fillColor">'
-            f'<gradient android:type="linear" android:startX="0" android:startY="{top}" android:endX="0" android:endY="{bottom}">{stops}</gradient></aapt:attr></path>')
-
-
-def group(body, scale=SCALE, x=TX, y=TY):
-    return f'<group android:scaleX="{scale}" android:scaleY="{scale}" android:translateX="{x}" android:translateY="{y}">{body}</group>'
+def vector(path, color, size='24dp', scale=1, offset=0):
+    return (f'<vector xmlns:android="{NS}" android:width="{size}" android:height="{size}" '
+            'android:viewportWidth="192" android:viewportHeight="192">'
+            f'<group android:scaleX="{scale}" android:scaleY="{scale}" '
+            f'android:translateX="{offset}" android:translateY="{offset}">'
+            f'<path android:pathData="{path}" android:fillColor="{color}"/></group></vector>\n')
 
 
 def mask(launcher=False):
-    # Notification and Compose marks stay pure alpha, never include a tile.
-    return vector(group(solid(NOTE, '#FFFFFFFF'), SCALE if launcher else 1.03,
-                        TX if launcher else 5.4, TY if launcher else -3.7),
-                  '108dp' if launcher else '24dp', gradient=False)
+    return vector(NOTE, '#FFFFFFFF', '108dp' if launcher else '24dp',
+                  .74 if launcher else 1, 24.96 if launcher else 0)
 
 
-def background(mode):
-    base, _, _, _ = PALETTES[mode]
-    return vector(gradient(FULL, base, 18, 90))
-
-
-def foreground(mode, plate=False):
-    base, ink, shine, edge = PALETTES[mode]
-    body = gradient(TILE, base, 18, 90, edge) if plate else ''
-    body += f'<path android:pathData="{HIGHLIGHT}" android:strokeColor="{shine}" android:strokeAlpha="0.65" android:strokeWidth="0.9" android:strokeLineCap="round"/>'
-    body += group(solid(NOTE, '#28000000'), y=TY+1.8)
-    body += group(gradient(NOTE, ink, 20, 92, '#65FFFFFF' if mode != 'dark' else '#A0FFFFFF'))
-    return vector(body)
+def background():
+    return vector('M 0 0 H 192 V 192 H 0 Z', '#00000000', '108dp')
 
 
 def adaptive(bg, fg):
-    return (f'<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="{NS}">\n'
-            f'    <background android:drawable="@drawable/{bg}" />\n'
-            f'    <foreground android:drawable="@drawable/{fg}" />\n'
-            '    <monochrome android:drawable="@drawable/ic_logo" />\n</adaptive-icon>\n')
+    return (f'<adaptive-icon xmlns:android="{NS}"><background android:drawable="@drawable/{bg}"/>'
+            f'<foreground android:drawable="@drawable/{fg}"/>'
+            '<monochrome android:drawable="@drawable/ic_logo"/></adaptive-icon>\n')
 
 
-def svg_asset(mode='default', transparent=False):
-    base, ink, shine, edge = PALETTES[mode]
-    def stops(colors):
-        return ''.join(f'<stop offset="{i/(len(colors)-1):g}" stop-color="{c}"/>' for i,c in enumerate(colors))
-    defs = (f'<defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">{stops(base)}</linearGradient>'
-            f'<linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">{stops(ink)}</linearGradient></defs>')
-    tile = '' if transparent else (f'<path d="{TILE}" fill="url(#tile)" stroke="{edge}" stroke-width=".65"/>'
-            f'<path d="{HIGHLIGHT}" fill="none" stroke="{shine}" stroke-opacity=".65" stroke-width=".9" stroke-linecap="round"/>')
-    note = (f'<path d="{NOTE}" transform="translate({TX} {TY+1.8}) scale({SCALE})" fill="#000" opacity=".16"/>' if not transparent else '')
-    note += f'<path d="{NOTE}" transform="translate({TX} {TY}) scale({SCALE})" fill="' + ('#FFFFFF' if transparent else 'url(#ink)') + '"' + ('' if transparent else ' stroke="#FFFFFF" stroke-opacity=".4" stroke-width=".65" stroke-linejoin="round"') + '/>'
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="18 18 72 72">{defs}{tile}{note}</svg>\n'
+def bitmap(name):
+    return f'<bitmap xmlns:android="{NS}" android:src="@drawable/{name}" android:gravity="fill"/>\n'
 
 
-def polygon(path, scale=1, x=0, y=0):
-    """Flatten explicit absolute M/L/C/Z paths for Pillow supersampling."""
-    tokens = iter(path.split()); points = []; start = current = (0,0)
-    def pair():
-        return float(next(tokens)), float(next(tokens))
-    for command in tokens:
-        if command == 'M':
-            start = current = pair(); points.append(current)
-        elif command == 'L':
-            current = pair(); points.append(current)
-        elif command == 'C':
-            p0,p1,p2,p3 = current,pair(),pair(),pair()
-            for i in range(1,33):
-                t = i/32; u = 1-t
-                points.append(tuple(u**3*p0[k]+3*u*u*t*p1[k]+3*u*t*t*p2[k]+t**3*p3[k] for k in (0,1)))
-            current = p3
-        elif command == 'Z':
-            points.append(start)
+def tile_mask(size):
+    m = Image.new('L', (size*3, size*3))
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, size*3-1, size*3-1),
+                                       radius=round(size*.24*3), fill=255)
+    return m.resize((size,size),Image.Resampling.LANCZOS)
+
+
+def clamp(v):
+    return max(0, min(255, round(v)))
+
+
+def artwork(mode='default'):
+    if mode not in MODES:
+        raise ValueError(mode)
+    with Image.open(MASTER) as im:
+        src = im.convert('RGBA')
+    n = src.width
+    if src.size != (192,192):
+        raise ValueError('Unexpected approved artwork size')
+    if mode == 'default':
+        return src
+    if mode == 'light':
+        # Same rainbow rim and note, white frost instead of translucent frost.
+        white = Image.new('RGBA',src.size,(247,248,252,255))
+        white.alpha_composite(src)
+        white.putalpha(tile_mask(n))
+        return white
+    # Color variants retain the approved shape and thin note. The dark note
+    # is selected by a bounded low-luminance mask, avoiding rainbow reflections.
+    tile = tile_mask(n)
+    result = Image.new('RGBA', src.size)
+    pixels = []
+    for i,(r,g,b,a) in enumerate(src.getdata()):
+        x,y = i % n,i // n
+        lum = .2126*r+.7152*g+.0722*b
+        sat = max(r,g,b)-min(r,g,b)
+        # The beam and both stems/bowls are within this narrow polygonal gate.
+        gate = (44 <= x <= 145 and 35 <= y <= 163 and
+                (x >= 73 or y >= 126) and (y >= 60 or x >= 80))
+        note = max(0,min(1,(93-max(r,g,b))/35)) * max(0,min(1,(a-155)/60)) if gate else 0
+        if mode == 'dark':
+            # A smoky translucent interior; bright specular and chromatic rims
+            # remain intact. Keep the musical mark fully white and legible.
+            rim = min(x,y,n-1-x,n-1-y)
+            strength = min(1,rim/20)
+            neutral = max(0,1-sat/100)
+            f = strength*neutral
+            rgb = tuple(clamp(v*(1-f)+ (18+v*.18)*f) for v in (r,g,b))
+            rgb = tuple(clamp(v*(1-note)+target*note) for v,target in zip(rgb,(250,252,255)))
+            alpha = max(a,round(255*note))
         else:
-            raise ValueError(command)
-    return [(a*scale+x,b*scale+y) for a,b in points]
+            # Gold and red are opaque colored glass options. Preserve the
+            # original note, highlights and optical depth with luminance mapping.
+            tint = (244,188,77) if mode == 'gold' else (244,83,95)
+            low = (82,40,7) if mode == 'gold' else (85,8,24)
+            t = lum/255
+            target = tuple(clamp(l+(h-l)*t) for l,h in zip(low,tint))
+            hi = max(0,(t-.77)/.23)*.65
+            target = tuple(clamp(v+(255-v)*hi) for v in target)
+            strength = .83*(1-note)
+            rgb = tuple(clamp(v*(1-strength)+z*strength) for v,z in zip((r,g,b),target))
+            # Fill the frosted portion without filling outside the glass.
+            rgb = tuple(clamp(v*(a/255)+z*(1-a/255)) for v,z in zip(rgb,tint))
+            alpha = tile.getpixel((x,y))
+        pixels.append((*rgb,alpha))
+    result.putdata(pixels)
+    return result
 
 
-def raster(mode='default', size=512, circle=False):
-    from PIL import Image, ImageDraw, ImageColor, ImageFilter
-    n = max(512,size*2); s = n/72
-    base,ink,shine,edge = PALETTES[mode]
-    def coords(points):
-        return [((a-18)*s,(b-18)*s) for a,b in points]
-    def mask_for(path,scale=1,x=0,y=0):
-        m = Image.new('L',(n,n))
-        ImageDraw.Draw(m).polygon(coords(polygon(path,scale,x,y)),fill=255)
-        return m
-    def grad(colors,top,bottom):
-        colors = [ImageColor.getrgb(c) for c in colors]
-        strip = Image.new('RGB',(1,n)); values = []
-        for i in range(n):
-            t = min(1,max(0,((18+i/s)-top)/(bottom-top)))*(len(colors)-1)
-            k = min(len(colors)-2,int(t)); f = t-k
-            values.append(tuple(round(a+(b-a)*f) for a,b in zip(colors[k],colors[k+1])))
-        strip.putdata(values)
-        return strip.resize((n,n)).convert('RGBA')
-    tile = Image.new('L',(n,n))
-    draw = ImageDraw.Draw(tile)
-    if circle:
-        draw.ellipse((0,0,n-1,n-1),fill=255)
-    else:
-        draw.polygon(coords(polygon(TILE)),fill=255)
-    out = grad(base,18,90)
-    if not circle:
-        ImageDraw.Draw(out).line(coords(polygon(TILE)),fill=edge,width=max(1,round(.65*s)),joint='curve')
-    ImageDraw.Draw(out).line(coords(polygon(HIGHLIGHT)),fill=shine,width=max(1,round(.9*s)),joint='curve')
-    shade = mask_for(NOTE,SCALE,TX,TY+1.8).filter(ImageFilter.GaussianBlur(.65*s)).point(lambda a:a*40//255)
-    out.paste((0,0,0,255),(0,0,n,n),shade)
-    note = mask_for(NOTE,SCALE,TX,TY)
-    out.paste(grad(ink,20*SCALE+TY,92*SCALE+TY),(0,0),note)
-    out.putalpha(tile)
-    return out.resize((size,size),Image.Resampling.LANCZOS)
+def raster(mode='default',size=192,circle=False):
+    # Retain the original squircle in both legacy launcher slots.
+    return artwork(mode).resize((size,size),Image.Resampling.LANCZOS)
+
+
+def svg_asset(mode='default',transparent=False):
+    if transparent:
+        return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><path d="{NOTE}" fill="#fff"/></svg>\n'
+    out = io.BytesIO()
+    artwork(mode).save(out, 'PNG')
+    encoded = base64.b64encode(out.getvalue()).decode('ascii')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'viewBox="0 0 192 192"><image width="192" height="192" xlink:href="data:image/png;base64,{encoded}"/></svg>\n')
+
+
+def replace_once(s,old,new):
+    if s.count(old)!=1:
+        raise SystemExit(f'Icon overlay anchor changed: {old[:65]}')
+    return s.replace(old,new,1)
 
 
 def apply(app,shared):
-    res = app/'res'; d = res/'drawable'
-    files = {
-        d/'ic_launcher_background.xml':background('default'),
-        d/'ic_launcher_foreground.xml':foreground('default'),
-        d/'ic_zenith_glass_background.xml':background('light'),
-        d/'ic_zenith_glass_foreground.xml':foreground('light',True),
-        d/'ic_zenith_dark_glass_background.xml':background('dark'),
-        d/'ic_zenith_dark_glass_foreground.xml':foreground('dark',True),
-        d/'ic_logo.xml':mask(True),
-        shared/'drawable/ic_logo.xml':mask(),
-        d/'ic_notification_logo.xml':mask(),
-        d/'splash_logo_dark_glass.xml':foreground('dark'),
+    res=app/'res'
+    d=res/'drawable'
+    nodpi=res/'drawable-nodpi'
+    nodpi.mkdir(exist_ok=True)
+    modes={
+        'default':('ic_launcher','ic_launcher_background','ic_launcher_foreground'),
+        'light':('ic_liquid_glass','ic_zenith_glass_background','ic_zenith_glass_foreground'),
+        'dark':('ic_dark_glass','ic_zenith_dark_glass_background','ic_zenith_dark_glass_foreground'),
+        'gold':('ic_gold_glass','ic_fc_gold_background','ic_fc_gold_foreground'),
+        'red':('ic_red_glass','ic_fc_red_background','ic_fc_red_foreground'),
     }
-    for name,bg,fg in [
-        ('ic_launcher','ic_launcher_background','ic_launcher_foreground'),
-        ('ic_launcher_round','ic_launcher_background','ic_launcher_foreground'),
-        ('ic_liquid_glass','ic_zenith_glass_background','ic_zenith_glass_foreground'),
-        ('ic_dark_glass','ic_zenith_dark_glass_background','ic_zenith_dark_glass_foreground'),
-    ]:
-        files[res/'mipmap-anydpi'/f'{name}.xml'] = adaptive(bg,fg)
+    files={d/'ic_logo.xml':mask(True),shared/'drawable/ic_logo.xml':mask(),
+           d/'ic_notification_logo.xml':mask(),d/'splash_logo_dark_glass.xml':mask()}
+    for mode,(name,bg,fg) in modes.items():
+        art=artwork(mode)
+        # Adaptive foreground has extra canvas for launcher masks/animations.
+        padded=Image.new('RGBA',(512,512))
+        icon=art.resize((304,304),Image.Resampling.LANCZOS)
+        padded.paste(icon,(104,104))
+        padded.save(nodpi/f'fc_glass_{mode}.webp','WEBP',lossless=True)
+        art.save(nodpi/f'fc_glass_preview_{mode}.webp','WEBP',lossless=True)
+        files[d/f'{bg}.xml']=background()
+        files[d/f'{fg}.xml']=bitmap(f'fc_glass_{mode}')
+        files[res/'mipmap-anydpi'/f'{name}.xml']=adaptive(bg,fg)
+        if mode=='default':
+            files[res/'mipmap-anydpi/ic_launcher_round.xml']=adaptive(bg,fg)
+        for density,size in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
+            path=res/f'mipmap-{density}'
+            path.mkdir(exist_ok=True)
+            art.resize((size,size),Image.Resampling.LANCZOS).save(path/f'{name}.webp','WEBP',lossless=True)
+            if mode=='default':
+                art.resize((size,size),Image.Resampling.LANCZOS).save(path/'ic_launcher_round.webp','WEBP',lossless=True)
     for p,value in files.items():
-        if not p.is_file():
-            raise SystemExit(f'Icon overlay missing upstream resource: {p}')
         ET.fromstring(value)
         p.write_text(value,encoding='utf-8')
     for name,transparent in [('Logo.svg',False),('LogoTransparent.svg',True)]:
-        p = app/'assets'/name
+        p=app/'assets'/name
         if p.is_file():
             p.write_text(svg_asset(transparent=transparent),encoding='utf-8')
-    for density,size in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
-        for name,circle in [('ic_launcher',False),('ic_launcher_round',True)]:
-            p = res/f'mipmap-{density}'/f'{name}.webp'
-            if not p.is_file():
-                raise SystemExit(f'Icon overlay missing density resource: {p}')
-            raster(size=size,circle=circle).save(p,'WEBP',lossless=True)
-    raster(size=512).save(app/'ic_launcher-playstore.png')
-    print('brrMusic note applied to all launcher, notification and shared logo resources')
+    raster('light',512).save(app/'ic_launcher-playstore.png')
+
+    # Keep the pre-existing alias identities so installed selections survive.
+    manifest=app/'AndroidManifest.xml'
+    text=manifest.read_text(encoding='utf-8')
+    import re
+    matches=re.findall(r'<activity-alias\s+android:name="\.LauncherDarkGlass"[\s\S]*?</activity-alias>',text)
+    if len(matches)!=1:
+        raise SystemExit('DarkGlass launcher alias changed upstream')
+    block=matches[0]
+    added='\n\n        '.join(block.replace('LauncherDarkGlass','Launcher'+v.title()+'Glass')
+                               .replace('ic_dark_glass','ic_'+v+'_glass') for v in ('gold','red'))
+    manifest.write_text(replace_once(text,block,block+'\n\n        '+added),encoding='utf-8')
+    ET.parse(manifest)
+    icon=app/'java/com/music/zenith/AppIcon.kt'
+    text=icon.read_text(encoding='utf-8')
+    text=replace_once(text,'Default("LauncherDefault", R.mipmap.ic_launcher, R.string.app_icon_default),',
+                      'Default("LauncherDefault", R.mipmap.ic_launcher, R.string.app_icon_default, R.drawable.fc_glass_preview_default),')
+    text=replace_once(text,'R.drawable.ic_zenith_glass_foreground,','R.drawable.fc_glass_preview_light,')
+    text=replace_once(text,'R.drawable.ic_zenith_dark_glass_foreground,\n    );',
+                      'R.drawable.fc_glass_preview_dark,\n    ),\n'
+                      '    GoldGlass("LauncherGoldGlass", R.mipmap.ic_gold_glass, R.string.app_icon_gold_glass, R.drawable.fc_glass_preview_gold),\n'
+                      '    RedGlass("LauncherRedGlass", R.mipmap.ic_red_glass, R.string.app_icon_red_glass, R.drawable.fc_glass_preview_red);')
+    icon.write_text(text,encoding='utf-8')
+    settings=app/'java/com/music/zenith/ui/screens/SettingsSheet.kt'
+    text=settings.read_text(encoding='utf-8')
+    text=replace_once(text,'setImageResource(option.iconRes)','setImageResource(option.previewRes ?: option.iconRes)') if text.count('setImageResource(option.iconRes)')==1 else text.replace('setImageResource(option.iconRes)','setImageResource(option.previewRes ?: option.iconRes)')
+    settings.write_text(text,encoding='utf-8')
+    strings=res/'values/strings.xml'
+    text=strings.read_text(encoding='utf-8')
+    text=replace_once(text,'<string name="app_icon_liquid_glass" translatable="false">Liquid Glass</string>',
+                      '<string name="app_icon_liquid_glass" translatable="false">White Glass</string>\n'
+                      '    <string name="app_icon_gold_glass" translatable="false">Gold Glass</string>\n'
+                      '    <string name="app_icon_red_glass" translatable="false">Red Glass</string>')
+    ET.fromstring(text)
+    strings.write_text(text,encoding='utf-8')
+    print('Approved brrMusic glass: default, white, dark, gold and red')
+
+
+def cleanup(app):
+    res=app/'res'
+    for p in (res/'drawable-nodpi').glob('fc_glass_*.webp'):
+        p.unlink()
+    for mode in ('gold','red'):
+        for suffix in ('background','foreground'):
+            (res/'drawable'/f'ic_fc_{mode}_{suffix}.xml').unlink(missing_ok=True)
+        (res/'mipmap-anydpi'/f'ic_{mode}_glass.xml').unlink(missing_ok=True)
+    for density in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'):
+        for mode in ('light','dark','gold','red'):
+            name='ic_liquid_glass' if mode=='light' else f'ic_{mode}_glass'
+            (res/f'mipmap-{density}'/f'{name}.webp').unlink(missing_ok=True)

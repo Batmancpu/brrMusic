@@ -369,7 +369,8 @@ jobs:
         if: steps.decision.outputs.should_release == 'true'
         run: |
           set -euo pipefail
-          python3 -m py_compile fc/branding/apply.py fc/branding/makeover.py fc/branding/glass_once.py
+          python3 -m py_compile fc/branding/apply.py fc/branding/makeover.py fc/branding/glass_once.py fc/branding/icons.py
+          python3 -m unittest discover -s fc/branding -p 'test_*.py'
           python3 fc/branding/apply.py
           python3 fc/branding/makeover.py
           python3 fc/branding/glass_once.py
@@ -488,6 +489,7 @@ jobs:
             app/src/main/res/mipmap-xxhdpi/ic_launcher.webp app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp \
             app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp
           rm -f app/src/main/res/drawable-nodpi/fc_music_icon.webp
+          python3 -c "import sys; from pathlib import Path; sys.path.insert(0, 'fc/branding'); import icons; icons.cleanup(Path('app/src/main'))"
 
       - name: Restore temporary Spatial Audio app edits before committing upstream sync
         if: steps.decision.outputs.should_release == 'true' && always()

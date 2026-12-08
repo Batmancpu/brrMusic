@@ -58,38 +58,30 @@ class MakeoverTests(unittest.TestCase):
             makeover.remove_startup_overlay("setContent { AppSplash() }")
 
     def test_all_mark_variants_use_same_note(self):
-        for mode in icons.PALETTES:
-            for plate in (False, True):
-                v = icons.foreground(mode, plate)
-                ET.fromstring(v)
-                self.assertIn(icons.NOTE, v)
-            ET.fromstring(icons.background(mode))
         for launcher in (True, False):
-            v = icons.mask(launcher)
+            v=icons.mask(launcher)
             ET.fromstring(v)
-            self.assertIn(icons.NOTE, v)
-            self.assertNotIn("gradient", v)
-            self.assertEqual(v.count("<path "), 1)
-        self.assertIn('@drawable/ic_logo', icons.adaptive('bg', 'fg'))
+            self.assertIn(icons.NOTE,v)
+            self.assertNotIn('gradient',v)
+        ET.fromstring(icons.background())
+        self.assertIn('@drawable/ic_logo',icons.adaptive('bg','fg'))
 
     def test_svg_assets_use_note(self):
-        for mode in icons.PALETTES:
-            for transparent in (True, False):
-                svg = icons.svg_asset(mode, transparent)
-                ET.fromstring(svg)
-                self.assertIn(icons.NOTE, svg)
-
-    def test_adaptive_note_safe_zone(self):
-        for x,y in icons.polygon(icons.NOTE, icons.SCALE, icons.TX, icons.TY):
-            self.assertLess((x-54)**2+(y-54)**2, 33**2)
+        self.assertIn(icons.NOTE,icons.svg_asset(transparent=True))
+        for mode in icons.MODES:
+            ET.fromstring(icons.svg_asset(mode))
 
     def test_raster_sizes_and_masks(self):
-        for size in (48, 72, 96, 144, 192, 512):
-            for circle in (True, False):
-                image = icons.raster(size=size, circle=circle)
-                self.assertEqual(image.size, (size, size))
-                self.assertEqual(image.getpixel((0,0))[3], 0)
-                self.assertEqual(image.getpixel((size//2,size//2))[3], 255)
+        for mode in icons.MODES:
+            art=icons.artwork(mode)
+            self.assertEqual(art.size,(192,192))
+            self.assertEqual(art.getpixel((0,0))[3],0)
+            self.assertEqual(art.getpixel((80,100))[3],255)
+            for size in (48,72,96,144,192,512):
+                self.assertEqual(icons.raster(mode,size).size,(size,size))
+        self.assertLess(icons.artwork('default').getpixel((40,40))[3],255)
+        self.assertEqual(icons.artwork('light').getpixel((40,40))[3],255)
+        self.assertGreater(min(icons.artwork('dark').getpixel((80,100))[:3]),230)
 
     def test_fail_closed_for_missing_single_match(self):
         with self.assertRaises(SystemExit):
