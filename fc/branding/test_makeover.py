@@ -75,13 +75,36 @@ class MakeoverTests(unittest.TestCase):
         for mode in icons.MODES:
             art=icons.artwork(mode)
             self.assertEqual(art.size,(192,192))
-            self.assertEqual(art.getpixel((0,0))[3],0)
-            self.assertEqual(art.getpixel((80,100))[3],255)
             for size in (48,72,96,144,192,512):
                 self.assertEqual(icons.raster(mode,size).size,(size,size))
-        self.assertLess(icons.artwork('default').getpixel((40,40))[3],255)
-        self.assertEqual(icons.artwork('light').getpixel((40,40))[3],255)
-        self.assertGreater(min(icons.artwork('dark').getpixel((80,100))[:3]),230)
+            if mode in ('light','dark'):
+                self.assertEqual(art.getpixel((0,0))[3],0)
+            else:
+                self.assertEqual(art.getchannel('A').getextrema(),(255,255))
+                self.assertGreater(min(art.getpixel((40,40))[:3]),215)
+        self.assertEqual(icons.artwork('default').getpixel((40,40))[3],255)
+        self.assertLess(max(icons.artwork('default').getpixel((85,75))[:3]),70)
+        self.assertLess(icons.artwork('light').getpixel((40,40))[3],255)
+        self.assertGreater(min(icons.artwork('dark').getpixel((85,75))[:3]),230)
+        self.assertIn('#FFFAFAFC',icons.background('default'))
+        self.assertIn('#00000000',icons.background('light'))
+
+    def test_approved_note_and_matching_refraction(self):
+        gold=icons.artwork('gold')
+        red=icons.artwork('red')
+        silver=icons.artwork('silver')
+        for point in ((85,75),(146,15),(25,165)):
+            r,g,b,_=gold.getpixel(point)
+            self.assertGreater(r,g+25)
+            self.assertGreater(g,b+20)
+            r,g,b,_=red.getpixel(point)
+            self.assertGreater(r,g+55)
+            self.assertGreater(r,b+55)
+        r,g,b,_=silver.getpixel((85,75))
+        self.assertGreater(min(r,g,b),200)
+        r,g,b,_=silver.getpixel((86,80))
+        self.assertLess(max(r,g,b),100)
+        self.assertEqual(set(icons.APPROVED),{'default','gold','red','silver','dark'})
 
     def test_fail_closed_for_missing_single_match(self):
         with self.assertRaises(SystemExit):
