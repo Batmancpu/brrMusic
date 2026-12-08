@@ -4297,6 +4297,10 @@ class PlaybackService : MediaLibraryService() {
         if (scheme != "file" && scheme != "content") return false
         val mediaId = item.mediaId
 
+        if (uri != null && com.music.zenith.download.DownloadStore.hasLostFolderGrant(this, uri)) {
+            TrackLog.w("Zenith", "Download folder access was lost; keeping the download record", about = mediaId)
+            return false
+        }
         Downloads.forgetMissing(mediaId)
         val restreamed = item.toSong().copy(localUri = null, localPath = null).toMediaItem()
         if (restreamed.localConfiguration?.uri == uri) {

@@ -758,7 +758,19 @@
     <string name="shared_link">Shared link</string>
     <string name="opened_file">Opened file</string>
     <string name="radio_started">%1$s radio started</string>
-    <string name="saved_to_zenith_folder">Saved to Music/Zenith</string>
+    <string name="saved_to_zenith_folder">Saved to brrMusic</string>
+    <string name="music_download_saved">Download saved</string>
+    <string name="music_download_folder">Download folder</string>
+    <string name="music_folder_ready">brrMusic folder connected</string>
+    <string name="music_folder_required">Choose a folder for brrMusic</string>
+    <string name="music_folder_choose">Choose download folder</string>
+    <string name="music_folder_change">Change download folder</string>
+    <string name="music_folder_access_note">Select brrMusic or a parent folder to grant access. No device-wide audio permission is needed.</string>
+    <string name="music_folder_change_note">Changing folders leaves existing files in place. Select the original folder again to restore access.</string>
+    <string name="music_folder_wait_for_downloads">Wait for downloads to finish or cancel them before changing folders.</string>
+    <string name="music_folder_access_failed">Could not access the brrMusic folder. Choose a writable folder.</string>
+    <string name="music_folder_download_cancelled">Download not started. Folder access is required.</string>
+    <string name="music_folder_managed_in_downloads">Managed in Downloads settings</string>
     <string name="nothing_downloading">Nothing downloading</string>
     <string name="nothing_to_explore">Nothing to explore right now</string>
 

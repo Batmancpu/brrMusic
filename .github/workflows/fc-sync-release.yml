@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_release:
+        description: Publish a new signed APK even when source is unchanged
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
+      PYTHONDONTWRITEBYTECODE: '1'
       CCACHE_DIR: /home/runner/.ccache
       CCACHE_MAXSIZE: 1G
       CCACHE_COMPRESS: "1"
@@ -128,12 +134,15 @@ jobs:
           echo "Upstream source: $SOURCE_REF ($TARGET_SHA), $COMMITS_AHEAD commits beyond stable $TAG."
  
       - name: Preserve brrMusic-owned workflows and README
+        id: source_snapshot
         run: |
           set -euo pipefail
           # The app source follows the latest safe upstream descendant;
           # CI/CD and brrMusic README/hero art remain fork-owned across merges.
           git rm -r --ignore-unmatch .github/workflows
           git checkout "${{ steps.upstream.outputs.base_sha }}" -- .github/workflows README.md .github/assets/brrmusic-banner.svg
+          # Capture the merged fork source before any temporary build overlays.
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
 
       - name: Decide whether a release is needed
         id: decision
@@ -141,6 +150,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           UPSTREAM_VERSION: ${{ steps.upstream.outputs.version }}
           UPSTREAM_CHANGED: ${{ steps.upstream.outputs.changed }}
+          FORCE_RELEASE: ${{ inputs.force_release || false }}
         run: |
           set -euo pipefail
           CURRENT_UPSTREAM_VERSION="$(sed -n 's/^upstreamVersion=//p' fc/version.properties)"
@@ -179,12 +189,23 @@ jobs:
             release_asset_exists=true
           fi
 
-          if [[ "$UPSTREAM_VERSION" != "$CURRENT_UPSTREAM_VERSION" || "$UPSTREAM_CHANGED" == "true" || "$EXPERIMENT_ENABLED" != "$LAST_EXPERIMENT_ENABLED" || "$REFINEMENT_ENABLED" != "$LAST_REFINEMENT_ENABLED" || "$BRANDING_REVISION" != "$LAST_BRANDING_REVISION" ]]; then
+          # Compare the actual merged build inputs with the last published APK tag.
+          # Metadata-only or documentation changes do not require a rebuild.
+          source_changed=false
+          if [[ "$release_asset_exists" == "true" ]]; then
+            release_commit="$(git rev-parse --verify "refs/tags/v$VERSION_NAME^{commit}")"
+            if git diff --quiet "$release_commit" -- app shared sharedUi native gradle gradle.properties gradlew gradlew.bat build.gradle.kts settings.gradle.kts fc ':(exclude)fc/version.properties' ':(exclude)fc/signing-cert-sha256.txt' ':(exclude,glob)fc/**/__pycache__/**'; then
+              echo "Build inputs match the last published release."
+            else
+              status=$?
+              if [[ "$status" != "1" ]]; then exit "$status"; fi
+              source_changed=true
+              echo "Unreleased build inputs detected:"
+              git diff --name-only "$release_commit" -- app shared sharedUi native gradle gradle.properties gradlew gradlew.bat build.gradle.kts settings.gradle.kts fc ':(exclude)fc/version.properties' ':(exclude)fc/signing-cert-sha256.txt' ':(exclude,glob)fc/**/__pycache__/**'
+            fi
+          fi
+          if [[ "$FORCE_RELEASE" == "true" || "$source_changed" == "true" || "$UPSTREAM_VERSION" != "$CURRENT_UPSTREAM_VERSION" || "$UPSTREAM_CHANGED" == "true" || "$EXPERIMENT_ENABLED" != "$LAST_EXPERIMENT_ENABLED" || "$REFINEMENT_ENABLED" != "$LAST_REFINEMENT_ENABLED" || "$BRANDING_REVISION" != "$LAST_BRANDING_REVISION" ]]; then
             # A new stable series starts at .1; new main commits in that series increment the FC revision.
-            python3 fc/bump-version.py "$UPSTREAM_VERSION"
-            should_release=true
-          elif [[ "$release_asset_exists" == "true" ]] && ! git merge-base --is-ancestor a64be5c7d6fef48db35a77ed48a6441a2ab09464 "refs/tags/v$VERSION_NAME^{commit}"; then
-            # Publish the local startup fix even when upstream and branding are unchanged.
             python3 fc/bump-version.py "$UPSTREAM_VERSION"
             should_release=true
           elif [[ "$release_asset_exists" == "false" ]]; then
@@ -494,7 +515,7 @@ jobs:
       - name: Restore temporary Spatial Audio app edits before committing upstream sync
         if: steps.decision.outputs.should_release == 'true' && always()
         env:
-          UPSTREAM_COMMIT: ${{ steps.upstream.outputs.commit }}
+          SOURCE_TREE: ${{ steps.source_snapshot.outputs.tree }}
         shell: bash
         run: |
           set -euo pipefail
@@ -520,8 +541,8 @@ jobs:
             app/src/test/java/com/music/zenith/playback/SpatialAudioDecisionEngineTest.kt
           )
           for path in "${restore_paths[@]}"; do
-            if git cat-file -e "${UPSTREAM_COMMIT}:${path}" 2>/dev/null; then
-              git restore --source="${UPSTREAM_COMMIT}" --staged --worktree -- "${path}"
+            if git cat-file -e "${SOURCE_TREE}:${path}" 2>/dev/null; then
+              git restore --source="${SOURCE_TREE}" --staged --worktree -- "${path}"
             else
               git rm --cached --ignore-unmatch -- "${path}" >/dev/null 2>&1 || true
               rm -f "${path}"
@@ -531,7 +552,7 @@ jobs:
       - name: Restore temporary branding files before committing upstream sync
         if: steps.decision.outputs.should_release == 'true' && always()
         env:
-          UPSTREAM_COMMIT: ${{ steps.upstream.outputs.commit }}
+          SOURCE_TREE: ${{ steps.source_snapshot.outputs.tree }}
         shell: bash
         run: |
           set -euo pipefail
@@ -550,7 +571,7 @@ jobs:
             sharedUi/src/commonMain/composeResources/values-ko/strings.xml
           )
           for path in "${paths[@]}"; do
-            git restore --source="$UPSTREAM_COMMIT" --staged --worktree -- "$path"
+            git restore --source="$SOURCE_TREE" --staged --worktree -- "$path"
           done
       - name: Restore brrMusic-only visual changes after build
         if: steps.decision.outputs.should_release == 'true' && always()
@@ -563,6 +584,7 @@ jobs:
           git diff --exit-code -- app/src/main sharedUi/src/commonMain/composeResources sharedUi/src/jvmSharedMain/kotlin/com/music/zenith/ui
 
       - name: Commit the upstream sync and FC version metadata to main
+        id: release_source
         if: steps.decision.outputs.should_release == 'true'
         env:
           VERSION_NAME: ${{ steps.decision.outputs.version_name }}
@@ -576,13 +598,14 @@ jobs:
             git commit -m "chore(fc): sync upstream and prepare ${FC_APP_NAME} v$VERSION_NAME"
           fi
           git push origin HEAD:main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Publish signed brrMusic APK
         if: steps.decision.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.decision.outputs.version_name }}
-          target_commitish: main
+          target_commitish: ${{ steps.release_source.outputs.commit }}
           name: ${{ env.FC_APP_NAME }} v${{ steps.decision.outputs.version_name }}
           body: |
             brrMusic release: ${{ env.FC_APP_NAME }} v${{ steps.decision.outputs.version_name }}.
@@ -594,6 +617,7 @@ jobs:
             - Includes ${{ steps.upstream.outputs.commits_ahead }} upstream commits beyond the stable baseline when built as a main snapshot.
             - brrMusic syncs the newest compatible Zenith upstream source. Every new release must pass tests, build and signature verification.
             - The same FC signing certificate is checked before publishing.
+            - Fork source commit: ${{ steps.release_source.outputs.commit }} (includes local brrMusic updates).
             - Experimental DSP quality layer: ${{ steps.spatial_quality.outputs.enabled }} (reversible; includes audio regression tests).
             - Additional center/limiter refinement: ${{ steps.spatial_refinement.outputs.enabled }} (independently reversible; tests required).
             - Spatial Audio: ${{ steps.spatial_audio.outputs.included == 'true' && 'Includes the persistent FC stereo learner, binary per-track On/Off with Auto status, and phone-speaker/Atmos/DSP safety bypasses. Profiles and explicit feedback remain on-device.' || 'Not included in this build.' }}

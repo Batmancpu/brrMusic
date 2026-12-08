@@ -156,6 +156,7 @@ import com.music.zenith.ui.components.thumbnailBorder
 import com.music.zenith.ui.performance.resolvePerformanceRefreshRate
 import com.music.zenith.ui.performance.supportedPerformanceRefreshRates
 import com.music.zenith.data.model.Account
+import com.music.zenith.download.DownloadStore
 import com.music.zenith.data.LocalMediaRepository
 import com.music.zenith.data.NerdStats
 import com.music.zenith.data.scrobbling.LastFM
@@ -236,6 +237,9 @@ fun SettingsScreen(
     section: SettingsCategory? = null,
     /** Opens one category as a page of its own. */
     onOpenSection: (SettingsCategory) -> Unit = {},
+    downloadFolderReady: Boolean = false,
+    folderChangeEnabled: Boolean = true,
+    onChooseDownloadFolder: () -> Unit = {},
     /** Opens a choice with more options than its row can show, as a page. */
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
     /** Opens the dialog that orders and hides Home's rows. */
@@ -304,7 +308,6 @@ fun SettingsScreen(
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
-    val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val downloadFolderUri by AppSettings.downloadFolderUri.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
@@ -324,7 +327,6 @@ fun SettingsScreen(
     val squareVideoCovers by AppSettings.squareVideoCovers.collectAsStateWithLifecycle()
     val stillVideoCovers by AppSettings.stillVideoCovers.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
-    val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
     val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
     val currentDisplay = LocalView.current.display
@@ -414,60 +416,6 @@ fun SettingsScreen(
     ) {
         showPerformanceConfirmation = true
     }
-    // Drops the persisted grant of a folder that is no longer chosen so stale
-    // trees don't pile up. A tree the other folder setting still uses is kept.
-    fun releaseFolderGrant(old: String, stillUsed: String) {
-        if (old.isBlank() || old == stillUsed) return
-        runCatching {
-            context.contentResolver.releasePersistableUriPermission(
-                Uri.parse(old),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }
-    }
-    val localMusicFolderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { folder ->
-        if (folder == null) return@rememberLauncherForActivityResult
-        val granted = runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                folder,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        }.isSuccess
-        if (granted) {
-            val previous = AppSettings.localMusicFolderUri.value
-            AppSettings.setLocalMusicFolderUri(folder.toString())
-            if (previous != folder.toString()) {
-                releaseFolderGrant(previous, AppSettings.downloadFolderUri.value)
-            }
-        } else {
-            Toast.makeText(context, "Couldn't get access to that folder", Toast.LENGTH_SHORT).show()
-        }
-    }
-    val downloadFolderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { folder ->
-        if (folder == null) return@rememberLauncherForActivityResult
-        val granted = runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                folder,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }.isSuccess
-        if (granted) {
-            val previous = AppSettings.downloadFolderUri.value
-            AppSettings.setDownloadFolderUri(folder.toString())
-            // A custom folder is an exported download, so it needs this on.
-            AppSettings.setExportDownloads(true)
-            if (previous != folder.toString()) {
-                releaseFolderGrant(previous, AppSettings.localMusicFolderUri.value)
-            }
-        } else {
-            Toast.makeText(context, "Couldn't get access to that folder", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     /**
      * Both halves go through the system document picker rather than a path of
      * this app's own choosing. That is what puts the file somewhere the user can
@@ -729,42 +677,21 @@ fun SettingsScreen(
                     badge = stringResource(R.string.blocking).takeIf { wifiOnlyDownloads && metered == true },
                 )
             }
-            val exportDownloadsTitle = stringResource(R.string.export_compatible_downloads)
-            row(exportDownloadsTitle, "music folder") {
-                SettingsSubRow(
-                    title = exportDownloadsTitle,
-                    checked = exportDownloads,
-                    onCheckedChange = AppSettings::setExportDownloads,
-                    subtitle = (LocalMediaRepository.selectedFolderLabel(downloadFolderUri) ?: "Music/Zenith")
-                        .takeIf { exportDownloads },
-                )
-            }
-            val downloadFolderTitle = "Download folder"
+            val downloadFolderTitle = stringResource(R.string.music_download_folder)
             row(downloadFolderTitle, "folder", "location", "music folder") {
                 SettingsRow(
                     icon = SfIcons.Folder,
                     title = downloadFolderTitle,
-                    subtitle = LocalMediaRepository.selectedFolderLabel(downloadFolderUri)?.let { label ->
-                        if (exportDownloads) label else "$label · export is off"
-                    } ?: "Default",
+                    subtitle = if (downloadFolderReady) {
+                        val label = LocalMediaRepository.selectedFolderLabel(downloadFolderUri).orEmpty()
+                        if (label.substringAfterLast('/') == DownloadStore.FOLDER) label
+                        else listOf(label, DownloadStore.FOLDER).filter { it.isNotBlank() }.joinToString("/")
+                    } else stringResource(R.string.music_folder_required),
                     onClick = {
-                        downloadFolderPicker.launch(downloadFolderUri.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                        if (folderChangeEnabled) onChooseDownloadFolder()
+                        else Toast.makeText(context, R.string.music_folder_wait_for_downloads, Toast.LENGTH_SHORT).show()
                     },
                 )
-            }
-            if (downloadFolderUri.isNotBlank()) {
-                val useDefaultDownloadFolderTitle = "Use default download folder"
-                row(useDefaultDownloadFolderTitle, "folder") {
-                    SettingsRow(
-                        icon = SfIcons.LibraryMusic,
-                        title = useDefaultDownloadFolderTitle,
-                        subtitle = "Music/Zenith",
-                        onClick = {
-                            releaseFolderGrant(downloadFolderUri, AppSettings.localMusicFolderUri.value)
-                            AppSettings.setDownloadFolderUri("")
-                        },
-                    )
-                }
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
             row(syncPlaylistsTitle, "playlist", "new songs", "background", "automatic") {
@@ -1508,35 +1435,13 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
-            val localMusicFolderTitle = stringResource(R.string.local_music_folder)
-            row(localMusicFolderTitle, "folder", "offline", "files") {
+            if (!searching) {
                 SettingsRow(
                     icon = SfIcons.Folder,
-                    title = localMusicFolderTitle,
-                    subtitle = when {
-                        localMusicFolderUri.isBlank() -> stringResource(R.string.all_audio_folders)
-                        !LocalMediaRepository.hasFolderAccess(context) -> "Access lost, tap to choose again"
-                        else -> LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
-                            ?: stringResource(R.string.all_audio_folders)
-                    },
-                    onClick = {
-                        localMusicFolderPicker.launch(localMusicFolderUri.takeIf { it.isNotBlank() }?.let(Uri::parse))
-                    },
+                    title = stringResource(R.string.music_download_folder),
+                    subtitle = stringResource(R.string.music_folder_managed_in_downloads),
+                    onClick = { onOpenSection(SettingsCategory.DOWNLOADS) },
                 )
-            }
-            if (localMusicFolderUri.isNotBlank()) {
-                val useAllAudioFoldersTitle = stringResource(R.string.use_all_audio_folders)
-                row(useAllAudioFoldersTitle, "folder") {
-                    SettingsRow(
-                        icon = SfIcons.LibraryMusic,
-                        title = useAllAudioFoldersTitle,
-                        subtitle = stringResource(R.string.use_all_audio_folders_subtitle),
-                        onClick = {
-                            releaseFolderGrant(localMusicFolderUri, AppSettings.downloadFolderUri.value)
-                            AppSettings.setLocalMusicFolderUri("")
-                        },
-                    )
-                }
             }
             val filterNonMusicAudioTitle = stringResource(R.string.filter_non_music_audio)
             row(filterNonMusicAudioTitle, "podcast", "recording") {
