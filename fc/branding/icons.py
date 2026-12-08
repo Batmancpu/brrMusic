@@ -3,7 +3,7 @@ from pathlib import Path
 import base64
 import io
 from xml.etree import ElementTree as ET
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageChops
 
 MASTER = Path(__file__).resolve().parents[1] / 'icon' / 'approved-glass.webp'
 MODES = ('default', 'light', 'gold', 'red', 'dark')
@@ -63,6 +63,12 @@ def artwork(mode='default'):
     n = src.width
     if src.size != (192,192):
         raise ValueError('Unexpected approved artwork size')
+    # Smooth the quantized alpha in the frosted interior while retaining
+    # opaque note/rim detail and the original silhouette.
+    original = src.getchannel('A')
+    smoothed = original.filter(ImageFilter.GaussianBlur(1.1))
+    preserve = original.point(lambda a: 255 if a >= 240 else 0)
+    src.putalpha(ImageChops.darker(Image.composite(original,smoothed,preserve),tile_mask(n)))
     if mode == 'default':
         return src
     if mode == 'light':
@@ -210,6 +216,11 @@ def apply(app,shared):
                       '    <string name="app_icon_red_glass" translatable="false">Red Glass</string>')
     ET.fromstring(text)
     strings.write_text(text,encoding='utf-8')
+    # Keep repository SVG exports synchronized with the actual release assets.
+    for mode in MODES:
+        name = 'brrmusic.svg' if mode == 'default' else f'brrmusic-{mode}-glass.svg'
+        (MASTER.parent/name).write_text(svg_asset(mode),encoding='utf-8')
+    (MASTER.parent/'brrmusic-monochrome.svg').write_text(svg_asset(transparent=True),encoding='utf-8')
     print('Approved brrMusic glass: default, white, dark, gold and red')
 
 
