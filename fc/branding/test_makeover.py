@@ -1,6 +1,10 @@
 """Regression checks for the build-time brrMusic visual identity."""
 import importlib.util
 import unittest
+import sys
+from xml.etree import ElementTree as ET
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent))
+import icons
 from pathlib import Path
 
 MODULE = Path(__file__).with_name("makeover.py")
@@ -53,20 +57,39 @@ class MakeoverTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             makeover.remove_startup_overlay("setContent { AppSplash() }")
 
-    def test_all_mark_variants_are_original_waveforms(self):
-        for h in (72, 108):
-            for dark in (False, True):
-                v = makeover.vector("108dp", "108dp", h, dark)
-                self.assertIn("android:viewportWidth=", v)
-                self.assertEqual(v.count("android:strokeLineCap="), 5)
-                self.assertNotIn("M163.6,278.8", v)
+    def test_all_mark_variants_use_same_note(self):
+        for mode in icons.PALETTES:
+            for plate in (False, True):
+                v = icons.foreground(mode, plate)
+                ET.fromstring(v)
+                self.assertIn(icons.NOTE, v)
+            ET.fromstring(icons.background(mode))
+        for launcher in (True, False):
+            v = icons.mask(launcher)
+            ET.fromstring(v)
+            self.assertIn(icons.NOTE, v)
+            self.assertNotIn("gradient", v)
+            self.assertEqual(v.count("<path "), 1)
+        self.assertIn('@drawable/ic_logo', icons.adaptive('bg', 'fg'))
 
-    def test_asset_logo_is_not_upstream_z(self):
-        for transparent in (True, False):
-            image = makeover.svg_asset(transparent)
-            self.assertIn("<svg", image)
-            self.assertIn('stroke="#E8EAFF"', image)
-            self.assertNotIn("Zenith", image)
+    def test_svg_assets_use_note(self):
+        for mode in icons.PALETTES:
+            for transparent in (True, False):
+                svg = icons.svg_asset(mode, transparent)
+                ET.fromstring(svg)
+                self.assertIn(icons.NOTE, svg)
+
+    def test_adaptive_note_safe_zone(self):
+        for x,y in icons.polygon(icons.NOTE, icons.SCALE, icons.TX, icons.TY):
+            self.assertLess((x-54)**2+(y-54)**2, 33**2)
+
+    def test_raster_sizes_and_masks(self):
+        for size in (48, 72, 96, 144, 192, 512):
+            for circle in (True, False):
+                image = icons.raster(size=size, circle=circle)
+                self.assertEqual(image.size, (size, size))
+                self.assertEqual(image.getpixel((0,0))[3], 0)
+                self.assertEqual(image.getpixel((size//2,size//2))[3], 255)
 
     def test_fail_closed_for_missing_single_match(self):
         with self.assertRaises(SystemExit):

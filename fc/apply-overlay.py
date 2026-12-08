@@ -89,75 +89,78 @@ def main() -> None:
     )
     root_gradle.write_text(root_text, encoding="utf-8")
 
-    icon_b64 = ROOT / "fc" / "icon" / "music.webp.b64"
-    if not icon_b64.is_file():
-        raise SystemExit(f"FC launcher icon data is missing: {icon_b64}")
-    icon_bytes = base64.b64decode(
-        icon_b64.read_text(encoding="ascii").strip(),
-        validate=True,
-    )
-    nodpi = APP / "src/main/res/drawable-nodpi"
-    nodpi.mkdir(parents=True, exist_ok=True)
-    icon_path = nodpi / "fc_music_icon.webp"
-    icon_path.write_bytes(icon_bytes)
+    # Retain the old supplied bitmap only when the brrMusic brand overlay is off.
+    # Branded builds generate every icon from fc/branding/icons.py later in CI.
+    if not brand_enabled:
+        icon_b64 = ROOT / "fc" / "icon" / "music.webp.b64"
+        if not icon_b64.is_file():
+            raise SystemExit(f"FC launcher icon data is missing: {icon_b64}")
+        icon_bytes = base64.b64decode(
+            icon_b64.read_text(encoding="ascii").strip(),
+            validate=True,
+        )
+        nodpi = APP / "src/main/res/drawable-nodpi"
+        nodpi.mkdir(parents=True, exist_ok=True)
+        icon_path = nodpi / "fc_music_icon.webp"
+        icon_path.write_bytes(icon_bytes)
 
-    # Zenith uses an adaptive icon: keep its white background and place the
-    # supplied Music artwork in both the foreground and monochrome layers.
-    (APP / "src/main/res/drawable/ic_launcher_background.xml").write_text(
-        '''<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="1024">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M0,0h1024v1024h-1024z" />
-</vector>
-''',
-        encoding="utf-8",
-    )
-    (APP / "src/main/res/drawable/ic_launcher_foreground.xml").write_text(
-        '''<?xml version="1.0" encoding="utf-8"?>
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/fc_music_icon"
-    android:gravity="fill" />
-''',
-        encoding="utf-8",
-    )
+        # Zenith uses an adaptive icon: keep its white background and place the
+        # supplied Music artwork in both the foreground and monochrome layers.
+        (APP / "src/main/res/drawable/ic_launcher_background.xml").write_text(
+            '''<?xml version="1.0" encoding="utf-8"?>
+    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="108dp"
+        android:height="108dp"
+        android:viewportWidth="1024"
+        android:viewportHeight="1024">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M0,0h1024v1024h-1024z" />
+    </vector>
+    ''',
+            encoding="utf-8",
+        )
+        (APP / "src/main/res/drawable/ic_launcher_foreground.xml").write_text(
+            '''<?xml version="1.0" encoding="utf-8"?>
+    <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+        android:src="@drawable/fc_music_icon"
+        android:gravity="fill" />
+    ''',
+            encoding="utf-8",
+        )
 
-    from PIL import Image
+        from PIL import Image
 
-    sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-    with Image.open(icon_path) as source:
-        artwork = source.convert("RGBA")
-        for density, size in sizes.items():
-            folder = APP / f"src/main/res/mipmap-{density}"
-            folder.mkdir(parents=True, exist_ok=True)
-            resized = artwork.resize((size, size), Image.Resampling.LANCZOS)
-            resized.save(folder / "ic_launcher.webp", "WEBP", quality=94, method=6)
-            resized.save(folder / "ic_launcher_round.webp", "WEBP", quality=94, method=6)
+        sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+        with Image.open(icon_path) as source:
+            artwork = source.convert("RGBA")
+            for density, size in sizes.items():
+                folder = APP / f"src/main/res/mipmap-{density}"
+                folder.mkdir(parents=True, exist_ok=True)
+                resized = artwork.resize((size, size), Image.Resampling.LANCZOS)
+                resized.save(folder / "ic_launcher.webp", "WEBP", quality=94, method=6)
+                resized.save(folder / "ic_launcher_round.webp", "WEBP", quality=94, method=6)
 
-    # Android notification small icons are monochrome alpha masks. Use a
-    # Music-note silhouette, not the upstream Zenith Z mark or the full-color
-    # launcher artwork. Every notification builder shares this one resource.
-    notification_logo = APP / "src/main/res/drawable/ic_notification_logo.xml"
-    if not notification_logo.is_file():
-        raise SystemExit("FC overlay requires the shared notification icon resource")
-    notification_logo.write_text(
-        '''<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
-</vector>
-''',
-        encoding="utf-8",
-    )
+        # Android notification small icons are monochrome alpha masks. Use a
+        # Music-note silhouette, not the upstream Zenith Z mark or the full-color
+        # launcher artwork. Every notification builder shares this one resource.
+        notification_logo = APP / "src/main/res/drawable/ic_notification_logo.xml"
+        if not notification_logo.is_file():
+            raise SystemExit("FC overlay requires the shared notification icon resource")
+        notification_logo.write_text(
+            '''<?xml version="1.0" encoding="utf-8"?>
+    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="24dp"
+        android:height="24dp"
+        android:viewportWidth="24"
+        android:viewportHeight="24">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
+    </vector>
+    ''',
+            encoding="utf-8",
+        )
 
     print(
         f"FC overlay applied: com.spotify.music / Music / "

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
+import icons
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main"
@@ -39,47 +40,6 @@ def once(text: str, old: str, new: str, label: str) -> str:
     if count != 1:
         raise SystemExit(f"Visual overlay: expected exactly one {label}; found {count}")
     return text.replace(old, new, 1)
-
-
-# A new, deliberately unbranded sound-wave symbol, not the upstream Z mark.
-WAVE_PATHS = (
-    '  <path android:pathData="M30,34L30,38" android:strokeColor="#FFFFFFFF" '
-    'android:strokeWidth="5" android:strokeLineCap="round"/>\n'
-    '  <path android:pathData="M42,23L42,49" android:strokeColor="#FFFFFFFF" '
-    'android:strokeWidth="5" android:strokeLineCap="round"/>\n'
-    '  <path android:pathData="M54,13L54,59" android:strokeColor="#FFFFFFFF" '
-    'android:strokeWidth="5" android:strokeLineCap="round"/>\n'
-    '  <path android:pathData="M66,23L66,49" android:strokeColor="#FFFFFFFF" '
-    'android:strokeWidth="5" android:strokeLineCap="round"/>\n'
-    '  <path android:pathData="M78,34L78,38" android:strokeColor="#FFFFFFFF" '
-    'android:strokeWidth="5" android:strokeLineCap="round"/>\n'
-)
-
-
-def vector(width: str, height: str, viewport_height: int, dark: bool = False) -> str:
-    paths = WAVE_PATHS
-    if viewport_height == 108:
-        paths = f'  <group android:translateY="18">\n{WAVE_PATHS}  </group>\n'
-    background = ""
-    if viewport_height == 108:
-        fill = "#101629" if dark else "#6268BD"
-        background = ('  <path android:fillColor="' + fill +
-                      '" android:pathData="M18,42C18,28.7 28.7,18 42,18L66,18'
-                      'C79.3,18 90,28.7 90,42L90,66C90,79.3 79.3,90 66,90'
-                      'L42,90C28.7,90 18,79.3 18,66Z"/>\n')
-    return ('<?xml version="1.0" encoding="utf-8"?>\n'
-            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-            f'    android:width="{width}" android:height="{height}"\n'
-            f'    android:viewportWidth="108" android:viewportHeight="{viewport_height}">\n'
-            + background + paths + '</vector>\n')
-
-
-def svg_asset(transparent: bool) -> str:
-    rect = '' if transparent else '<rect width="1024" height="1024" rx="200" fill="#11172A"/>'
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
-            + rect + '<g fill="none" stroke="#E8EAFF" stroke-width="44" stroke-linecap="round">'
-            '<path d="M310 492v40M410 390v244M512 308v408M614 390v244M714 492v40"/>'
-            '</g></svg>\n')
 
 
 def remove_startup_overlay(value: str) -> str:
@@ -182,26 +142,8 @@ def main() -> None:
     # No marketing splash; Home shows only "Music" via the first branding layer.
     edit(ROOT / "app/src/main/java/com/music/zenith/MainActivity.kt", remove_startup_overlay)
 
-    # All icon options and all startup mark variants cease displaying the Z.
-    vector_files = {
-        APP / "res/drawable/ic_logo.xml": vector("28dp", "18dp", 72),
-        SHARED / "drawable/ic_logo.xml": vector("28dp", "18dp", 72),
-        APP / "res/drawable/splash_logo_dark_glass.xml": vector("738dp", "488dp", 72),
-        APP / "res/drawable/ic_zenith_glass_foreground.xml": vector("108dp", "108dp", 108),
-        APP / "res/drawable/ic_zenith_dark_glass_foreground.xml": vector("108dp", "108dp", 108, dark=True),
-    }
-    for path, contents in vector_files.items():
-        edit(path, lambda _previous, contents=contents: contents)
-        ET.fromstring(path.read_text(encoding="utf-8"))
-
-    # Zenith 16.1.0 removed both legacy SVG logo assets. Replace only assets
-    # that upstream still ships; do not resurrect obsolete files in the APK.
-    for filename, transparent in (("Logo.svg", False), ("LogoTransparent.svg", True)):
-        path = APP / "assets" / filename
-        if path.is_file():
-            edit(path, lambda _old, t=transparent: svg_asset(t))
-        else:
-            print(f"Legacy logo asset retired upstream: {path.relative_to(ROOT)}")
+    # A single note across all icon variants; leave the removed splash disabled.
+    icons.apply(APP, SHARED)
 
     edit(ROOT / "app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt", settings_footer)
     edit(ROOT / "app/src/main/java/com/music/zenith/ui/components/StarPromptDialog.kt",
