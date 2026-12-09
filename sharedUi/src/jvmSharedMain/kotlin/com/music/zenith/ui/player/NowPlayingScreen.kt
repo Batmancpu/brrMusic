@@ -626,7 +626,7 @@ private val CONTROL_GAP_SPREAD_MAX = 24.dp
 private var lastControlSpread: Dp = 0.dp
 
 /** Batas ruang yang boleh diambil dari jarak kontrol supaya cover tidak mengecil. */
-private val ART_SQUEEZE_MAX = 40.dp
+private val ART_SQUEEZE_MAX = 24.dp
 
 /** Nilai terakhir, supaya frame pertama saat player dibuka tidak meloncat. */
 private var lastArtSqueeze: Dp = 0.dp
