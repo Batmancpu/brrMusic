@@ -846,7 +846,8 @@ object Downloads {
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
 
-            record.videoIds.mapNotNull { videoId ->
+            val migratedFormatByUri = mutableMapOf<String, String>()
+            val songs = record.videoIds.mapNotNull { videoId ->
                 val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
@@ -876,11 +877,28 @@ object Downloads {
                     durationText = meta.durationText,
                     albumName = meta.albumName,
                     localUri = uriString,
-                    downloadFormat = meta.downloadFormat ?: legacyYoutubeDownloadBadge(context, uri),
+                    downloadFormat = meta.downloadFormat
+                        ?: legacyYoutubeDownloadBadge(context, uri)?.also {
+                            migratedFormatByUri[uriString] = it
+                        },
                     localDateAddedSeconds = dateAddedSeconds,
                     localDateModifiedSeconds = dateModifiedSeconds,
                 )
             }
+            // Simpan format yang baru terbaca, supaya file tidak dibuka lagi lain kali.
+            if (migratedFormatByUri.isNotEmpty()) {
+                this@Downloads.record(
+                    saved = { it },
+                    meta = { current ->
+                        current.mapValues { (_, item) ->
+                            item.copy(
+                                downloadFormat = item.downloadFormat ?: migratedFormatByUri[item.uri],
+                            )
+                        }
+                    },
+                )
+            }
+            songs
         }
 
     private fun String.toUri(): Uri = Uri.parse(this)
