@@ -3215,6 +3215,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
             OfflinePlaylists.get(browseId)?.let { name = it.title }
+            // The Downloads folder is verified file by file, which is slow for a
+            // big library. The newest tracks go up first and the full read below
+            // replaces them when it finishes.
+            var quickShown = false
+            if (browseId == "local:downloads") {
+                val firstBatch = Downloads.getDownloadedSongs(getApplication<Application>(), limit = 50)
+                if (firstBatch.isNotEmpty()) {
+                    quickShown = true
+                    _detailStack.value = _detailStack.value.map {
+                        if (it.browseId == browseId && it.songs is UiState.Loading) {
+                            it.copy(songs = UiState.Success(firstBatch))
+                        } else it
+                    }
+                }
+            }
             val local = localPageState(browseId)
             // Reopened by id alone — the player's "Playing from" — a page off
             // the device arrives with only its title, and offline nothing from
@@ -3301,7 +3316,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // failed or empty fetch leaves the downloaded tracks up.
             _detailStack.value = _detailStack.value.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading || (onDevice.isNotEmpty() && state is UiState.Success))
+                    (it.songs is UiState.Loading ||
+                        ((onDevice.isNotEmpty() || quickShown) && state is UiState.Success))
                 ) {
                     it.copy(
                         songs = state,

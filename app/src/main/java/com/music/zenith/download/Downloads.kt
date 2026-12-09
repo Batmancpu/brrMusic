@@ -758,14 +758,26 @@ object Downloads {
     private val recordLock = Any()
 
     /** Returns all downloaded songs whose files still exist on disk. */
-    suspend fun getDownloadedSongs(context: Context): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun getDownloadedSongs(
+        context: Context,
+        limit: Int = Int.MAX_VALUE,
+    ): List<Song> = withContext(Dispatchers.IO) {
         val metaMap = _savedMetadata.value
         val result = mutableListOf<Song>()
         val seenUris = mutableSetOf<String>()
         val migratedAddedByUri = mutableMapOf<String, Long>()
         val migratedFormatByUri = mutableMapOf<String, String>()
 
-        for ((_, meta) in metaMap) {
+        // A limited read is the first paint of the Downloads page: newest
+        // first, and it stops as soon as enough files have been verified.
+        val entries = if (limit == Int.MAX_VALUE) {
+            metaMap.entries.toList()
+        } else {
+            metaMap.entries.sortedByDescending { it.value.dateAddedSeconds ?: 0L }
+        }
+
+        for ((_, meta) in entries) {
+            if (result.size >= limit) break
             // A downloaded music video and the catalogue track it resolved to
             // are deliberately recorded as two ids for one file. Verify and
             // materialise that file once, not once per alias.
