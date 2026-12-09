@@ -2103,8 +2103,8 @@ fun SettingsScreen(
                     onClick = { AppSettings.setLegacyMeshGradient(!legacyMeshGradient) },
                 )
             }
-            val appleMusicBlurTitle = "Apple Music Blur"
-            row(appleMusicBlurTitle, "background", "player", "blur") {
+            val appleMusicBlurTitle = "Rockly Flow"
+            row(appleMusicBlurTitle, "background", "player", "blur", "flow") {
                 SettingsRow(
                     icon = SfIcons.Gradient,
                     title = appleMusicBlurTitle,
