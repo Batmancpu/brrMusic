@@ -20,6 +20,11 @@ import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.download.DownloadStore
 import com.music.zenith.download.Downloads
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -94,10 +99,10 @@ object LocalMediaRepository {
      * Framework, so no media permission is needed and nothing outside the
      * granted tree can be reached.
      */
-    private fun scanChosenFolder(context: Context): List<Song> {
+    private suspend fun scanChosenFolder(context: Context): List<Song> {
         val tree = Uri.parse(AppSettings.localMusicFolderUri.value)
         val filterNonMusic = AppSettings.filterNonMusicAudio.value
-        val songs = mutableListOf<Song>()
+        val files = mutableListOf<PendingFile>()
 
         fun walk(documentId: String, depth: Int) {
             if (depth > 12) return
@@ -120,7 +125,7 @@ object LocalMediaRepository {
                         walk(childId, depth + 1)
                     } else if (isAudioFileName(name) || mime.startsWith("audio/")) {
                         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, childId).toString()
-                        songs.add(buildSongFromUri(context, uri, name, ScannedTags(null, null, modified, modified)))
+                        files.add(PendingFile(uri, name, ScannedTags(null, null, modified, modified)))
                     }
                 }
             }
@@ -128,6 +133,7 @@ object LocalMediaRepository {
 
         runCatching { walk(DocumentsContract.getTreeDocumentId(tree), 0) }
             .onFailure { Log.w(TAG, "Failed scanning chosen music folder: ${it.message}") }
+        val songs = buildSongs(context, files)
         saveTagCache(context)
         return songs.sortedBy { it.title.lowercase(Locale.ROOT) }
     }
@@ -147,7 +153,7 @@ object LocalMediaRepository {
     suspend fun getDownloadedSongs(context: Context): List<Song> = withContext(Dispatchers.IO) {
         val appDownloads = Downloads.getDownloadedSongs(context)
         val knownUris = appDownloads.mapNotNull { it.localUri }.toSet()
-        val extraSongs = mutableListOf<Song>()
+        val extraFiles = mutableListOf<PendingFile>()
 
         /** uri to what the media scanner read off that file. */
         val scanned = mutableMapOf<String, ScannedTags>()
@@ -194,7 +200,7 @@ object LocalMediaRepository {
                         scanned[contentUri] = tags
                         indexedNames += name.lowercase(Locale.ROOT)
                         if (contentUri !in knownUris && isAudioFileName(name)) {
-                            extraSongs.add(buildSongFromUri(context, contentUri, name, tags))
+                            extraFiles.add(PendingFile(contentUri, name, tags))
                         }
                     }
                 }
@@ -211,9 +217,8 @@ object LocalMediaRepository {
                             val uriStr = Uri.fromFile(file).toString()
                             if (uriStr !in knownUris) {
                                 val modified = file.lastModified().takeIf { it > 0 }?.div(1_000)
-                                extraSongs.add(
-                                    buildSongFromUri(
-                                        context,
+                                extraFiles.add(
+                                    PendingFile(
                                         uriStr,
                                         file.name,
                                         ScannedTags(null, null, modified, modified),
@@ -225,6 +230,8 @@ object LocalMediaRepository {
                 }
             }
         }.onFailure { Log.w(TAG, "Failed scanning Music/BitChord directory: ${it.message}") }
+
+        val extraSongs = buildSongs(context, extraFiles)
 
         // The folder the person chose for downloads is not a MediaStore path, so
         // whatever they put in it by hand is read through the document tree.
@@ -306,7 +313,7 @@ object LocalMediaRepository {
      * [knownUris], matched by document id) and files MediaStore lists
      * ([indexedNames]) are left out so nothing shows twice.
      */
-    private fun scanDownloadFolder(
+    private suspend fun scanDownloadFolder(
         context: Context,
         knownUris: Set<String>,
         indexedNames: Set<String>,
@@ -324,7 +331,7 @@ object LocalMediaRepository {
             .filter { it.startsWith("content://") && it.contains("/document/") }
             .mapNotNull { runCatching { DocumentsContract.getDocumentId(Uri.parse(it)) }.getOrNull() }
             .toSet()
-        val songs = mutableListOf<Song>()
+        val files = mutableListOf<PendingFile>()
 
         fun walk(documentId: String, depth: Int) {
             if (depth > 4) return
@@ -347,14 +354,14 @@ object LocalMediaRepository {
                         if (childId in knownDocIds) continue
                         if (name.lowercase(Locale.ROOT) in indexedNames) continue
                         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, childId).toString()
-                        songs.add(buildSongFromUri(context, uri, name, ScannedTags(null, null, modified, modified)))
+                        files.add(PendingFile(uri, name, ScannedTags(null, null, modified, modified)))
                     }
                 }
             }
         }
 
         walk(DocumentsContract.getTreeDocumentId(tree), 0)
-        return songs
+        return buildSongs(context, files)
     }
 
     /** What MediaStore writes into a column it has nothing for. */
@@ -760,6 +767,21 @@ object LocalMediaRepository {
             localDateModifiedSeconds = scanned?.dateModifiedSeconds,
             trackNumber = tags?.trackNumber,
         )
+    }
+
+    /** File yang sudah ditemukan tetapi tag-nya belum dibaca. */
+    private class PendingFile(val uri: String, val name: String, val scanned: ScannedTags)
+
+    private const val TAG_READ_PARALLELISM = 4
+
+    /** Membaca tag beberapa file sekaligus; urutan hasil sama dengan [files]. */
+    private suspend fun buildSongs(context: Context, files: List<PendingFile>): List<Song> = coroutineScope {
+        val gate = Semaphore(TAG_READ_PARALLELISM)
+        files.map { file ->
+            async(Dispatchers.IO) {
+                gate.withPermit { buildSongFromUri(context, file.uri, file.name, file.scanned) }
+            }
+        }.awaitAll()
     }
 
     /** Tag satu file, berlaku selama tanggal ubah file [modified] masih sama. */
