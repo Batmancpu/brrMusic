@@ -625,6 +625,12 @@ private val CONTROL_GAP_SPREAD_MAX = 24.dp
  */
 private var lastControlSpread: Dp = 0.dp
 
+/** Batas ruang yang boleh diambil dari jarak kontrol supaya cover tidak mengecil. */
+private val ART_SQUEEZE_MAX = 40.dp
+
+/** Nilai terakhir, supaya frame pertama saat player dibuka tidak meloncat. */
+private var lastArtSqueeze: Dp = 0.dp
+
 /**
  * Whether the full-bleed banner had settled the last time the player was open
  * — the same kind of head start as [lastControlSpread], for the same reason:
@@ -4866,6 +4872,7 @@ fun NowPlayingScreen(
                     // controls at the foot of the screen. Filled in from inside the box,
                     // where the sleeve's real size is known; see [lastControlSpread].
                     var controlSpread by remember { mutableStateOf(lastControlSpread) }
+                    var artSqueeze by remember { mutableStateOf(lastArtSqueeze) }
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
@@ -4988,6 +4995,28 @@ fun NowPlayingScreen(
                                 SideEffect {
                                     controlSpread = granted
                                     lastControlSpread = granted
+                                }
+                            }
+                            // Layar yang pendek dibanding lebarnya: ambil kekurangan tinggi
+                            // cover dari jarak kontrol. Dihitung dari tinggi tanpa pengurangan
+                            // itu, supaya hasilnya tidak saling mengejar.
+                            val squeezeTarget = if (videoMode || !playerFillsWindow(windowWidth)) {
+                                0.dp
+                            } else {
+                                val naturalRoom = maxHeight - artSqueeze + tuneDelta -
+                                    ART_TITLE_GAP - HEADER_HEIGHT
+                                (maxWidth + 16.dp - naturalRoom).coerceIn(0.dp, ART_SQUEEZE_MAX)
+                            }
+                            val squeezed = with(density) {
+                                val currentPx = artSqueeze.roundToPx()
+                                val diff = squeezeTarget.roundToPx() - currentPx
+                                val step = if (kotlin.math.abs(diff) <= 2) diff else (diff * 0.4f).roundToInt()
+                                (currentPx + step).toDp()
+                            }
+                            if (squeezed != artSqueeze) {
+                                SideEffect {
+                                    artSqueeze = squeezed
+                                    lastArtSqueeze = squeezed
                                 }
                             }
                         }
@@ -7027,7 +7056,7 @@ Spacer(Modifier.width(12.dp))
                     ControlGap(
                         hideVolumeBar,
                         lyricStripEnabled,
-                        extra = (if (heroMode) controlSpread else 0.dp) / 2,
+                        extra = (if (heroMode) controlSpread else 0.dp) / 2 - artSqueeze * 0.4f,
                     ) { it.transportTop }
 
                     TransportRow(
@@ -7064,9 +7093,9 @@ Spacer(Modifier.width(12.dp))
                             onValueChange = onVolumeChange,
                             onValueChangeFinished = onVolumeChangeFinished,
                         )
-                        ControlGap(hideVolumeBar, lyricStripEnabled) { it.volumeBottom }
+                        ControlGap(hideVolumeBar, lyricStripEnabled, extra = -artSqueeze * 0.4f) { it.volumeBottom }
                     } else {
-                        ControlGap(hideVolumeBar, lyricStripEnabled) { it.volumeSlot }
+                        ControlGap(hideVolumeBar, lyricStripEnabled, extra = -artSqueeze * 0.4f) { it.volumeSlot }
                     }
 
                     // The volume slider already has 13dp below its drawn track.
@@ -7074,7 +7103,7 @@ Spacer(Modifier.width(12.dp))
                     ControlGap(hideVolumeBar, lyricStripEnabled) { it.actionsTop }
 
                     playerActions()
-                    ControlGap(hideVolumeBar, lyricStripEnabled) { it.bottomPad }
+                    ControlGap(hideVolumeBar, lyricStripEnabled, extra = -artSqueeze * 0.2f) { it.bottomPad }
                     }
                     }
                     }
