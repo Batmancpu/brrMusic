@@ -24,4 +24,12 @@ gradle.startParameter.isParallelProjectExecutionEnabled = true
 include(":shared")
 include(":sharedUi")
 
+// Closed-source Apple Music blur renderer: a git submodule on a private repo.
+// Public checkouts and forks do not have it; the player then falls back to its
+// ordinary blurred backdrop (see AppleMotionEngines in sharedUi).
+if (file("private/applemusicblur/build.gradle.kts").exists()) {
+    include(":applemusicblur")
+    project(":applemusicblur").projectDir = file("private/applemusicblur")
+}
+
 include(":app")

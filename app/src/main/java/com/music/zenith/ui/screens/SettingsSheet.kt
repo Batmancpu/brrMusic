@@ -284,6 +284,7 @@ fun SettingsScreen(
     val canvasLiveBlurPanels by AppSettings.canvasLiveBlurPanels.collectAsStateWithLifecycle()
     val canvasPanelDefaultBackdrop by AppSettings.canvasPanelDefaultBackdrop.collectAsStateWithLifecycle()
     val legacyMeshGradient by AppSettings.legacyMeshGradient.collectAsStateWithLifecycle()
+    val appleMusicBlur by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricStrip by AppSettings.lyricStrip.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
@@ -2102,6 +2103,21 @@ fun SettingsScreen(
                     onClick = { AppSettings.setLegacyMeshGradient(!legacyMeshGradient) },
                 )
             }
+            val appleMusicBlurTitle = "Apple Music Blur"
+            row(appleMusicBlurTitle, "background", "player", "blur") {
+                SettingsRow(
+                    icon = SfIcons.Gradient,
+                    title = appleMusicBlurTitle,
+                    subtitle = "Smooth, deep artwork blur backdrop behind player controls",
+                    trailing = {
+                        IosSwitch(
+                            checked = appleMusicBlur,
+                            onCheckedChange = AppSettings::setAppleMusicBlur,
+                        )
+                    },
+                    onClick = { AppSettings.setAppleMusicBlur(!appleMusicBlur) },
+                )
+            }
         }
 
         if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
@@ -2147,37 +2163,86 @@ fun SettingsScreen(
         // The version line is the page's colophon, not a setting: it belongs to
         // the whole list, so it goes when the list is narrowed to a few rows.
         if (section == null && searchQuery.isBlank()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 14.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(top = 14.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                    .border(
+                        width = 0.5.dp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                        .border(
-                            width = 0.5.dp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(percent = 50),
-                        )
-                        .clickable { context.openLink("https://saweria.co/Zeuxxi") }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
+                        tint = Color(0xFFFF4D6D),
+                        modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = "Support Zenith",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
+                }
+                Text(
+                    text = "Zenith is free and independently developed. Your support helps keep it maintained and improving.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        Triple("Ko-fi", Color(0xFFFF5E5B), "https://ko-fi.com/zeuxxi"),
+                        Triple("PayPal", Color(0xFF0070BA), "https://www.paypal.com/ncp/payment/5SL3BAY8LEEB2"),
+                        Triple("Saweria", Color(0xFFF59E0B), "https://saweria.co/Zeuxxi"),
+                    ).forEach { (label, dot, url) ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                .border(
+                                    width = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(14.dp),
+                                )
+                                .clickable { context.openLink(url) }
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AsyncImage(
+                                model = "https://www.google.com/s2/favicons?domain=${url.substringAfter("://").substringBefore("/")}&sz=64",
+                                contentDescription = null,
+                                error = androidx.compose.ui.graphics.painter.ColorPainter(dot),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(RoundedCornerShape(5.dp)),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                 }
             }
             Column(
@@ -2636,27 +2701,60 @@ private fun AutomixTransitionStyle.localizedLabel(): String = stringResource(
  */
 internal fun openEqualizer(context: Context, sessionId: Int) {
     val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-        if (sessionId > 0) putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+        // Selalu dikirim: sebagian panel langsung menutup diri tanpa extra ini (0 = mix global).
+        putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId.coerceAtLeast(0))
         putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
         putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
     }
     val pm = context.packageManager
-    val activity = context.findActivity()
-    val launched = intent.resolveActivity(pm) != null && runCatching {
-        if (activity != null) {
-            // System effect panels inspect getCallingPackage(), which is null with plain startActivity().
-            @Suppress("DEPRECATION")
-            activity.startActivityForResult(intent, 0)
-        } else {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }.isSuccess
-    if (launched) return
+    // Semua panel yang terdaftar, pilihan bawaan sistem lebih dulu.
+    val preferred = pm.resolveActivity(intent, 0)?.activityInfo
+    val panels = pm.queryIntentActivities(intent, 0)
+        .map { it.activityInfo }
+        .filter { it.exported }
+        .sortedByDescending { it.packageName == preferred?.packageName && it.name == preferred.name }
+        .map { Intent(intent).setClassName(it.packageName, it.name) }
+    launchEqualizerPanel(context, panels, 0)
+}
 
-    val soundSettings = Intent(Settings.ACTION_SOUND_SETTINGS).apply {
-        if (activity == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+/** Panel yang kembali secepat ini dianggap gagal terbuka. */
+private const val EQUALIZER_BOUNCE_MS = 600L
+
+private fun launchEqualizerPanel(context: Context, panels: List<Intent>, index: Int) {
+    val panel = panels.getOrNull(index) ?: return openSoundSettings(context)
+    val next = { launchEqualizerPanel(context, panels, index + 1) }
+    val activity = context.findActivity()
+    val host = activity as? androidx.activity.ComponentActivity
+    if (host == null) {
+        if (activity == null) panel.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(panel) }.isFailure) next()
+        return
     }
-    if (soundSettings.resolveActivity(pm) != null &&
+    // startActivityForResult: panel memeriksa getCallingPackage(), dan hasilnya
+    // memberi tahu kalau panel langsung menutup diri.
+    var launchedAt = 0L
+    var launcher: androidx.activity.result.ActivityResultLauncher<Intent>? = null
+    launcher = host.activityResultRegistry.register(
+        "system_equalizer_$index",
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        launcher?.unregister()
+        val bounced = result.resultCode == Activity.RESULT_CANCELED &&
+            android.os.SystemClock.elapsedRealtime() - launchedAt < EQUALIZER_BOUNCE_MS
+        if (bounced) next()
+    }
+    launchedAt = android.os.SystemClock.elapsedRealtime()
+    if (runCatching { launcher.launch(panel) }.isFailure) {
+        launcher.unregister()
+        next()
+    }
+}
+
+private fun openSoundSettings(context: Context) {
+    val soundSettings = Intent(Settings.ACTION_SOUND_SETTINGS).apply {
+        if (context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (soundSettings.resolveActivity(context.packageManager) != null &&
         runCatching { context.startActivity(soundSettings) }.isSuccess
     ) {
         return

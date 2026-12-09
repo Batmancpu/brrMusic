@@ -270,7 +270,10 @@ interface PlayerSettingsSource {
     /** Hide the device status bar while the player is up. Always false where there is none. */
     val hideStatusBar: StateFlow<Boolean>
     val lastPlayerScreen: StateFlow<LastPlayerScreen>
+    /** Gaya LEGACY_MESH. Bila nyala, menang atas [appleMusicBlur]. */
     val legacyMeshGradient: StateFlow<Boolean>
+    /** Gaya APPLE_MUSIC. Hanya berlaku bila [legacyMeshGradient] mati; keduanya mati = DEFAULT. */
+    val appleMusicBlur: StateFlow<Boolean>
     val lyricsBlur: StateFlow<Boolean>
     /** Efek lirik LiquidFlow nyala: efek Motion dipakai. Mati: efek bawaan. */
     val liquidFlow: StateFlow<Boolean>
