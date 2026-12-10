@@ -40,7 +40,11 @@ internal fun blendMotionStrips(from: MotionStrip, to: MotionStrip, t: Float): Mo
 fun appleFlowAvailable(): Boolean = AppleMotionEngines.current != null
 
 /** Strip sambungan blur hero album dari frame klip; null bila frame kosong atau modul privat tidak ada. */
-fun buildAlbumFlowStrip(source: ImageBitmap?): MotionStrip? = buildMotionStrip(source)
+fun buildAlbumFlowStrip(source: ImageBitmap?): MotionStrip? {
+    if (source == null || source.width < 2 || source.height < 2) return null
+    if (isLikelyBlackFrame(source)) return null
+    return AppleMotionEngines.current?.buildAlbumStrip(source)
+}
 
 /** Menggambar sambungan blur hero album. False bila modul privat tidak ada. */
 fun DrawScope.drawAlbumFlowExtension(

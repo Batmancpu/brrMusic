@@ -74,9 +74,12 @@ interface AppleMotionEngine {
     /** Alpha sambungan blur canvas saat dock: memudar halus menuju mini player. */
     fun dockExtensionFade(t: Float): Float
 
+    /** Kaki blur 40% bawah frame klip untuk halaman album (sejajar dengan klip, tidak digelapkan). */
+    fun buildAlbumStrip(source: ImageBitmap): MotionStrip?
+
     /**
-     * Sambungan blur canvas halaman album: strip klip dicerminkan di sekitar [coverBottom]
-     * sampai [bottom] (px di [scope]), berujung di [pageColor] dan dikalikan [alpha].
+     * Sambungan blur canvas halaman album: kaki blur dilebur dari klip, dicerminkan di
+     * [coverBottom] sampai [bottom] (px di [scope]), berujung di [pageColor] dan dikali [alpha].
      */
     fun drawAlbumExtension(
         scope: DrawScope,
