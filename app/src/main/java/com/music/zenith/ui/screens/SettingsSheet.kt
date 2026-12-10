@@ -414,6 +414,8 @@ fun SettingsScreen(
     var confirmClearImageCache by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
+    var showRocklyBeta by remember { mutableStateOf(false) }
+    var rocklyGateLocked by remember { mutableStateOf(false) }
     val backupScope = rememberCoroutineScope()
 
     val batterySettingsLauncher = rememberLauncherForActivityResult(
@@ -2105,6 +2107,15 @@ fun SettingsScreen(
             }
             val appleMusicBlurTitle = "Rockly Flow (Beta)"
             row(appleMusicBlurTitle, "background", "player", "blur", "flow", "rockly", "beta") {
+                // Menyalakan lewat popup Beta; mematikan langsung.
+                val onRocklyToggle: (Boolean) -> Unit = { on ->
+                    if (on) {
+                        rocklyGateLocked = !AppSettings.rocklyStarGateDone()
+                        showRocklyBeta = true
+                    } else {
+                        AppSettings.setAppleMusicBlur(false)
+                    }
+                }
                 SettingsRow(
                     icon = SfIcons.Gradient,
                     title = appleMusicBlurTitle,
@@ -2112,10 +2123,10 @@ fun SettingsScreen(
                     trailing = {
                         IosSwitch(
                             checked = appleMusicBlur,
-                            onCheckedChange = AppSettings::setAppleMusicBlur,
+                            onCheckedChange = onRocklyToggle,
                         )
                     },
-                    onClick = { AppSettings.setAppleMusicBlur(!appleMusicBlur) },
+                    onClick = { onRocklyToggle(!appleMusicBlur) },
                 )
             }
         }
@@ -2305,6 +2316,23 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (showRocklyBeta) {
+        com.music.zenith.ui.components.RocklyFlowBetaDialog(
+            locked = rocklyGateLocked,
+            onStarred = {
+                AppSettings.markRocklyStarGateDone()
+                rocklyGateLocked = false
+                showRocklyBeta = false
+                AppSettings.setAppleMusicBlur(true)
+            },
+            onEnable = {
+                showRocklyBeta = false
+                AppSettings.setAppleMusicBlur(true)
+            },
+            onDismiss = { showRocklyBeta = false },
+        )
     }
 
     if (confirmSongShrink) {
