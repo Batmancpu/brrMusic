@@ -161,6 +161,12 @@ jobs:
             echo "Separate or default folder picker reintroduced; refusing release." >&2
             exit 1
           fi
+          # The upstream private renderer is not available to public forks.
+          # Upstream's public player already handles its absence. Preserve that
+          # supported fallback instead of trying to fetch a private submodule.
+          python3 -m unittest discover -s fc -p 'test_public_build.py'
+          python3 fc/prepare-public-build.py
+          git add -- settings.gradle.kts
           # Capture the merged fork source before any temporary build overlays.
           echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
 
