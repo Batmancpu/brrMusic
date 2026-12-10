@@ -2,6 +2,7 @@ package com.music.zenith.ui.player
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -72,6 +73,19 @@ interface AppleMotionEngine {
 
     /** Alpha sambungan blur canvas saat dock: memudar halus menuju mini player. */
     fun dockExtensionFade(t: Float): Float
+
+    /**
+     * Sambungan blur canvas halaman album: strip klip dicerminkan di sekitar [coverBottom]
+     * sampai [bottom] (px di [scope]), berujung di [pageColor] dan dikalikan [alpha].
+     */
+    fun drawAlbumExtension(
+        scope: DrawScope,
+        strip: MotionStrip,
+        coverBottom: Float,
+        bottom: Float,
+        pageColor: Color,
+        alpha: Float,
+    )
 }
 
 /**

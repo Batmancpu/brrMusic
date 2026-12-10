@@ -225,6 +225,16 @@ import com.music.zenith.ui.haptics.Haptic
 import com.music.zenith.ui.haptics.rememberHaptics
 import com.music.zenith.ui.icons.ZenithIcons
 import com.music.zenith.ui.player.CanvasArtworkPlayer
+import com.music.zenith.ui.player.MotionStrip
+import com.music.zenith.ui.player.appleFlowAvailable
+import com.music.zenith.ui.player.buildAlbumFlowStrip
+import com.music.zenith.ui.player.drawAlbumFlowExtension
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import com.music.zenith.ui.theme.ArtworkPalette
 import com.music.zenith.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
@@ -3756,6 +3766,13 @@ private fun DetailPage.isAlbumHero(): Boolean =
 /** Hero album sedikit lebih tinggi dari hero folder, supaya cover persegi tidak banyak terpotong. */
 private const val ALBUM_HERO_HEIGHT_SCALE = 1.13f
 
+/** Panjang sambungan blur Rockly Flow di bawah klip hero album, sampai larut ke warna halaman. */
+private val ALBUM_FLOW_EXTENSION = 220.dp
+
+/** Refresh strip sambungan: ~24 fps seperti player; pelan bila Reduce animation aktif. */
+private const val ALBUM_FLOW_REFRESH_MS = 42L
+private const val ALBUM_FLOW_SLOW_REFRESH_MS = 1_000L
+
 /**
  * Header album: cover full-bleed sampai di bawah bar, kakinya larut ke warna
  * halaman. Kerangkanya sama dengan [FolderCoverHero] (kotak target terbang yang
@@ -3775,6 +3792,33 @@ private fun AlbumHero(
     val coverUrl = page.thumbnailUrl
     var artFailed by remember(coverUrl) { mutableStateOf(false) }
 
+    // Rockly Flow: klip menyambung ke blur di bawahnya (gambar ada di modul privat).
+    // Mati bila Reduce dynamic blur aktif atau modul privat tidak ada: fade biasa.
+    val flowSetting by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val flowModule = remember { appleFlowAvailable() }
+    val flow = canvas != null && flowSetting && !reduceBlur && flowModule
+    val flowFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    val flowStrip = remember(canvas?.url) { mutableStateOf<MotionStrip?>(null) }
+    val flowHasStrip by remember(flowStrip) { derivedStateOf { flowStrip.value != null } }
+    val flowReveal by animateFloatAsState(
+        targetValue = if (flow && flowHasStrip) 1f else 0f,
+        animationSpec = tween(500),
+        label = "albumFlowReveal",
+    )
+    LaunchedEffect(flow, flowFrame, flowStrip) {
+        if (!flow) {
+            flowStrip.value = null
+            return@LaunchedEffect
+        }
+        snapshotFlow { flowFrame.value }.collectLatest { frame ->
+            if (frame == null) return@collectLatest
+            val built = withContext(Dispatchers.Default) { buildAlbumFlowStrip(frame) }
+            if (built != null) flowStrip.value = built
+        }
+    }
+
     Box(
         modifier
             .layout { measurable, constraints ->
@@ -3789,12 +3833,27 @@ private fun AlbumHero(
                 clipRect(left = 0f, top = -extra, right = size.width, bottom = size.height) {
                     this@drawWithContent.drawContent()
                 }
-                val seam = 2.dp.toPx()
-                drawRect(
-                    color = palette.background,
-                    topLeft = Offset(0f, size.height - seam),
-                    size = androidx.compose.ui.geometry.Size(size.width, seam * 2f),
-                )
+                val strip = flowStrip.value
+                val reveal = flowReveal
+                if (strip != null && reveal > 0.01f) {
+                    // Sambungan blur: dari tepi bawah klip turun melewati kaki hero, larut ke warna halaman.
+                    drawAlbumFlowExtension(
+                        strip = strip,
+                        coverBottom = size.height,
+                        bottom = size.height + ALBUM_FLOW_EXTENSION.toPx(),
+                        pageColor = palette.background,
+                        alpha = reveal,
+                    )
+                }
+                // Jahitan hanya perlu selama sambungan blur belum menggantikan fade biasa.
+                if (reveal < 0.99f) {
+                    val seam = 2.dp.toPx()
+                    drawRect(
+                        color = palette.background.copy(alpha = 1f - reveal),
+                        topLeft = Offset(0f, size.height - seam),
+                        size = androidx.compose.ui.geometry.Size(size.width, seam * 2f),
+                    )
+                }
             }
             .coverFlightTarget(page.browseId, 0.dp, palette.background),
     ) {
@@ -3855,16 +3914,24 @@ private fun AlbumHero(
                     if (it) coverFlightClipRendered(page.browseId)
                 },
                 frameGrab = frameGrab,
+                // Frame tepi klip hanya disimpan; strip dibangun di worker (lihat flowStrip).
+                onFrameCaptured = { if (flow) flowFrame.value = it },
+                refreshFrameEveryMs = when {
+                    !flow -> null
+                    reduceMotion -> ALBUM_FLOW_SLOW_REFRESH_MS
+                    else -> ALBUM_FLOW_REFRESH_MS
+                },
             )
         }
 
         // Berakhir di warna halaman penuh, jadi tidak ada tepi tempat seni berhenti.
         // Mulai agak lebih bawah daripada hero folder: sampul album lebih banyak
-        // yang perlu terbaca.
+        // yang perlu terbaca. Memudar habis begitu sambungan blur Rockly Flow tampil.
         val page0 = palette.background.copy(alpha = 0f)
         Box(
             Modifier
                 .matchParentSize()
+                .graphicsLayer { alpha = 1f - flowReveal }
                 .background(
                     Brush.verticalGradient(
                         0.00f to page0,
