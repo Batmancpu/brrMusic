@@ -899,7 +899,7 @@ private val ReplayPalette = listOf(
 )
 
 /** Satu putaran mesh sutra Replay; frekuensinya bulat, jadi loop-nya menyambung. */
-private const val REPLAY_SILK_PERIOD_MS = 7_500
+private const val REPLAY_SILK_PERIOD_MS = 20_000
 
 /** Replay card cover: private silk mesh when the module is present, else the AGSL fluid shader or mesh gradient. */
 @Composable
