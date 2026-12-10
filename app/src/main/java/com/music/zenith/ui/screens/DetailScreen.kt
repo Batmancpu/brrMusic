@@ -595,12 +595,12 @@ fun DetailScreen(
             apple?.logoUrl != null -> apple.keyColor?.let { Color(it) }
             else -> null
         }
-    } else {
-        null
-    }
+        } else {
+            null
+        }
+        SideEffect { PageChromeAccent.set(page.browseId, chromeAccentColor) }
 
-
-    // Narrowing the running order in place — the release equivalent of the
+        // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
     // needs that scrolling can't give it. [searching] says whether it is open;
     // the text itself is the page's, and goes when the box does: a filter left
@@ -715,13 +715,6 @@ fun DetailScreen(
             }
         }
     }
-    // Album dengan logo yang membawa warna dari API: tombol back, share, tab aktif,
-    // dan mini player ikut warna itu, sama seperti halaman artis yang punya logo.
-    val albumChromeAccent: Color? = albumLogo
-        ?.takeIf { isCatalogAlbumPage }
-        ?.accent
-        ?.let { Color(it) }
-    SideEffect { PageChromeAccent.set(page.browseId, chromeAccentColor ?: albumChromeAccent) }
 
     // An artist's clip comes with the same Apple lookup as its photograph.
     val artistVideo = appleArt?.videoUrl
