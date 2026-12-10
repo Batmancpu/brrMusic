@@ -102,8 +102,9 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Upstream target $TARGET_SHA is already in FCZenith main."
           else
-            # Prefer incoming hunks in upstream-owned files; FC integrations live in build overlays.
-            if ! git merge --no-edit --no-ff -X theirs "$TARGET_SHA"; then
+            # Preserve local changes in overlapping hunks; non-overlapping upstream edits still merge.
+            # The folder-only permission model is fork-owned and must not be reverted.
+            if ! git merge --no-edit --no-ff -X ours "$TARGET_SHA"; then
               conflicts="$(git diff --name-only --diff-filter=U)"
               if [[ -z "$conflicts" ]] || grep -Evq '^(\.github/workflows/|README\.md$|\.github/assets/brrmusic-banner\.svg$)' <<< "$conflicts"; then
                 echo "Upstream merge has conflicts outside FC-owned workflows and documentation; stopping safely." >&2
@@ -141,6 +142,25 @@ jobs:
           # CI/CD and brrMusic README/hero art remain fork-owned across merges.
           git rm -r --ignore-unmatch .github/workflows
           git checkout "${{ steps.upstream.outputs.base_sha }}" -- .github/workflows README.md .github/assets/brrmusic-banner.svg
+          # Protect the fork's single-folder storage implementation from upstream's
+          # separate local-music/media-permission model. Keep non-conflicting edits
+          # elsewhere, and fail closed if broad access or legacy pickers reappear.
+          git checkout "${{ steps.upstream.outputs.base_sha }}" -- app/src/main/java/com/music/zenith/data/LocalMediaRepository.kt
+          if grep -Eq 'android.permission.(READ_MEDIA_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE)' app/src/main/AndroidManifest.xml; then
+            echo "Broad storage permission reintroduced; refusing release." >&2
+            exit 1
+          fi
+          if grep -Eq 'Manifest.permission.(READ_MEDIA_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE)|mediaPermissionLauncher' app/src/main/java/com/music/zenith/MainActivity.kt; then
+            echo "Broad storage permission request reintroduced; refusing release." >&2
+            exit 1
+          fi
+          grep -Fq 'DownloadStore.selectFolder' app/src/main/java/com/music/zenith/MainActivity.kt
+          grep -Fq 'onChooseDownloadFolder' app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt
+          grep -Fq 'DownloadStore.destination(context)' app/src/main/java/com/music/zenith/download/Downloads.kt
+          if grep -Eq 'localMusicFolderPicker|downloadFolderPicker|useDefaultDownloadFolderTitle' app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt; then
+            echo "Separate or default folder picker reintroduced; refusing release." >&2
+            exit 1
+          fi
           # Capture the merged fork source before any temporary build overlays.
           echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
 
