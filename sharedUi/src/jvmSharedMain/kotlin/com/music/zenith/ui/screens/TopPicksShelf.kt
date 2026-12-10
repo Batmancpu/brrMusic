@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -912,7 +913,7 @@ private fun ReplayYearArt(year: Int, modifier: Modifier = Modifier) {
     val silkPhase = if (silk) loopPhase(REPLAY_SILK_PERIOD_MS) else null
     Box(modifier.background(if (silk) Color(0xFFF98F92) else Color(0xFF0B0510))) {
         if (silkPhase != null) {
-            Canvas(Modifier.fillMaxSize().then(RetainedArt)) {
+            Canvas(Modifier.fillMaxSize().blur(10.dp).then(RetainedArt)) {
                 drawReplayMesh(silkPhase.value)
             }
         } else if (background != null) {
