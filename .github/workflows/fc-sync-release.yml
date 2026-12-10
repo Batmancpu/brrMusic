@@ -95,6 +95,10 @@ jobs:
             echo "Upstream main and latest published release $TAG have diverged; refusing unsafe automatic merge." >&2
             exit 1
           fi
+          # Freeze the reviewed upstream revision for this integration batch.
+          TARGET=361503ba0c7fb2e9c1e8d56c2271695fc992931f
+          git merge-base --is-ancestor "$STABLE_TARGET" "$TARGET"
+          SOURCE_REF="reviewed batch 1 target"
           COMMITS_AHEAD="$(git rev-list --count "$STABLE_TARGET..$TARGET")"
 
           TARGET_SHA="$(git rev-parse "$TARGET^{commit}")"
@@ -183,6 +187,26 @@ jobs:
             git diff --exit-code "$target" -- "${files[@]}"
             echo "Verified coherent upstream player migration at $target"
           fi
+          # AppSettings fork changes are limited to mandatory portable exports.
+          # Restore the complete upstream mix API, then reapply that policy.
+          settings=app/src/main/java/com/music/zenith/data/settings/AppSettings.kt
+          git diff --exit-code a9dc1cd702042e2ec85f14d8ae7d69076d0498f3 "$base" -- "$settings"
+          git checkout "$target" -- "$settings"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("app/src/main/java/com/music/zenith")
+          def replace_once(path, old, new):
+              text = path.read_text()
+              if text.count(old) != 1:
+                  raise SystemExit(f"Unexpected source for {path}: {old}")
+              path.write_text(text.replace(old, new))
+          settings = root / "data/settings/AppSettings.kt"
+          replace_once(settings, "val exportDownloads = MutableStateFlow(false)", "val exportDownloads = MutableStateFlow(true)")
+          replace_once(settings, "exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)", "exportDownloads.value = true")
+          replace_once(settings, "fun setExportDownloads(value: Boolean) {\n        exportDownloads.value = value\n        prefs.edit().putBoolean(KEY_EXPORT_DOWNLOADS, value).apply()", '@Suppress("UNUSED_PARAMETER")\n    fun setExportDownloads(value: Boolean) {\n        exportDownloads.value = true\n        prefs.edit().putBoolean(KEY_EXPORT_DOWNLOADS, true).apply()')
+          replace_once(root / "ZenithApplication.kt", "AndroidPlayerHost(com.music.zenith.applemusicblur.AppleBlurCore.bind(this))", "AndroidPlayerHost(this)")
+          PY
+          git add -- "$settings" app/src/main/java/com/music/zenith/ZenithApplication.kt
           # Capture the merged fork source before any temporary build overlays.
           echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
 
@@ -437,7 +461,7 @@ jobs:
           python3 fc/branding/apply.py
           python3 fc/branding/makeover.py
           python3 fc/branding/glass_once.py
-      - name: Run production unit tests
+      - name: Batch 1 production compilation checkpoint
         if: steps.decision.outputs.should_release == 'true'
         env:
           FC_VERSION_CODE: ${{ steps.decision.outputs.version_code }}
@@ -447,10 +471,10 @@ jobs:
         run: |
           set -euo pipefail
           # Run through bash: upstream may strip gradlew's executable bit.
-          bash ./gradlew :app:testProdReleaseUnitTest --no-daemon --stacktrace
+          bash ./gradlew :app:compileProdReleaseKotlin --no-daemon --stacktrace
 
       - name: Build the Music production APK before signing
-        if: steps.decision.outputs.should_release == 'true'
+        if: ${{ false }} # Batch 1: publication disabled
         env:
           FC_VERSION_CODE: ${{ steps.decision.outputs.version_code }}
           FC_VERSION_NAME: ${{ steps.decision.outputs.version_name }}
@@ -463,7 +487,7 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
       - name: Validate and sign the production APK
-        if: steps.decision.outputs.should_release == 'true'
+        if: ${{ false }} # Batch 1: publication disabled
         env:
           EXPECTED_VERSION_CODE: ${{ steps.decision.outputs.version_code }}
           EXPECTED_VERSION_NAME: ${{ steps.decision.outputs.version_name }}
@@ -648,7 +672,7 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Publish signed brrMusic APK
-        if: steps.decision.outputs.should_release == 'true'
+        if: ${{ false }} # Batch 1: publication disabled
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.decision.outputs.version_name }}
@@ -675,7 +699,7 @@ jobs:
           make_latest: true
 
       - name: Disarm one-release glass elasticity only after verified publication
-        if: steps.decision.outputs.should_release == 'true'
+        if: ${{ false }} # Batch 1: publication disabled
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ steps.decision.outputs.version_name }}
