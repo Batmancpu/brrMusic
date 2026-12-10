@@ -899,10 +899,11 @@ internal fun AlertScaffold(
      * and the scrim share one reverse animation.
      */
     motion: MacOSPopupState = rememberMacOSPopupState(onClosed = onDismiss),
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(ALERT_CORNER)
-    androidx.activity.compose.BackHandler { motion.requestClose() }
+    androidx.activity.compose.BackHandler { if (dismissible) motion.requestClose() }
 
     Box(
         modifier = Modifier
@@ -911,7 +912,7 @@ internal fun AlertScaffold(
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
-                onClick = motion::requestClose,
+                onClick = { if (dismissible) motion.requestClose() },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -996,19 +997,25 @@ internal fun Modifier.alertSurface(
 @Composable
 internal fun GlassAlertDialog(
     onDismiss: () -> Unit,
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = rememberMacOSPopupState(onClosed = onDismiss)
     Dialog(
-        onDismissRequest = motion::requestClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        onDismissRequest = { if (dismissible) motion.requestClose() },
+        properties = DialogProperties(
+            dismissOnBackPress = dismissible,
+            dismissOnClickOutside = dismissible,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         // The scaffold draws its own flat scrim; the platform's would double it.
         SideEffect { window?.setDimAmount(0f) }
         // Without this the keyboard sits over the actions of an alert with a field.
         Box(Modifier.imePadding()) {
-            AlertScaffold(hazeState = null, onDismiss = onDismiss, frosted = false, motion = motion, content = content)
+            AlertScaffold(hazeState = null, onDismiss = onDismiss, frosted = false, motion = motion, dismissible = dismissible, content = content)
         }
     }
 }

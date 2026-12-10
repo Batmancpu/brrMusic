@@ -116,3 +116,15 @@ intensitas blur/glow, ambang batas perilaku, URL/server, dan teks apa pun.
 - [ ] String ada di `values` dan `values-id`, teks singkat
 - [ ] Menghormati `reduceDynamicBlur`, `reduceAnimation`, dan fallback kaca
 - [ ] Tidak ada rekomposisi per frame yang tidak perlu
+- [ ] Patch yang menyentuh `private/` sudah diberi pemberitahuan (bagian 9)
+
+## 9. Modul privat (`private/applemusicblur`)
+
+Modul ini adalah submodule git dengan repo privat sendiri.
+
+Aturan untuk AI:
+
+- Jika patch mengubah, menambah, atau menghapus file di `private/`, AI WAJIB
+  memberi tahu di awal balasan, di luar blok patch:
+  `⚠️ Patch ini mengubah modul privat (private/applemusicblur).`
+- Jika patch tidak menyentuh `private/`, jangan beri pemberitahuan apa pun.

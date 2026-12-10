@@ -2,6 +2,7 @@ package com.music.zenith.ui.player
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -69,6 +70,37 @@ interface AppleMotionEngine {
 
     /** Sudut panel tujuan banner, dalam dp. */
     fun dockCornerTargetDp(): Float
+
+    /** Alpha sambungan blur canvas saat dock: memudar halus menuju mini player. */
+    fun dockExtensionFade(t: Float): Float
+
+    /** Kaki blur 40% bawah frame klip untuk halaman album (sejajar dengan klip, tidak digelapkan). */
+    fun buildAlbumStrip(source: ImageBitmap): MotionStrip?
+
+    /**
+     * Sambungan blur canvas halaman album: kaki blur dilebur dari klip, dicerminkan di
+     * [coverBottom] sampai [bottom] (px di [scope]), berujung di [pageColor] dan dikali [alpha].
+     */
+    fun drawAlbumExtension(
+        scope: DrawScope,
+        strip: MotionStrip,
+        coverBottom: Float,
+        bottom: Float,
+        pageColor: Color,
+        alpha: Float,
+    )
+
+    /**
+     * Radius blur (px) cover/canvas hero halaman artis dan album saat di-scroll sejauh
+     * [scrolledPx] dari hero setinggi [heroHeightPx]. 0 berarti tajam.
+     */
+    fun heroScrollBlur(scrolledPx: Float, heroHeightPx: Float, density: Density): Float = 0f
+
+    /**
+     * Menggambar mesh sutra bergerak untuk kartu Replay di Home ke [scope] (seluruh ukurannya).
+     * [phase] 0..1 adalah satu putaran loop yang mulus. False berarti tidak digambar.
+     */
+    fun drawReplayMesh(scope: DrawScope, phase: Float): Boolean = false
 }
 
 /**

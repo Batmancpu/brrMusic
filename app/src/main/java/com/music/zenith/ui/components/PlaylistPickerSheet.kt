@@ -193,7 +193,8 @@ fun PlaylistPickerSheet(
                         }
                     },
                     offline = offline,
-                    showMix = onCreateMix != null && !offline,
+                    // Mix disembunyikan sementara: fitur ini masih banyak bug.
+                    showMix = false,
                 )
             } else {
                 SheetTopBar(
@@ -682,7 +683,8 @@ private fun NewPlaylistForm(
         if (showMix) {
             androidx.compose.material3.OutlinedButton(
                 onClick = { submitAs(true) },
-                enabled = name.isNotBlank(),
+                // Dimatikan sementara: fitur Mix masih banyak bug.
+                enabled = false,
                 shape = RoundedCornerShape(26.dp),
                 modifier = Modifier
                     .fillMaxWidth()

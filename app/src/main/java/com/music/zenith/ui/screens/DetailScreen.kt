@@ -225,6 +225,19 @@ import com.music.zenith.ui.haptics.Haptic
 import com.music.zenith.ui.haptics.rememberHaptics
 import com.music.zenith.ui.icons.ZenithIcons
 import com.music.zenith.ui.player.CanvasArtworkPlayer
+import com.music.zenith.ui.player.MotionStrip
+import com.music.zenith.ui.player.appleFlowAvailable
+import com.music.zenith.ui.player.buildAlbumFlowStrip
+import com.music.zenith.ui.player.drawAlbumFlowExtension
+import com.music.zenith.ui.player.heroScrollBlurPx
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import com.music.zenith.ui.theme.ArtworkPalette
 import com.music.zenith.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
@@ -582,12 +595,12 @@ fun DetailScreen(
             apple?.logoUrl != null -> apple.keyColor?.let { Color(it) }
             else -> null
         }
-    } else {
-        null
-    }
-    SideEffect { PageChromeAccent.set(page.browseId, chromeAccentColor) }
+        } else {
+            null
+        }
+        SideEffect { PageChromeAccent.set(page.browseId, chromeAccentColor) }
 
-    // Narrowing the running order in place — the release equivalent of the
+        // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
     // needs that scrolling can't give it. [searching] says whether it is open;
     // the text itself is the page's, and goes when the box does: a filter left
@@ -749,8 +762,23 @@ fun DetailScreen(
             // other surface painted from it, and the two showed as mismatched squares.
             // Album full-bleed seperti foto artis: halamannya memakai wash yang
             // sama dengan tempat kaki cover larut, bukan latar bingkai polos.
-            val pageColor = if (isArtist || page.isAlbumHero() || page.isMixHero()) palette.wash else palette.background
-            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+            val basePageColor = if (isArtist || page.isAlbumHero() || page.isMixHero()) palette.wash else palette.background
+            // Rockly Flow: halaman album mengikuti warna klip canvas (diterbitkan AlbumHero),
+            // bukan warna cover diam. Dibaca di fase gambar supaya animasinya tidak merekomposisi.
+            val flowPageTarget = if (page.isAlbumHero()) albumFlowWash[page.browseId] else null
+            val flowReduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+            val flowPageSpec: androidx.compose.animation.core.AnimationSpec<Color> =
+                if (flowReduceMotion) androidx.compose.animation.core.snap() else tween(700)
+            val flowPageColor = animateColorAsState(
+                targetValue = flowPageTarget ?: basePageColor,
+                animationSpec = flowPageSpec,
+                label = "albumFlowPage",
+            )
+            BoxWithConstraints(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(if (flowPageTarget != null) flowPageColor.value else basePageColor)
+                },
+            ) {
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in
                 // landscape is the *whole* window. Straight off that width, the ratio hands back
@@ -809,6 +837,7 @@ fun DetailScreen(
                         sleeveSize = sleeveSize,
                         heroHeight = artHeight * 0.92f,
                         pull = { (listOverscroll as? PullDownOverscrollEffect)?.pullDownPx ?: 0f },
+                        scrolled = { listState.headerScrolledPx() },
                         albumGenre = albumInfo?.genre,
                         albumQuality = albumInfo?.audioQualityLabel(),
                         albumLogo = albumLogo,
@@ -1245,6 +1274,8 @@ private fun ReleaseHeader(
     albumLogo: AlbumLogo? = null,
     /** How far the list is pulled past its top right now, in px; the hero zooms by it. */
     pull: () -> Float = { 0f },
+    /** Seberapa jauh header sudah ter-scroll ke atas, px; hero album Rockly Flow blur karenanya. */
+    scrolled: () -> Float = { 0f },
 ) {
     val (credit, listMeta) = page.headerLines(songs.size, songs.playtime())
     // Apple Music: "Jazz • 2023". Jumlah lagu dan durasi pindah ke kaki halaman.
@@ -1305,6 +1336,7 @@ private fun ReleaseHeader(
                 palette = palette.copy(background = palette.wash),
                 canvas = canvas,
                 height = heroHeight * ALBUM_HERO_HEIGHT_SCALE,
+                scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
             )
         } else if (mixHero) {
@@ -2253,6 +2285,8 @@ private fun PageBackground(
                 .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) }
                 // After the offset, so the flight lands on where the photo really is.
                 .coverFlightTarget(page.browseId, 0.dp, palette.wash)
+                // Rockly Flow: foto/klip makin blur seiring halaman di-scroll.
+                .rocklyScrollBlur { listState.headerScrolledPx() }
                 // Tepi foto di posisi piksel pecahan menyisakan satu baris setengah
                 // transparan. Strip warna halaman menutup jahitannya.
                 .drawWithContent {
@@ -2371,6 +2405,35 @@ private fun PageBackground(
  */
 private fun LazyListState.headerTop(artHeightPx: Float): Float =
     if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+
+/** Seberapa jauh header (item nol) sudah ter-scroll ke atas, px; sangat besar bila sudah lewat. */
+private fun LazyListState.headerScrolledPx(): Float =
+    if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE / 4f
+
+/**
+ * Rockly Flow: cover/canvas hero artis dan album makin blur seiring scroll. Rumus radiusnya
+ * ada di modul privat; tanpa modul, setting Rockly Flow mati, atau Reduce dynamic blur aktif,
+ * hero tetap tajam. Dibaca di fase layer, jadi scroll tidak merekomposisi apa pun.
+ */
+@Composable
+private fun Modifier.rocklyScrollBlur(scrolled: () -> Float): Modifier {
+    val flowSetting by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val flowModule = remember { appleFlowAvailable() }
+    if (!flowSetting || reduceBlur || !flowModule) return this
+    return this.graphicsLayer {
+        val radius = heroScrollBlurPx(scrolled(), size.height, this)
+        renderEffect = if (radius > 0.5f) {
+            androidx.compose.ui.graphics.BlurEffect(
+                radius,
+                radius,
+                androidx.compose.ui.graphics.TileMode.Clamp,
+            )
+        } else {
+            null
+        }
+    }
+}
 
 /** Where the blurred copy starts to show and where it has fully taken over. */
 private val SOFT_FOOT_MASK = Brush.verticalGradient(
@@ -3756,6 +3819,38 @@ private fun DetailPage.isAlbumHero(): Boolean =
 /** Hero album sedikit lebih tinggi dari hero folder, supaya cover persegi tidak banyak terpotong. */
 private const val ALBUM_HERO_HEIGHT_SCALE = 1.13f
 
+/** Panjang sambungan blur Rockly Flow di bawah klip hero album, sampai larut ke warna halaman. */
+private val ALBUM_FLOW_EXTENSION = 320.dp
+
+/** Refresh strip sambungan: ~24 fps seperti player; pelan bila Reduce animation aktif. */
+private const val ALBUM_FLOW_REFRESH_MS = 42L
+private const val ALBUM_FLOW_SLOW_REFRESH_MS = 1_000L
+
+/** Warna halaman album yang mengikuti klip canvas saat Rockly Flow aktif, per browseId. */
+private val albumFlowWash = mutableStateMapOf<String, Color>()
+
+/**
+ * Warna halaman dari rata-rata kaki klip: hue dan saturasi klip, kecerahan dibatasi
+ * seperti wash palet cover (gelap 0.14-0.24, terang 0.78-0.90) supaya teks tetap terbaca.
+ */
+private fun albumFlowWashOf(tint: Color, dark: Boolean): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(tint.toArgb(), hsl)
+    val minSat = if (dark) 0.18f else 0.12f
+    val maxSat = if (dark) 0.58f else 0.46f
+    if (hsl[1] >= 0.12f) hsl[1] = hsl[1].coerceIn(minSat, maxSat)
+    hsl[2] = if (dark) hsl[2].coerceIn(0.14f, 0.24f) else hsl[2].coerceIn(0.78f, 0.90f)
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+/** Warna baru dipublikasikan hanya bila bergeser cukup jauh, supaya halaman tidak merekomposisi tiap frame. */
+private fun albumFlowWashDiffers(a: Color, b: Color): Boolean =
+    maxOf(
+        kotlin.math.abs(a.red - b.red),
+        kotlin.math.abs(a.green - b.green),
+        kotlin.math.abs(a.blue - b.blue),
+    ) > 0.02f
+
 /**
  * Header album: cover full-bleed sampai di bawah bar, kakinya larut ke warna
  * halaman. Kerangkanya sama dengan [FolderCoverHero] (kotak target terbang yang
@@ -3771,9 +3866,58 @@ private fun AlbumHero(
     canvas: CanvasArtwork?,
     height: Dp,
     modifier: Modifier = Modifier,
+    /** Seberapa jauh header sudah ter-scroll ke atas, px; cover/klip blur karenanya (Rockly Flow). */
+    scrolled: () -> Float = { 0f },
 ) {
     val coverUrl = page.thumbnailUrl
     var artFailed by remember(coverUrl) { mutableStateOf(false) }
+
+    // Rockly Flow: klip menyambung ke blur di bawahnya (gambar ada di modul privat).
+    // Mati bila Reduce dynamic blur aktif atau modul privat tidak ada: fade biasa.
+    val flowSetting by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val flowModule = remember { appleFlowAvailable() }
+    val flow = canvas != null && flowSetting && !reduceBlur && flowModule
+    val flowFrame = remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    val flowStrip = remember(canvas?.url) { mutableStateOf<MotionStrip?>(null) }
+    val flowHasStrip by remember(flowStrip) { derivedStateOf { flowStrip.value != null } }
+    val flowReveal by animateFloatAsState(
+        targetValue = if (flow && flowHasStrip) 1f else 0f,
+        animationSpec = tween(500),
+        label = "albumFlowReveal",
+    )
+    val flowDark = palette.background.luminance() < 0.5f
+    LaunchedEffect(flow, flowFrame, flowStrip, flowDark) {
+        if (!flow) {
+            flowStrip.value = null
+            albumFlowWash.remove(page.browseId)
+            return@LaunchedEffect
+        }
+        snapshotFlow { flowFrame.value }.collectLatest { frame ->
+            if (frame == null) return@collectLatest
+            val built = withContext(Dispatchers.Default) { buildAlbumFlowStrip(frame) }
+            if (built != null) {
+                flowStrip.value = built
+                // Warna halaman ikut klip; hanya dipublikasikan bila bergeser cukup jauh.
+                val wash = albumFlowWashOf(built.tint, flowDark)
+                val last = albumFlowWash[page.browseId]
+                if (last == null || albumFlowWashDiffers(last, wash)) albumFlowWash[page.browseId] = wash
+            }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(page.browseId) {
+        onDispose { albumFlowWash.remove(page.browseId) }
+    }
+    // Sama dengan latar halaman (lihat DetailScreen): ujung sambungan dan latar tidak beda.
+    val flowTarget = if (flow) albumFlowWash[page.browseId] else null
+    val flowPageSpec: androidx.compose.animation.core.AnimationSpec<Color> =
+        if (reduceMotion) androidx.compose.animation.core.snap() else tween(700)
+    val flowPageColor = animateColorAsState(
+        targetValue = flowTarget ?: palette.background,
+        animationSpec = flowPageSpec,
+        label = "albumFlowHeroPage",
+    )
 
     Box(
         modifier
@@ -3789,24 +3933,44 @@ private fun AlbumHero(
                 clipRect(left = 0f, top = -extra, right = size.width, bottom = size.height) {
                     this@drawWithContent.drawContent()
                 }
-                val seam = 2.dp.toPx()
-                drawRect(
-                    color = palette.background,
-                    topLeft = Offset(0f, size.height - seam),
-                    size = androidx.compose.ui.geometry.Size(size.width, seam * 2f),
-                )
+                val strip = flowStrip.value
+                val reveal = flowReveal
+                // Warna halaman: mengikuti klip bila Rockly Flow sudah menerbitkannya, selain itu warna palet.
+                val pageNow = if (flowTarget != null) flowPageColor.value else palette.background
+                if (strip != null && reveal > 0.01f) {
+                    // Sambungan blur: dari tepi bawah klip turun melewati kaki hero, larut ke warna halaman.
+                    drawAlbumFlowExtension(
+                        strip = strip,
+                        coverBottom = size.height,
+                        bottom = size.height + ALBUM_FLOW_EXTENSION.toPx(),
+                        pageColor = pageNow,
+                        alpha = reveal,
+                    )
+                }
+                // Jahitan hanya perlu selama sambungan blur belum menggantikan fade biasa.
+                if (reveal < 0.99f) {
+                    val seam = 2.dp.toPx()
+                    drawRect(
+                        color = pageNow.copy(alpha = 1f - reveal),
+                        topLeft = Offset(0f, size.height - seam),
+                        size = androidx.compose.ui.geometry.Size(size.width, seam * 2f),
+                    )
+                }
             }
             .coverFlightTarget(page.browseId, 0.dp, palette.background),
     ) {
         // Seni lebih tinggi daripada hero: kelebihannya menjulur ke atas.
         Box(
-            Modifier.layout { measurable, constraints ->
-                val extra = LIKED_OVERSCROLL.roundToPx()
-                val placeable = measurable.measure(
-                    Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
-                )
-                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -extra) }
-            },
+            Modifier
+                .layout { measurable, constraints ->
+                    val extra = LIKED_OVERSCROLL.roundToPx()
+                    val placeable = measurable.measure(
+                        Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
+                    )
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -extra) }
+                }
+                // Rockly Flow: cover makin blur seiring halaman di-scroll.
+                .rocklyScrollBlur(scrolled),
         ) {
             Box(Modifier.matchParentSize().background(palette.elevated))
             if (coverUrl == null || artFailed) {
@@ -3849,22 +4013,32 @@ private fun AlbumHero(
                 isPlaying = true,
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = clipAlpha },
+                    .graphicsLayer { alpha = clipAlpha }
+                    // Rockly Flow: klip ikut blur seiring halaman di-scroll.
+                    .rocklyScrollBlur(scrolled),
                 onRenderedChanged = {
                     clipShown = it
                     if (it) coverFlightClipRendered(page.browseId)
                 },
                 frameGrab = frameGrab,
+                // Frame tepi klip hanya disimpan; strip dibangun di worker (lihat flowStrip).
+                onFrameCaptured = { if (flow) flowFrame.value = it },
+                refreshFrameEveryMs = when {
+                    !flow -> null
+                    reduceMotion -> ALBUM_FLOW_SLOW_REFRESH_MS
+                    else -> ALBUM_FLOW_REFRESH_MS
+                },
             )
         }
 
         // Berakhir di warna halaman penuh, jadi tidak ada tepi tempat seni berhenti.
         // Mulai agak lebih bawah daripada hero folder: sampul album lebih banyak
-        // yang perlu terbaca.
+        // yang perlu terbaca. Memudar habis begitu sambungan blur Rockly Flow tampil.
         val page0 = palette.background.copy(alpha = 0f)
         Box(
             Modifier
                 .matchParentSize()
+                .graphicsLayer { alpha = 1f - flowReveal }
                 .background(
                     Brush.verticalGradient(
                         0.00f to page0,

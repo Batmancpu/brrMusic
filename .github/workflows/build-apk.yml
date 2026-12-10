@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[no build]') }}
+    if: ${{ github.repository == 'rezapranata089-bit/Zenith' && !contains(github.event.head_commit.message, '[no build]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -100,8 +100,13 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           # Ulangi sampai 3 kali: unduhan dependensi native (libusb) kadang gagal sementara.
+          # Tag rilis (v*) bangun semua ABI; build dev (owner only) cukup arm64.
+          ABI_ARGS=""
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            ABI_ARGS="-Parm64Only=true"
+          fi
           n=0
-          until ./gradlew :app:assembleProdRelease --parallel --build-cache --stacktrace \
+          until ./gradlew :app:assembleProdRelease $ABI_ARGS --parallel --build-cache --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" 2>&1 | tee build-full.log; do
             n=$((n + 1))
             if [ "$n" -ge 3 ]; then

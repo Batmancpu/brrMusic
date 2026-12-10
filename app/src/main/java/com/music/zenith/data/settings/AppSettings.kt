@@ -3252,6 +3252,13 @@ object AppSettings {
         editor.apply()
     }
 
+    /** Popup star Rockly Flow yang tidak bisa ditutup sudah pernah dilewati (hanya sekali). */
+    fun rocklyStarGateDone(): Boolean = prefs.getBoolean(KEY_ROCKLY_STAR_GATE_DONE, false)
+
+    fun markRocklyStarGateDone() {
+        prefs.edit().putBoolean(KEY_ROCKLY_STAR_GATE_DONE, true).apply()
+    }
+
     fun setLastPlayerScreen(value: LastPlayerScreen) {
         if (lastPlayerScreen.value == value) return
         lastPlayerScreen.value = value
@@ -4006,6 +4013,7 @@ object AppSettings {
     private const val KEY_CANVAS_PANEL_DEFAULT_BACKDROP = "canvas_panel_default_backdrop"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_APPLE_MUSIC_BLUR = "apple_music_blur"
+    private const val KEY_ROCKLY_STAR_GATE_DONE = "rockly_flow_star_gate_done"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_LYRIC_STRIP = "lyric_strip"

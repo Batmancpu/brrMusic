@@ -2,6 +2,8 @@ package com.music.zenith.ui.player
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Density
 
 // Copyright (c) Zeuxxi. All rights reserved.
 // The Apple Music blur effect (swirl backdrop, bottom strip wash, seam extension) is
@@ -33,4 +35,37 @@ internal fun blendMotionStrips(from: MotionStrip, to: MotionStrip, t: Float): Mo
     if (t <= 0f) return from
     if (t >= 1f) return to
     return AppleMotionEngines.current?.blendStrips(from, to, t) ?: if (t < 0.5f) from else to
+}
+
+/** Modul privat Rockly Flow ikut build ini? Tanpa modul, halaman album tetap memakai fade biasa. */
+fun appleFlowAvailable(): Boolean = AppleMotionEngines.current != null
+
+/** Strip sambungan blur hero album dari frame klip; null bila frame kosong atau modul privat tidak ada. */
+fun buildAlbumFlowStrip(source: ImageBitmap?): MotionStrip? {
+    if (source == null || source.width < 2 || source.height < 2) return null
+    if (isLikelyBlackFrame(source)) return null
+    return AppleMotionEngines.current?.buildAlbumStrip(source)
+}
+
+/** Menggambar sambungan blur hero album. False bila modul privat tidak ada. */
+fun DrawScope.drawAlbumFlowExtension(
+    strip: MotionStrip,
+    coverBottom: Float,
+    bottom: Float,
+    pageColor: Color,
+    alpha: Float,
+): Boolean {
+    val engine = AppleMotionEngines.current ?: return false
+    engine.drawAlbumExtension(this, strip, coverBottom, bottom, pageColor, alpha)
+    return true
+}
+
+/** Radius blur scroll hero artis/album Rockly Flow (px). 0 bila modul privat tidak ada. */
+fun heroScrollBlurPx(scrolledPx: Float, heroHeightPx: Float, density: Density): Float =
+    AppleMotionEngines.current?.heroScrollBlur(scrolledPx, heroHeightPx, density) ?: 0f
+
+/** Menggambar mesh sutra kartu Replay. False bila modul privat tidak ada. */
+fun DrawScope.drawReplayMesh(phase: Float): Boolean {
+    val engine = AppleMotionEngines.current ?: return false
+    return engine.drawReplayMesh(this, phase)
 }
