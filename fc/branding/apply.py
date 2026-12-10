@@ -103,17 +103,36 @@ def settings(value, path):
     # Preserve actual legacy Music/Zenith storage paths to avoid orphaning downloads.
 
 def replay_poster(value, path):
-    value = replace_once(value,
-        '    canvas.drawText("Zenith", w - MARGIN, 150f, brand)\n'
-        '    drawLogo(canvas, context, w - MARGIN - brand.measureText("Zenith") - LOGO_GAP, 150f)',
-        '    canvas.drawText("brrMusic", w - MARGIN, 150f, brand)', path)
-    value = replace_once(value,
-        '    canvas.drawText("Zenith", POSTER_W - MARGIN, 132f, brand)',
-        '    canvas.drawText("brrMusic", POSTER_W - MARGIN, 132f, brand)', path)
-    return replace_once(value,
-        '    val wordWidth = brand.measureText("Zenith")\n'
-        '    drawLogo(canvas, context, POSTER_W - MARGIN - wordWidth - LOGO_GAP, 132f)',
-        '    // No upstream logo: brrMusic heading stands alone.', path)
+    # Match the two specific poster headers, independently of source branding
+    # and whether the logo renderer uses the old inline or new multiline call.
+    # Other poster art and logo calls are deliberately left untouched.
+    for width, baseline in (("w", "150"), ("POSTER_W", "132")):
+        word = re.compile(
+            rf'(?m)^    canvas\.drawText\("(?:Zenith|Music)", {width} - MARGIN, {baseline}f, brand\)$'
+        )
+        matches = list(word.finditer(value))
+        if len(matches) != 1:
+            raise SystemExit(f"Replay poster: expected one {width} brand heading, got {len(matches)}")
+        match = matches[0]
+        tail = value[match.end():]
+        # A new version may include a short explanatory comment and a word
+        # measurement local. Only remove a verified brand logo call.
+        logo = re.compile(
+            r'\n(?:    //[^\n]*\n)*'
+            r'(?:    val wordWidth = brand\.measureText\("(?:Zenith|Music)"\)\n)?'
+            r'    drawLogo\(\s*canvas,\s*context,\s*'
+            + re.escape(width) +
+            r' - MARGIN - (?:brand\.measureText\("(?:Zenith|Music)"\)|wordWidth) - LOGO_GAP,\s*'
+            r'\d+f(?:,\s*width\s*=\s*\d+f,\s*height\s*=\s*\d+f,?)?\s*\)'
+        )
+        call = logo.match(tail)
+        if call is None:
+            raise SystemExit(f"Replay poster: unrecognized {width} brand logo layout")
+        value = (value[:match.start()] +
+                 f'    canvas.drawText("brrMusic", {width} - MARGIN, {baseline}f, brand)' +
+                 tail[call.end():])
+    return value
+
 
 def lyrics_share(value, path):
     return replace_once(value, 'LYRICS_FILE_PREFIX = "zenith-lyrics"',
