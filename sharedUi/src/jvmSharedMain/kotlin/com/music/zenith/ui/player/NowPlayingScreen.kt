@@ -3011,6 +3011,10 @@ fun NowPlayingScreen(
                     if ((appleCanvasHero || extensionLeaving.value) &&
                         CanvasFadeTuning.layerOn(CanvasFadeTuning.layerExtension)
                     ) {
+                        // Sambungan memudar halus di ujung jalan ke mini player (dan muncul
+                        // halus saat membuka), supaya tidak hilang mendadak dan sudut cover
+                        // yang rounded tidak tertutup tepi persegi sambungan.
+                        extensionLayer.alpha = dockMotion?.dockExtensionFade(dockT()) ?: 1f
                         drawLayer(extensionLayer)
                     }
                 }
@@ -3796,6 +3800,9 @@ fun NowPlayingScreen(
                             .then(backdropDockFadeModifier)
                             .drawWithContent {
                                 extensionLayer.record { this@drawWithContent.drawContent() }
+                                // Di luar docking alpha lapisan selalu penuh; portal yang
+                                // mengaturnya selama docking.
+                                if (!docking()) extensionLayer.alpha = 1f
                                 // Selagi docking, portal player menggambarnya di atas sleeveLayer.
                                 if (!docking() && CanvasFadeTuning.layerOn(CanvasFadeTuning.layerExtension)) {
                                     drawLayer(extensionLayer)

@@ -69,6 +69,9 @@ interface AppleMotionEngine {
 
     /** Sudut panel tujuan banner, dalam dp. */
     fun dockCornerTargetDp(): Float
+
+    /** Alpha sambungan blur canvas saat dock: memudar halus menuju mini player. */
+    fun dockExtensionFade(t: Float): Float
 }
 
 /**
