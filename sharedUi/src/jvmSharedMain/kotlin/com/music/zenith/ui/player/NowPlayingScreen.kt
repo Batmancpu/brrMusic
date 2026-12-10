@@ -715,17 +715,6 @@ private fun dockEase(t: Float): Float {
     return x * x * (3f - 2f * x)
 }
 
-/**
- * Posisi/ukuran cover terbang (canvas maupun thumbnail biasa) di antara mini
- * player dan sleeve. Mengikuti kurva lebar panel, jadi cover tidak turun ke
- * mini player selagi panel masih lebar.
- */
-private fun dockFlyEase(t: Float): Float {
-    // Cover membesar linear dan sudah mencapai ukuran penuh
-    // di [DOCK_ART_FULL_AT], sisanya hanya ikut naik bersama panel.
-    return (t / DOCK_ART_FULL_AT).coerceIn(0f, 1f)
-}
-
 /** Kurva lama untuk default dan legacy mesh. */
 private fun dockFlyEaseClassic(t: Float): Float {
     val x = t.coerceIn(0f, 1f)
@@ -734,9 +723,6 @@ private fun dockFlyEaseClassic(t: Float): Float {
 
 /** Lag cover kartu lama untuk default dan legacy mesh. */
 private const val DOCK_CARD_LAG_CLASSIC = 1.25f
-
-/** Seberapa jauh drag (0..1) saat cover sudah mencapai ukuran dan posisi akhirnya di panel. */
-private const val DOCK_ART_FULL_AT = 0.55f
 
 /**
  * The still card cover, Apple Music style: it stays on the mini player's cover through
@@ -1429,6 +1415,12 @@ fun NowPlayingScreen(
     val legacyMesh = backdropStyle == PlayerBackdropStyle.LEGACY_MESH
     // Apple Music blur: backdrop strip/swirl plus efek drag baru (sambungan blur, fade log, dll).
     val appleDock = backdropStyle == PlayerBackdropStyle.APPLE_MUSIC
+    // Koreografi terbang cover dan fade dock gaya Apple hanya untuk lagu ber-canvas.
+    // Lagu tanpa canvas memakai gerakan yang sama persis dengan legacy mesh.
+    // Rumus koreografi dock Rockly Flow ada di modul privat (lihat AppleMotionEngine).
+    // Tanpa modul, semua lagu memakai gerakan legacy mesh.
+    val dockMotion = AppleMotionEngines.current
+    val appleFlight = appleDock && canvas != null && dockMotion != null
     // Default: blur cover penuh dan animasi drag lama.
     val defaultBackdrop = backdropStyle == PlayerBackdropStyle.DEFAULT
     // How often a playing clip's colours are re-read for the legacy mesh — see
@@ -2820,12 +2812,10 @@ fun NowPlayingScreen(
     // Apple Music blur: kurva log. Default dan legacy mesh: fade linear lama.
     val dockFade: () -> Float = {
         val t = dockT()
-        if (!appleDock) {
+        if (!appleFlight) {
             ((t - DOCK_FADE_LEAD) / (DOCK_FADE_FULL - DOCK_FADE_LEAD)).coerceIn(0f, 1f)
-        } else if (t <= 0f) {
-            0f
         } else {
-            kotlin.math.max(0f, (kotlin.math.ln(t.toDouble()) * 0.5 + 1.0).toFloat()).coerceIn(0f, 1f)
+            dockMotion?.dockFade(t) ?: 0f
         }
     }
     // Deck Spotify Canvas memudar lebih awal saat player menutup, supaya bar progres
@@ -3040,7 +3030,7 @@ fun NowPlayingScreen(
                     translate(at.x, at.y) { drawLayer(stripLayer) }
                 }
                 val controlsAt = dockFrame.controls?.takeIf { it.isAttached }
-                if (appleDock && controlsAt != null && titleHost != null && controlsLayer.size.width > 0) {
+                if (appleFlight && controlsAt != null && titleHost != null && controlsLayer.size.width > 0) {
                     val at = titleHost.localPositionOf(controlsAt, Offset.Zero)
                     controlsLayer.alpha = dockFade().coerceAtLeast(DOCK_FADE_FLOOR)
                     translate(at.x, at.y) { drawLayer(controlsLayer) }
@@ -3536,9 +3526,9 @@ fun NowPlayingScreen(
         } else {
             // Hanya Apple Music blur: backdrop naik cepat di awal drag. Default dan legacy mesh
             // ikut fade seluruh player (dockHost) seperti semula.
-            val backdropDockFadeModifier = if (appleDock) {
+            val backdropDockFadeModifier = if (appleFlight) {
                 Modifier.graphicsLayer {
-                    alpha = if (docking()) (dockT() / 0.12f).coerceIn(DOCK_FADE_FLOOR, 1f) else 1f
+                    alpha = if (docking()) (dockMotion?.dockFadeIn(dockT()) ?: 1f).coerceIn(DOCK_FADE_FLOOR, 1f) else 1f
                 }
             } else {
                 Modifier
@@ -3547,7 +3537,7 @@ fun NowPlayingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .onSizeChanged { playerBounds = it }
-                    .then(if (appleDock) dockHostBase else dockHost)
+                    .then(if (appleFlight) dockHostBase else dockHost)
                     .background(
                         if (fullArtworkBlurImage == null || legacyMesh) Color.Black else Color.Transparent,
                     ),
@@ -4078,7 +4068,7 @@ fun NowPlayingScreen(
 
                 // Mount once, behind the controls. A known portrait aspect changes the
                 // invisible view to full-player bounds before its first frame is shown.
-                PlayerBoxSlice(modifier = if (appleDock) dockUiFadeModifier else Modifier) {
+                PlayerBoxSlice(modifier = if (appleFlight) dockUiFadeModifier else Modifier) {
                 if (heroMode && heroHeight > 0.dp) {
                     heroClipMounted?.let { clip ->
                         val stillStart = remember(clip.url) { stillAtMount() }
@@ -4598,7 +4588,7 @@ fun NowPlayingScreen(
                     )
                 }
 
-                PlayerBoxSlice(modifier = if (appleDock) dockUiFadeModifier else Modifier) {
+                PlayerBoxSlice(modifier = if (appleFlight) dockUiFadeModifier else Modifier) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -5220,7 +5210,7 @@ fun NowPlayingScreen(
                             val share = bannerShare()
                             if (share == 0f) return card
                             val banner = with(density) {
-                                val dockPackageHeight = if (appleDock && docking() && (heroMode || share > 0f) && p() <= 0f && playerBounds.height > 0) {
+                                val dockPackageHeight = if (appleFlight && docking() && (heroMode || share > 0f) && p() <= 0f && playerBounds.height > 0) {
                                     playerBounds.height.toFloat()
                                 } else {
                                     (stillBottomPx().takeIf { it > 0f } ?: heroHeight.roundToPx().toFloat()) +
@@ -5326,7 +5316,7 @@ fun NowPlayingScreen(
                             // masih tumbuh dari pill. Cover hanya diangkat sebesar bagian yang
                             // melewati tepi bawah (0 di mini player dan di posisi akhir), jadi
                             // jalurnya tetap mulus dan mendarat pas di tujuan.
-                            val fullBleedFlight = heroMode || (appleDock && bannerShare() > 0f)
+                            val fullBleedFlight = heroMode || (appleFlight && bannerShare() > 0f)
                             val kept = if (dock == null || fullBleedFlight || playerBounds.height <= 0) {
                                 rect
                             } else {
@@ -5384,15 +5374,12 @@ fun NowPlayingScreen(
                             val cap = (mini.top + dockFrame.offset - rect.top).coerceAtLeast(0f)
                             val unridden = (dockFrame.offset - cap).coerceAtLeast(0f) * (1f - p())
                             val open = dockT()
-                            val fullBleedFlight = heroMode || (appleDock && bannerShare() > 0f)
+                            val fullBleedFlight = heroMode || (appleFlight && bannerShare() > 0f)
                             // Apple Music blur: hanya canvas yang penuh lebih awal; cover statis linear.
                             // Default dan legacy mesh: kurva lama.
-                            val base = if (appleDock) {
-                                when {
-                                    !fullBleedFlight -> dockCardEase(open)
-                                    canvas != null -> dockFlyEase(open)
-                                    else -> open.coerceIn(0f, 1f)
-                                }
+                            val base = if (appleFlight) {
+                                dockMotion?.dockFlightEase(open, fullBleedFlight, canvas != null, dockCardEase(open))
+                                    ?: dockCardEase(open)
                             } else if (heroMode) {
                                 dockFlyEaseClassic(open)
                             } else {
@@ -5402,18 +5389,18 @@ fun NowPlayingScreen(
                             // Both card and canvas move in panel-local coordinates from mini to
                             // target, rising together with the sheet so the bottom backdrop stays
                             // directly connected below the cover.
-                            val target = if (appleDock) rect else rect.translate(0f, if (heroMode) -unridden else 0f)
+                            val target = if (appleFlight) rect else rect.translate(0f, if (heroMode) -unridden else 0f)
                             val pillTravel = dock?.travel() ?: 0f
                             // Titik awal dihitung relatif terhadap panel:
                             // jarak cover ke tepi atas panel menyusut lurus dari posisinya
                             // di mini player sampai 0, tanpa melorot di tengah drag.
-                            val riding = if ((!appleDock && heroMode) || pillTravel <= 0f) 0f else
+                            val riding = if ((!appleFlight && heroMode) || pillTravel <= 0f) 0f else
                                 (dockFrame.offset - pillTravel).coerceAtMost(0f) * (1f - p())
                             val start = mini.translate(0f, riding)
                             // Vertical position leads the size a little, so the cover climbs
                             // toward the panel's top-left instead of hanging low in it. The
                             // lead is zero at both ends, so it still leaves and lands exactly.
-                            val lift = if (!appleDock && heroMode) 0.25f else 0f
+                            val lift = if (!appleFlight && heroMode) 0.25f else 0f
                             val lifted = ease + (1f - ease) * ease * lift * (1f - p())
                             val left = start.left + (target.left - start.left) * ease
                             val right = start.right + (target.right - start.right) * ease
@@ -5421,7 +5408,7 @@ fun NowPlayingScreen(
                             // A gentle bow downwards through the middle of the flight, zero at both
                             // ends, so the card cover is not hugging the panel's top edge on its way
                             // yet still lands exactly. Same curve as size and slide, so it stays in step.
-                            val bow = if (appleDock || heroMode) 0f else {
+                            val bow = if (appleFlight || heroMode) 0f else {
                                 target.height * 0.10f * 4f * ease * (1f - ease) * (1f - p())
                             }
                             val top = start.top + (target.top - start.top) * lifted + bow
@@ -5449,8 +5436,8 @@ fun NowPlayingScreen(
                             // opens; zero at both ends, so it still leaves and lands exactly.
                             // Cover statis: relatif terhadap panel dan linear sepanjang drag,
                             // seperti kartu yang menempel pada panel.
-                            if (appleDock) {
-                                val u = dockT().coerceIn(0f, 1f)
+                            if (appleFlight) {
+                                val u = dockMotion?.dockCardProgress(dockT()) ?: dockT().coerceIn(0f, 1f)
                                 val from = mini.translate(0f, (dockFrame.offset - dock.travel()).coerceAtMost(0f))
                                 return Rect(
                                     from.left + (rect.left - from.left) * u,
@@ -5485,11 +5472,11 @@ fun NowPlayingScreen(
                             )
                         }
                         fun sleeveShown(): Float = bannerShown() *
-                            (if (appleDock) (dockT() / 0.12f).coerceIn(0f, 1f) else dockEase(dockT()))
+                            (if (appleFlight) (dockMotion?.dockFadeIn(dockT()) ?: 1f) else dockEase(dockT()))
                         // Tinggi gambar di dalam sleeve selagi di-drag: rasionya sama
                         // dengan banner saat diam. Sisa sleeve di bawahnya diisi blur.
                         fun dockCoverHeight(width: Float, height: Float): Float {
-                            if (!appleDock || !docking() || bannerShare() <= 0f || p() > 0f || playerBounds.width <= 0) {
+                            if (!appleFlight || !docking() || bannerShare() <= 0f || p() > 0f || playerBounds.width <= 0) {
                                 return height
                             }
                             val full = with(density) {
@@ -5511,18 +5498,18 @@ fun NowPlayingScreen(
                             }
                         }
                         // Default dan legacy mesh: ukuran cover tidak dimodifikasi.
-                        val dockCover: Modifier = if (appleDock) dockCoverLayout else Modifier
+                        val dockCover: Modifier = if (appleFlight) dockCoverLayout else Modifier
                         fun sleeveCorner(): Dp {
                             val corner = 8.dp * (1f - sleeveShown())
                             val t = dockT()
                             if (dock == null || t >= 1f) return corner
                             // Banner full-bleed tetap membulat selama di-drag, baru rata
                             // di ujung saat panel hampir menutupi layar.
-                            if (appleDock && bannerShown() > 0f) {
+                            if (appleFlight && bannerShown() > 0f) {
                                 // Sudutnya mengikuti sudut panel begitu cover selebar panel.
-                                val grow = if (canvas != null) dockFlyEase(t) else t.coerceIn(0f, 1f)
-                                val held = lerp(dock.miniArtCorner(), 20.dp, grow)
-                                return held * (1f - ((t - 0.9f) / 0.1f).coerceIn(0f, 1f))
+                                val grow = dockMotion?.dockCornerGrow(t, canvas != null) ?: t.coerceIn(0f, 1f)
+                                val held = lerp(dock.miniArtCorner(), (dockMotion?.dockCornerTargetDp() ?: 20f).dp, grow)
+                                return held * (1f - (dockMotion?.dockCornerRelease(t) ?: 0f))
                             }
                             return lerp(dock.miniArtCorner(), corner, t)
                         }
@@ -6937,7 +6924,7 @@ Spacer(Modifier.width(12.dp))
                             .graphicsLayer { alpha = deckDockFade() }
                             .onGloballyPositioned { dockFrame.controls = it }
                             .drawWithContent {
-                                if (appleDock && docking()) {
+                                if (appleFlight && docking()) {
                                     controlsLayer.record { this@drawWithContent.drawContent() }
                                 } else {
                                     drawContent()

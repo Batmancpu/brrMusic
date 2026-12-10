@@ -48,6 +48,27 @@ interface AppleMotionEngine {
         highQuality: Boolean,
         edgeRamp: Boolean,
     ): Painter
+
+    /** Fade UI player saat dock; [t] 0 = mini player, 1 = terbuka penuh. */
+    fun dockFade(t: Float): Float
+
+    /** Fade-in cepat di awal drag (sleeve dan backdrop). */
+    fun dockFadeIn(t: Float): Float
+
+    /** Kurva terbang cover; [cardEase] adalah kurva kartu bawaan untuk cover non-banner. */
+    fun dockFlightEase(t: Float, fullBleed: Boolean, hasCanvas: Boolean, cardEase: Float): Float
+
+    /** Progres garis lurus cover kartu dari mini player ke posisi akhirnya. */
+    fun dockCardProgress(t: Float): Float
+
+    /** Pertumbuhan sudut banner menuju sudut panel. */
+    fun dockCornerGrow(t: Float, hasCanvas: Boolean): Float
+
+    /** Seberapa jauh sudut banner dilepas di ujung drag (0..1). */
+    fun dockCornerRelease(t: Float): Float
+
+    /** Sudut panel tujuan banner, dalam dp. */
+    fun dockCornerTargetDp(): Float
 }
 
 /**
