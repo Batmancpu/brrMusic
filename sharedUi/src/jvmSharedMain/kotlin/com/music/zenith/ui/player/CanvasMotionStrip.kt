@@ -3,6 +3,7 @@ package com.music.zenith.ui.player
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Density
 
 // Copyright (c) Zeuxxi. All rights reserved.
 // The Apple Music blur effect (swirl backdrop, bottom strip wash, seam extension) is
@@ -58,3 +59,7 @@ fun DrawScope.drawAlbumFlowExtension(
     engine.drawAlbumExtension(this, strip, coverBottom, bottom, pageColor, alpha)
     return true
 }
+
+/** Radius blur scroll hero artis/album Rockly Flow (px). 0 bila modul privat tidak ada. */
+fun heroScrollBlurPx(scrolledPx: Float, heroHeightPx: Float, density: Density): Float =
+    AppleMotionEngines.current?.heroScrollBlur(scrolledPx, heroHeightPx, density) ?: 0f

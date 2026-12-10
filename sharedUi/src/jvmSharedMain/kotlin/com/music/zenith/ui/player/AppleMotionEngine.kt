@@ -89,6 +89,12 @@ interface AppleMotionEngine {
         pageColor: Color,
         alpha: Float,
     )
+
+    /**
+     * Radius blur (px) cover/canvas hero halaman artis dan album saat di-scroll sejauh
+     * [scrolledPx] dari hero setinggi [heroHeightPx]. 0 berarti tajam.
+     */
+    fun heroScrollBlur(scrolledPx: Float, heroHeightPx: Float, density: Density): Float = 0f
 }
 
 /**

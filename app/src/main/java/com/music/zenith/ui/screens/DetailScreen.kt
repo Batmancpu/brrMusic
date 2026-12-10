@@ -229,6 +229,7 @@ import com.music.zenith.ui.player.MotionStrip
 import com.music.zenith.ui.player.appleFlowAvailable
 import com.music.zenith.ui.player.buildAlbumFlowStrip
 import com.music.zenith.ui.player.drawAlbumFlowExtension
+import com.music.zenith.ui.player.heroScrollBlurPx
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
@@ -843,6 +844,7 @@ fun DetailScreen(
                         sleeveSize = sleeveSize,
                         heroHeight = artHeight * 0.92f,
                         pull = { (listOverscroll as? PullDownOverscrollEffect)?.pullDownPx ?: 0f },
+                        scrolled = { listState.headerScrolledPx() },
                         albumGenre = albumInfo?.genre,
                         albumQuality = albumInfo?.audioQualityLabel(),
                         albumLogo = albumLogo,
@@ -1279,6 +1281,8 @@ private fun ReleaseHeader(
     albumLogo: AlbumLogo? = null,
     /** How far the list is pulled past its top right now, in px; the hero zooms by it. */
     pull: () -> Float = { 0f },
+    /** Seberapa jauh header sudah ter-scroll ke atas, px; hero album Rockly Flow blur karenanya. */
+    scrolled: () -> Float = { 0f },
 ) {
     val (credit, listMeta) = page.headerLines(songs.size, songs.playtime())
     // Apple Music: "Jazz • 2023". Jumlah lagu dan durasi pindah ke kaki halaman.
@@ -1339,6 +1343,7 @@ private fun ReleaseHeader(
                 palette = palette.copy(background = palette.wash),
                 canvas = canvas,
                 height = heroHeight * ALBUM_HERO_HEIGHT_SCALE,
+                scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
             )
         } else if (mixHero) {
@@ -2287,6 +2292,8 @@ private fun PageBackground(
                 .offset { IntOffset(0, listState.headerTop(artHeight.toPx()).roundToInt()) }
                 // After the offset, so the flight lands on where the photo really is.
                 .coverFlightTarget(page.browseId, 0.dp, palette.wash)
+                // Rockly Flow: foto/klip makin blur seiring halaman di-scroll.
+                .rocklyScrollBlur { listState.headerScrolledPx() }
                 // Tepi foto di posisi piksel pecahan menyisakan satu baris setengah
                 // transparan. Strip warna halaman menutup jahitannya.
                 .drawWithContent {
@@ -2405,6 +2412,35 @@ private fun PageBackground(
  */
 private fun LazyListState.headerTop(artHeightPx: Float): Float =
     if (firstVisibleItemIndex == 0) -firstVisibleItemScrollOffset.toFloat() else -artHeightPx * 2f
+
+/** Seberapa jauh header (item nol) sudah ter-scroll ke atas, px; sangat besar bila sudah lewat. */
+private fun LazyListState.headerScrolledPx(): Float =
+    if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE / 4f
+
+/**
+ * Rockly Flow: cover/canvas hero artis dan album makin blur seiring scroll. Rumus radiusnya
+ * ada di modul privat; tanpa modul, setting Rockly Flow mati, atau Reduce dynamic blur aktif,
+ * hero tetap tajam. Dibaca di fase layer, jadi scroll tidak merekomposisi apa pun.
+ */
+@Composable
+private fun Modifier.rocklyScrollBlur(scrolled: () -> Float): Modifier {
+    val flowSetting by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val flowModule = remember { appleFlowAvailable() }
+    if (!flowSetting || reduceBlur || !flowModule) return this
+    return this.graphicsLayer {
+        val radius = heroScrollBlurPx(scrolled(), size.height, this)
+        renderEffect = if (radius > 0.5f) {
+            androidx.compose.ui.graphics.BlurEffect(
+                radius,
+                radius,
+                androidx.compose.ui.graphics.TileMode.Clamp,
+            )
+        } else {
+            null
+        }
+    }
+}
 
 /** Where the blurred copy starts to show and where it has fully taken over. */
 private val SOFT_FOOT_MASK = Brush.verticalGradient(
@@ -3837,6 +3873,8 @@ private fun AlbumHero(
     canvas: CanvasArtwork?,
     height: Dp,
     modifier: Modifier = Modifier,
+    /** Seberapa jauh header sudah ter-scroll ke atas, px; cover/klip blur karenanya (Rockly Flow). */
+    scrolled: () -> Float = { 0f },
 ) {
     val coverUrl = page.thumbnailUrl
     var artFailed by remember(coverUrl) { mutableStateOf(false) }
@@ -3930,13 +3968,16 @@ private fun AlbumHero(
     ) {
         // Seni lebih tinggi daripada hero: kelebihannya menjulur ke atas.
         Box(
-            Modifier.layout { measurable, constraints ->
-                val extra = LIKED_OVERSCROLL.roundToPx()
-                val placeable = measurable.measure(
-                    Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
-                )
-                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -extra) }
-            },
+            Modifier
+                .layout { measurable, constraints ->
+                    val extra = LIKED_OVERSCROLL.roundToPx()
+                    val placeable = measurable.measure(
+                        Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
+                    )
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -extra) }
+                }
+                // Rockly Flow: cover makin blur seiring halaman di-scroll.
+                .rocklyScrollBlur(scrolled),
         ) {
             Box(Modifier.matchParentSize().background(palette.elevated))
             if (coverUrl == null || artFailed) {
@@ -3979,7 +4020,9 @@ private fun AlbumHero(
                 isPlaying = true,
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = clipAlpha },
+                    .graphicsLayer { alpha = clipAlpha }
+                    // Rockly Flow: klip ikut blur seiring halaman di-scroll.
+                    .rocklyScrollBlur(scrolled),
                 onRenderedChanged = {
                     clipShown = it
                     if (it) coverFlightClipRendered(page.browseId)
