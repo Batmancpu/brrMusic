@@ -229,6 +229,8 @@ import com.music.zenith.ui.player.MotionStrip
 import com.music.zenith.ui.player.appleFlowAvailable
 import com.music.zenith.ui.player.buildAlbumFlowStrip
 import com.music.zenith.ui.player.drawAlbumFlowExtension
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -759,8 +761,23 @@ fun DetailScreen(
             // other surface painted from it, and the two showed as mismatched squares.
             // Album full-bleed seperti foto artis: halamannya memakai wash yang
             // sama dengan tempat kaki cover larut, bukan latar bingkai polos.
-            val pageColor = if (isArtist || page.isAlbumHero() || page.isMixHero()) palette.wash else palette.background
-            BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+            val basePageColor = if (isArtist || page.isAlbumHero() || page.isMixHero()) palette.wash else palette.background
+            // Rockly Flow: halaman album mengikuti warna klip canvas (diterbitkan AlbumHero),
+            // bukan warna cover diam. Dibaca di fase gambar supaya animasinya tidak merekomposisi.
+            val flowPageTarget = if (page.isAlbumHero()) albumFlowWash[page.browseId] else null
+            val flowReduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+            val flowPageSpec: androidx.compose.animation.core.AnimationSpec<Color> =
+                if (flowReduceMotion) androidx.compose.animation.core.snap() else tween(700)
+            val flowPageColor = animateColorAsState(
+                targetValue = flowPageTarget ?: basePageColor,
+                animationSpec = flowPageSpec,
+                label = "albumFlowPage",
+            )
+            BoxWithConstraints(
+                Modifier.fillMaxSize().drawBehind {
+                    drawRect(if (flowPageTarget != null) flowPageColor.value else basePageColor)
+                },
+            ) {
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in
                 // landscape is the *whole* window. Straight off that width, the ratio hands back
@@ -3773,6 +3790,31 @@ private val ALBUM_FLOW_EXTENSION = 220.dp
 private const val ALBUM_FLOW_REFRESH_MS = 42L
 private const val ALBUM_FLOW_SLOW_REFRESH_MS = 1_000L
 
+/** Warna halaman album yang mengikuti klip canvas saat Rockly Flow aktif, per browseId. */
+private val albumFlowWash = mutableStateMapOf<String, Color>()
+
+/**
+ * Warna halaman dari rata-rata kaki klip: hue dan saturasi klip, kecerahan dibatasi
+ * seperti wash palet cover (gelap 0.14-0.24, terang 0.78-0.90) supaya teks tetap terbaca.
+ */
+private fun albumFlowWashOf(tint: Color, dark: Boolean): Color {
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(tint.toArgb(), hsl)
+    val minSat = if (dark) 0.18f else 0.12f
+    val maxSat = if (dark) 0.58f else 0.46f
+    if (hsl[1] >= 0.12f) hsl[1] = hsl[1].coerceIn(minSat, maxSat)
+    hsl[2] = if (dark) hsl[2].coerceIn(0.14f, 0.24f) else hsl[2].coerceIn(0.78f, 0.90f)
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+/** Warna baru dipublikasikan hanya bila bergeser cukup jauh, supaya halaman tidak merekomposisi tiap frame. */
+private fun albumFlowWashDiffers(a: Color, b: Color): Boolean =
+    maxOf(
+        kotlin.math.abs(a.red - b.red),
+        kotlin.math.abs(a.green - b.green),
+        kotlin.math.abs(a.blue - b.blue),
+    ) > 0.02f
+
 /**
  * Header album: cover full-bleed sampai di bawah bar, kakinya larut ke warna
  * halaman. Kerangkanya sama dengan [FolderCoverHero] (kotak target terbang yang
@@ -3807,17 +3849,37 @@ private fun AlbumHero(
         animationSpec = tween(500),
         label = "albumFlowReveal",
     )
-    LaunchedEffect(flow, flowFrame, flowStrip) {
+    val flowDark = palette.background.luminance() < 0.5f
+    LaunchedEffect(flow, flowFrame, flowStrip, flowDark) {
         if (!flow) {
             flowStrip.value = null
+            albumFlowWash.remove(page.browseId)
             return@LaunchedEffect
         }
         snapshotFlow { flowFrame.value }.collectLatest { frame ->
             if (frame == null) return@collectLatest
             val built = withContext(Dispatchers.Default) { buildAlbumFlowStrip(frame) }
-            if (built != null) flowStrip.value = built
+            if (built != null) {
+                flowStrip.value = built
+                // Warna halaman ikut klip; hanya dipublikasikan bila bergeser cukup jauh.
+                val wash = albumFlowWashOf(built.tint, flowDark)
+                val last = albumFlowWash[page.browseId]
+                if (last == null || albumFlowWashDiffers(last, wash)) albumFlowWash[page.browseId] = wash
+            }
         }
     }
+    androidx.compose.runtime.DisposableEffect(page.browseId) {
+        onDispose { albumFlowWash.remove(page.browseId) }
+    }
+    // Sama dengan latar halaman (lihat DetailScreen): ujung sambungan dan latar tidak beda.
+    val flowTarget = if (flow) albumFlowWash[page.browseId] else null
+    val flowPageSpec: androidx.compose.animation.core.AnimationSpec<Color> =
+        if (reduceMotion) androidx.compose.animation.core.snap() else tween(700)
+    val flowPageColor = animateColorAsState(
+        targetValue = flowTarget ?: palette.background,
+        animationSpec = flowPageSpec,
+        label = "albumFlowHeroPage",
+    )
 
     Box(
         modifier
@@ -3835,13 +3897,15 @@ private fun AlbumHero(
                 }
                 val strip = flowStrip.value
                 val reveal = flowReveal
+                // Warna halaman: mengikuti klip bila Rockly Flow sudah menerbitkannya, selain itu warna palet.
+                val pageNow = if (flowTarget != null) flowPageColor.value else palette.background
                 if (strip != null && reveal > 0.01f) {
                     // Sambungan blur: dari tepi bawah klip turun melewati kaki hero, larut ke warna halaman.
                     drawAlbumFlowExtension(
                         strip = strip,
                         coverBottom = size.height,
                         bottom = size.height + ALBUM_FLOW_EXTENSION.toPx(),
-                        pageColor = palette.background,
+                        pageColor = pageNow,
                         alpha = reveal,
                     )
                 }
@@ -3849,7 +3913,7 @@ private fun AlbumHero(
                 if (reveal < 0.99f) {
                     val seam = 2.dp.toPx()
                     drawRect(
-                        color = palette.background.copy(alpha = 1f - reveal),
+                        color = pageNow.copy(alpha = 1f - reveal),
                         topLeft = Offset(0f, size.height - seam),
                         size = androidx.compose.ui.geometry.Size(size.width, seam * 2f),
                     )
