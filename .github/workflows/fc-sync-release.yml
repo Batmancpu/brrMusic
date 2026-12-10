@@ -167,20 +167,21 @@ jobs:
           python3 -m unittest discover -s fc -p 'test_public_build.py'
           python3 fc/prepare-public-build.py
           git add -- settings.gradle.kts
-          # Reviewed player migration: these two files form one rendering API.
-          # Only accept the exact reviewed old/new blobs; never silently discard
-          # future fork edits or unreviewed upstream revisions.
+          # Migrate the coupled player files as a unit. Compare actual Git
+          # trees, not connector-reported blob IDs, and never silently skip.
           base="${{ steps.upstream.outputs.base_sha }}"
           target="${{ steps.upstream.outputs.commit }}"
           player=sharedUi/src/jvmSharedMain/kotlin/com/music/zenith/ui/player
-          if [[ "$(git rev-parse "$base:$player/ArtworkMeshBackdrop.kt")" == fda6d3d2b0ad7c742a3016596f8c091c0b1a5cb0 &&
-                "$(git rev-parse "$base:$player/NowPlayingScreen.kt")" == 080344a34fdb45750d2a17ddcd0dd6d8d49fc ]]; then
-            if [[ "$(git rev-parse "$target:$player/ArtworkMeshBackdrop.kt")" != 3d06d5ab82bf57a750f8e4fce0b84dfa1b0280e5 ||
-                  "$(git rev-parse "$target:$player/NowPlayingScreen.kt")" != b7294ee46ad149dc9ef3009c13c0abe6308e205c ]]; then
-              echo "Player migration target changed; review the coupled rendering files." >&2
-              exit 1
-            fi
-            git checkout "$target" -- "$player/ArtworkMeshBackdrop.kt" "$player/NowPlayingScreen.kt"
+          files=("$player/ArtworkMeshBackdrop.kt" "$player/NowPlayingScreen.kt")
+          migration=361503ba0c7fb2e9c1e8d56c2271695fc992931f
+          if ! git merge-base --is-ancestor "$migration" "$base"; then
+            git diff --exit-code a9dc1cd702042e2ec85f14d8ae7d69076d0498f3 "$base" -- "${files[@]}"
+            git merge-base --is-ancestor "$migration" "$target"
+            git diff --exit-code "$migration" "$target" -- "${files[@]}"
+            git checkout "$target" -- "${files[@]}"
+            git diff --cached --exit-code "$target" -- "${files[@]}"
+            git diff --exit-code "$target" -- "${files[@]}"
+            echo "Verified coherent upstream player migration at $target"
           fi
           # Capture the merged fork source before any temporary build overlays.
           echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
