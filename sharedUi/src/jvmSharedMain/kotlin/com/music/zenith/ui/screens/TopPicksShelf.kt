@@ -53,6 +53,7 @@ import com.music.zenith.data.canvas.CanvasArtwork
 import com.music.zenith.ui.AppUi
 import com.music.zenith.ui.player.CanvasArtworkPlayer
 import com.music.zenith.ui.player.CanvasFrameGrab
+import com.music.zenith.ui.player.drawReplayMesh
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -897,14 +898,24 @@ private val ReplayPalette = listOf(
     Color(0xFF6B3BFF),
 )
 
-/** Replay card cover: the app's AGSL fluid shader on a dark base, mesh gradient where there is none. */
+/** Satu putaran mesh sutra Replay; frekuensinya bulat, jadi loop-nya menyambung. */
+private const val REPLAY_SILK_PERIOD_MS = 7_500
+
+/** Replay card cover: private silk mesh when the module is present, else the AGSL fluid shader or mesh gradient. */
 @Composable
 private fun ReplayYearArt(year: Int, modifier: Modifier = Modifier) {
     val background = LocalMixCoverBackground.current
     val motion = LocalArtworkMotion.current
     val seed = remember(year) { mixSeed("Replay $year") }
-    Box(modifier.background(Color(0xFF0B0510))) {
-        if (background != null) {
+    val silk = remember { com.music.zenith.ui.player.appleFlowAvailable() }
+    // Dibaca hanya di blok gambar, jadi tiap frame loop cuma menggambar ulang satu canvas.
+    val silkPhase = if (silk) loopPhase(REPLAY_SILK_PERIOD_MS) else null
+    Box(modifier.background(if (silk) Color(0xFFF98F92) else Color(0xFF0B0510))) {
+        if (silkPhase != null) {
+            Canvas(Modifier.fillMaxSize().then(RetainedArt)) {
+                drawReplayMesh(silkPhase.value)
+            }
+        } else if (background != null) {
             background(ReplayPalette, motion, seed, Modifier.fillMaxSize())
         } else {
             com.music.zenith.ui.player.MeshGradientBackground(
@@ -919,9 +930,9 @@ private fun ReplayYearArt(year: Int, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.25f),
+                        0f to Color.Black.copy(alpha = if (silk) 0.04f else 0.25f),
                         0.5f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.45f),
+                        1f to Color.Black.copy(alpha = if (silk) 0.30f else 0.45f),
                     ),
                 ),
         )

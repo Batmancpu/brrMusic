@@ -63,3 +63,9 @@ fun DrawScope.drawAlbumFlowExtension(
 /** Radius blur scroll hero artis/album Rockly Flow (px). 0 bila modul privat tidak ada. */
 fun heroScrollBlurPx(scrolledPx: Float, heroHeightPx: Float, density: Density): Float =
     AppleMotionEngines.current?.heroScrollBlur(scrolledPx, heroHeightPx, density) ?: 0f
+
+/** Menggambar mesh sutra kartu Replay. False bila modul privat tidak ada. */
+fun DrawScope.drawReplayMesh(phase: Float): Boolean {
+    val engine = AppleMotionEngines.current ?: return false
+    return engine.drawReplayMesh(this, phase)
+}

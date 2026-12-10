@@ -95,6 +95,12 @@ interface AppleMotionEngine {
      * [scrolledPx] dari hero setinggi [heroHeightPx]. 0 berarti tajam.
      */
     fun heroScrollBlur(scrolledPx: Float, heroHeightPx: Float, density: Density): Float = 0f
+
+    /**
+     * Menggambar mesh sutra bergerak untuk kartu Replay di Home ke [scope] (seluruh ukurannya).
+     * [phase] 0..1 adalah satu putaran loop yang mulus. False berarti tidak digambar.
+     */
+    fun drawReplayMesh(scope: DrawScope, phase: Float): Boolean = false
 }
 
 /**
