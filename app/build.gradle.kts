@@ -183,8 +183,14 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = true
+            // Build dev (CI non-rilis) hanya arm64; rilis (tag) membangun semua ABI + universal.
+            if (project.findProperty("arm64Only") == "true") {
+                include("arm64-v8a")
+                isUniversalApk = false
+            } else {
+                include("armeabi-v7a", "arm64-v8a")
+                isUniversalApk = true
+            }
         }
     }
 
