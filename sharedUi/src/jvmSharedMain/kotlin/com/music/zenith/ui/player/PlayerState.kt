@@ -67,7 +67,17 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // clean; the same-titled-impostor case is guarded where the clip is
     // adopted, by [CanvasArtwork.matches].
     val refresh = CanvasFadeTuning.refreshTick.intValue
-    var canvas by remember(song.title, song.artist, refresh) { mutableStateOf<CanvasArtwork?>(null) }
+    // Diisi langsung dari cache saat pertama tampil, bukan menunggu LaunchedEffect:
+    // kalau tidak, frame pertama selalu null dan cover statis sempat terlihat.
+    var canvas by remember(song.title, song.artist, refresh) {
+        mutableStateOf<CanvasArtwork?>(
+            when {
+                !canvasEnabled -> null
+                canvasAllowedNow -> PlayerPlatform.host.cachedCanvas(song)
+                else -> PlayerPlatform.host.cachedCanvasOnDisk(song)
+            },
+        )
+    }
     LaunchedEffect(song.videoId, song.albumName, canvasEnabled, canvasAllowedNow, canvasProviderOrder, refresh) {
         if (!canvasAllowedNow) {
             // Fitur hidup tapi data seluler tidak diizinkan: hanya klip yang
