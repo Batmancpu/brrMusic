@@ -3784,7 +3784,7 @@ private fun DetailPage.isAlbumHero(): Boolean =
 private const val ALBUM_HERO_HEIGHT_SCALE = 1.13f
 
 /** Panjang sambungan blur Rockly Flow di bawah klip hero album, sampai larut ke warna halaman. */
-private val ALBUM_FLOW_EXTENSION = 220.dp
+private val ALBUM_FLOW_EXTENSION = 320.dp
 
 /** Refresh strip sambungan: ~24 fps seperti player; pelan bila Reduce animation aktif. */
 private const val ALBUM_FLOW_REFRESH_MS = 42L
