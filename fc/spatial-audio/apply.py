@@ -617,20 +617,18 @@ replace_once(MENU, menu_matches[0],
     "                )\n"
     "            }\n",
 )
-# Upstream added a More-page visibility predicate in addition to the player
-# group predicate. Rename both reviewed references, retaining fail-closed
-# behavior for unknown menu layouts.
+# The callback is renamed in visibility guards independently of surrounding
+# actions. Upstream may add or reorder actions (e.g. Edit transition).
+# Only a standalone null-check is eligible; any other legacy usage fails closed.
+import re
 menu_source = read(MENU)
-legacy_predicate = "onToggleSpatialAudio != null"
-more_predicate = "onCopyLog != null || onToggleSpatialAudio != null || onRemoveFromCache != null"
-player_predicate = "showSleepTimer || onLyricsOffset != null || onCopyLog != null || onToggleSpatialAudio != null"
-count = menu_source.count(legacy_predicate)
-if count == 1:
-    replace_once(MENU, legacy_predicate, "onSetSpatialAudioPreference != null")
-elif count == 2 and menu_source.count(more_predicate) == 1 and menu_source.count(player_predicate) == 1:
-    write(MENU, menu_source.replace(legacy_predicate, "onSetSpatialAudioPreference != null"))
-else:
-    raise SystemExit(f"Spatial Audio menu visibility predicates changed beyond reviewed variants: {count}")
+legacy_predicate = re.compile(r"\bonToggleSpatialAudio\s*!=\s*null\b")
+matches = list(legacy_predicate.finditer(menu_source))
+if not matches:
+    raise SystemExit("Spatial Audio menu visibility predicate missing")
+if len(matches) != len(re.findall(r"\bonToggleSpatialAudio\b", menu_source)):
+    raise SystemExit("Spatial Audio menu contains an unreviewed callback use")
+write(MENU, legacy_predicate.sub("onSetSpatialAudioPreference != null", menu_source))
 if "onToggleSpatialAudio" in read(MENU):
     raise SystemExit("Spatial Audio menu still references the retired callback")
 MAIN = "app/src/main/java/com/music/zenith/MainActivity.kt"

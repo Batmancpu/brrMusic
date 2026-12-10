@@ -255,6 +255,42 @@ jobs:
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "FC release decision: $should_release ($VERSION_NAME / $VERSION_CODE), upstream $UPSTREAM_VERSION"
 
+      - name: Apply permanent FC Spatial Audio integration
+        id: spatial_audio
+        if: steps.decision.outputs.should_release == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "included=false" >> "$GITHUB_OUTPUT"
+          overlay="fc/spatial-audio"
+          if [[ -d "$overlay" ]]; then
+            python3 "$overlay/apply.py"
+            echo "included=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply temporary Spatial Audio quality experiment
+        id: spatial_quality
+        if: steps.decision.outputs.should_release == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 fc/spatial-audio/experimental/apply.py
+          echo "enabled=$(sed -n 's/^enabled=//p' fc/spatial-audio/experimental/config.properties)" >> "$GITHUB_OUTPUT"
+      - name: Apply reversible Spatial Audio center/limiter refinement
+        id: spatial_refinement
+        if: steps.decision.outputs.should_release == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 fc/spatial-audio/refinement/apply.py
+          echo "enabled=$(sed -n 's/^enabled=//p' fc/spatial-audio/refinement/config.properties)" >> "$GITHUB_OUTPUT"
+      - name: Enable optional software headphone surround control
+        if: steps.decision.outputs.should_release == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m py_compile fc/spatial-audio/headphone-force/apply.py
+          python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
+          python3 fc/spatial-audio/headphone-force/apply.py
       - name: Set up JDK 17
         if: steps.decision.outputs.should_release == 'true'
         uses: actions/setup-java@v4
@@ -320,42 +356,6 @@ jobs:
           FC_VERSION_NAME: ${{ steps.decision.outputs.version_name }}
         run: python3 fc/apply-overlay.py
 
-      - name: Apply permanent FC Spatial Audio integration
-        id: spatial_audio
-        if: steps.decision.outputs.should_release == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "included=false" >> "$GITHUB_OUTPUT"
-          overlay="fc/spatial-audio"
-          if [[ -d "$overlay" ]]; then
-            python3 "$overlay/apply.py"
-            echo "included=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Apply temporary Spatial Audio quality experiment
-        id: spatial_quality
-        if: steps.decision.outputs.should_release == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 fc/spatial-audio/experimental/apply.py
-          echo "enabled=$(sed -n 's/^enabled=//p' fc/spatial-audio/experimental/config.properties)" >> "$GITHUB_OUTPUT"
-      - name: Apply reversible Spatial Audio center/limiter refinement
-        id: spatial_refinement
-        if: steps.decision.outputs.should_release == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 fc/spatial-audio/refinement/apply.py
-          echo "enabled=$(sed -n 's/^enabled=//p' fc/spatial-audio/refinement/config.properties)" >> "$GITHUB_OUTPUT"
-      - name: Enable optional software headphone surround control
-        if: steps.decision.outputs.should_release == 'true'
-        run: |
-          set -euo pipefail
-          python3 -m py_compile fc/spatial-audio/headphone-force/apply.py
-          python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
-          python3 fc/spatial-audio/headphone-force/apply.py
       - name: Fill missing Android locale fallbacks for this build
         if: steps.decision.outputs.should_release == 'true'
         run: |
@@ -613,7 +613,12 @@ jobs:
           # FC integration sources remain tracked under fc/spatial-audio; generated app edits are restored.
           # Stage the real upstream merge plus FC release metadata and the
           # password-protected signing key; ignored build outputs stay excluded.
-          git add -A
+          # Publish the reviewed merge tree, not generated overlays or build caches.
+          git read-tree "${{ steps.source_snapshot.outputs.tree }}"
+          git add -- fc/version.properties fc/signing-cert-sha256.txt
+          if [[ -f fc/signing-key.p12 ]]; then
+            git add -- fc/signing-key.p12
+          fi
           if ! git diff --cached --quiet; then
             git commit -m "chore(fc): sync upstream and prepare ${FC_APP_NAME} v$VERSION_NAME"
           fi
