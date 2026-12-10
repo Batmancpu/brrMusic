@@ -78,56 +78,43 @@ fun RocklyFlowBetaDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = { if (!locked) onDismiss() },
-        properties = DialogProperties(
-            dismissOnBackPress = !locked,
-            dismissOnClickOutside = !locked,
-        ),
-    ) {
+    GlassAlertDialog(onDismiss = onDismiss, dismissible = !locked) {
         Column(
             modifier = Modifier
-                .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surface),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 19.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            Text(
+                text = "Rockly Flow (Beta)",
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "Still in beta, so expect a few rough edges. Star Zenith on GitHub to make it work.",
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            if (locked) {
                 Text(
-                    text = "Rockly Flow (Beta)",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = "Tap Star to continue.",
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Text(
-                    text = "Still in beta, so expect a few rough edges. Star Zenith on GitHub to make it work.",
-                    modifier = Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                if (locked) {
-                    Text(
-                        text = "Tap Star to continue.",
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
             }
+        }
+        AlertRule()
+        AlertAction(label = "Star on GitHub", emphasised = true, onClick = openRepo)
+        if (!locked) {
             AlertRule()
-            AlertAction(label = "Star on GitHub", emphasised = true, onClick = openRepo)
-            if (!locked) {
-                AlertRule()
-                AlertAction(label = "Turn on", emphasised = false, onClick = onEnable)
-                AlertRule()
-                AlertAction(label = "Cancel", emphasised = false, onClick = onDismiss)
-            }
+            AlertAction(label = "Turn on", emphasised = false, onClick = onEnable)
+            AlertRule()
+            AlertAction(label = "Cancel", emphasised = false, onClick = onDismiss)
         }
     }
 }

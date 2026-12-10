@@ -416,6 +416,7 @@ fun SettingsScreen(
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
     var showRocklyBeta by remember { mutableStateOf(false) }
     var rocklyGateLocked by remember { mutableStateOf(false) }
+    var rocklySwitchSync by remember { mutableStateOf(0) }
     val backupScope = rememberCoroutineScope()
 
     val batterySettingsLauncher = rememberLauncherForActivityResult(
@@ -2121,10 +2122,13 @@ fun SettingsScreen(
                     title = appleMusicBlurTitle,
                     subtitle = "Smooth, deep artwork blur backdrop behind player controls",
                     trailing = {
-                        IosSwitch(
-                            checked = appleMusicBlur,
-                            onCheckedChange = onRocklyToggle,
-                        )
+                        // Di-reset tiap popup ditutup tanpa menyalakan, supaya thumb balik ke off.
+                        androidx.compose.runtime.key(rocklySwitchSync) {
+                            IosSwitch(
+                                checked = appleMusicBlur,
+                                onCheckedChange = onRocklyToggle,
+                            )
+                        }
                     },
                     onClick = { onRocklyToggle(!appleMusicBlur) },
                 )
@@ -2331,7 +2335,10 @@ fun SettingsScreen(
                 showRocklyBeta = false
                 AppSettings.setAppleMusicBlur(true)
             },
-            onDismiss = { showRocklyBeta = false },
+            onDismiss = {
+                showRocklyBeta = false
+                rocklySwitchSync++
+            },
         )
     }
 
