@@ -157,11 +157,20 @@ Join the discussion, share feedback or ask for help on [r/ZenithMusic](https://w
 
 ## Support
 
-Zenith is free and developed independently. If it is useful to you, your support helps cover the time and effort that go into maintaining and improving it. Thank you!
+<p align="center">
+  Zenith is free and developed independently.<br>
+  If it is useful to you, your support helps cover the time and effort that go into maintaining and improving it. Thank you! 💜
+</p>
 
-<a href="https://ko-fi.com/zeuxxi"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-ff4d6d?style=for-the-badge&amp;logo=ko-fi&amp;logoColor=white&amp;labelColor=0d1117" alt="Support on Ko-fi" /></a>
-<a href="https://www.paypal.com/ncp/payment/5SL3BAY8LEEB2"><img src="https://img.shields.io/badge/Support%20on-PayPal-ff4d6d?style=for-the-badge&amp;logo=paypal&amp;logoColor=white&amp;labelColor=0d1117" alt="Support on PayPal" /></a>
-<a href="https://saweria.co/Zeuxxi"><img src="https://img.shields.io/badge/Support%20on-Saweria-ff4d6d?style=for-the-badge&amp;labelColor=0d1117" alt="Support on Saweria" /></a>
+<p align="center">
+  <a href="https://ko-fi.com/zeuxxi"><img src="https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&amp;logo=kofi&amp;logoColor=white" alt="Support on Ko-fi" /></a>
+  <a href="https://www.paypal.com/ncp/payment/5SL3BAY8LEEB2"><img src="https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="Support on PayPal" /></a>
+  <a href="https://saweria.co/Zeuxxi"><img src="https://img.shields.io/badge/Saweria-FAA43A?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Support on Saweria" /></a>
+</p>
+
+<p align="center">
+  <sub>🇮🇩 Saweria supports QRIS and local e-wallets · 🌍 Ko-fi and PayPal for international supporters</sub>
+</p>
 
 ---
 
