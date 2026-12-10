@@ -1,80 +1,27 @@
 package com.music.zenith.download
 
-import android.content.ContentValues
 import android.content.Context
-import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.provider.DocumentsContract
-import android.provider.MediaStore
 import com.music.zenith.data.DebugLog as Log
 import com.music.zenith.data.settings.AppSettings
-import androidx.annotation.RequiresApi
 import com.music.zenith.data.model.Song
 import java.io.File
 import java.io.OutputStream
 import java.util.Locale
 
-/**
- * Where a downloaded track goes, and how it gets there.
- *
- * The destination is the device's own Music folder, in a `Zenith`
- * subfolder — somewhere the file manager lists, other players can open, and a
- * user can back up or delete without going through this app. That choice is
- * what makes this class necessary at all: an app-private directory would be
- * four lines of [File], but a shared one crosses the scoped-storage line and
- * the two sides of that line have nothing in common.
- *
- * It goes through the audio collection rather than Downloads because that is
- * where audio belongs and where every other player on the device looks. What
- * first ruled Downloads out was narrower and is worth keeping on the record:
- * the files were `.webm` then — a container extension Android's own mime table
- * ties to video regardless of what MIME type this class declares for it — and a
- * Gallery app crawling Downloads for video-looking files does not care what a
- * column says otherwise. Nothing writes `.webm` any more (see [storable] and
- * `StreamResolver.resolveForDownload`), so that particular trap is behind us;
- * the conclusion it led to is still the right one.
- *
- *  - **API 29+** goes through [MediaStore]. There is no filesystem path to
- *    write to; the store mints a row, hands back a content uri, and the file
- *    exists at a location it chooses. `IS_PENDING` keeps the row invisible to
- *    everything else until the bytes are all there, so a cancelled download is
- *    never a half-file somebody can find and play.
- *  - **API 26–28** is a real path and a runtime permission. The file is written
- *    beside its final name with a `.part` suffix and renamed on completion,
- *    which is the same guarantee `IS_PENDING` gives for free above, and the
- *    media scanner is told afterwards or the file stays invisible to everything
- *    that reads the index rather than the disk.
- *
- * Neither side writes tags — this class only ever copies the bytes the server
- * on the other end sent. [MediaTagger] rewrites the finished file afterwards to
- * add them; the filename below is what every downloaded track carries
- * regardless of whether that rewrite finds a layout it recognises.
- */
+/** Download naming and storage inside the user-selected brrMusic directory. */
 object DownloadStore {
 
     private const val TAG = "Zenith"
 
     /** The subfolder of Music that everything lands in. */
-    const val FOLDER = "Zenith"
+    const val FOLDER = "brrMusic"
 
-    private val relativePath = "${Environment.DIRECTORY_MUSIC}/$FOLDER"
+    internal fun isAppFolder(name: String): Boolean = name == FOLDER
 
-    /**
-     * Whether saving needs `WRITE_EXTERNAL_STORAGE` asked for at runtime.
-     *
-     * Only below API 29. From there on the app writes through the media store,
-     * which grants access to rows it created and needs no permission for them —
-     * and the permission it would ask for isn't grantable anyway.
-     *
-     * Every version check in this file is written out inline rather than
-     * routed through this, deliberately: lint reads an inline `SDK_INT`
-     * comparison as a guard around the API-29 calls beside it and does not
-     * read a boolean property the same way, so hiding the check behind a name
-     * costs a `NewApi` error on the release build.
-     */
-    fun needsLegacyPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+    /** Legacy broad write permission is no longer needed. */
+    fun needsLegacyPermission(): Boolean = false
 
     // ---- Naming -------------------------------------------------------------
 
@@ -155,32 +102,7 @@ object DownloadStore {
      * have one.
      */
     fun existing(context: Context, name: String): Uri? =
-        if (customTree(context) != null) {
-            treeChild(context, customTree(context)!!, name)
-        } else if (!AppSettings.exportDownloads.value) {
-            privateFile(context, name).takeIf { it.exists() }?.let(Uri::fromFile)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            mediaStoreEntry(context, name)
-        } else {
-            legacyFile(name).takeIf { it.exists() }?.let(Uri::fromFile)
-        }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun mediaStoreEntry(context: Context, name: String): Uri? = runCatching {
-        context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.MediaColumns._ID),
-            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND " +
-                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-            arrayOf(name, "%$FOLDER%"),
-            null,
-        )?.use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI.buildUpon()
-                .appendPath(cursor.getLong(0).toString())
-                .build()
-        }
-    }.onFailure { Log.w(TAG, "media store lookup failed for $name: ${it.message}") }.getOrNull()
+        destination(context)?.let { treeChild(context, it, name, false) }
 
     /**
      * Whether [uri] still names a file that is there.
@@ -214,164 +136,144 @@ object DownloadStore {
     // ---- Writing ------------------------------------------------------------
 
     /**
-     * A destination that exists but is not yet a file anyone else can see.
-     *
-     * Every path out of here is either [commit] or [abort]; there is no third
-     * option, because the thing being protected against is a partial file
-     * surviving a failure and looking like a whole one.
+     * Download and tag in a private staging file, then publish to the chosen
+     * folder. Providers need not support random-access writes for tagging.
      */
     class Pending internal constructor(
         private val context: Context,
-        val uri: Uri,
+        private val folder: Uri,
         val name: String,
-        /** Set on the legacy path only: the `.part` file being written. */
-        private val part: File?,
-        /** Set on the legacy path only: what [part] is renamed to. */
-        private val target: File?,
+        private val mimeType: String,
+        private val part: File,
     ) {
-        /** The bytes being built, whether this is a MediaStore row or a legacy `.part` file. */
-        val tagUri: Uri get() = part?.let(Uri::fromFile) ?: uri
+        private var published: Uri? = null
+        val tagUri: Uri get() = Uri.fromFile(part)
 
-        fun openStream(): OutputStream =
-            part?.outputStream()
-                ?: context.contentResolver.openOutputStream(uri)
-                ?: error("Could not open $name for writing")
+        fun openStream(): OutputStream = part.outputStream()
 
-        /** @return the uri the finished file can be reached at. */
         fun commit(): Uri {
-            if (part != null && target != null) {
-                if (!part.renameTo(target)) error("Could not finish writing $name")
-                // Nothing indexes a file that simply appeared; without this it
-                // is on disk and invisible to every app that lists media.
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(target.absolutePath),
-                    null,
-                    null,
-                )
-                return Uri.fromFile(target)
+            val resolver = context.contentResolver
+            val created = DocumentsContract.createDocument(resolver, folder, mimeType, name)
+                ?: error("Could not create $name in the brrMusic folder")
+            published = created
+            try {
+                val sink = resolver.openOutputStream(created, "w") ?: error("Could not write $name")
+                sink.use { output -> part.inputStream().use { it.copyTo(output) } }
+                part.delete()
+                return created
+            } catch (failure: Throwable) {
+                abort()
+                throw failure
             }
-            // A file made in a folder the person chose has no pending row to clear.
-            if (DocumentsContract.isDocumentUri(context, uri)) return uri
-            context.contentResolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null,
-            )
-            return uri
         }
 
         fun abort() {
-            part?.delete()
-            if (part == null) DownloadStore.delete(context, uri)
-        }
-    }
-
-    /**
-     * Reserve [name] and return somewhere to write it.
-     *
-     * @throws IllegalStateException if the folder or the store row can't be
-     *   made — a failure worth surfacing, since every one of them means the
-     *   download cannot start rather than that it might not finish.
-     */
-    fun begin(context: Context, name: String, mimeType: String): Pending {
-        customTree(context)?.let { tree ->
-            val created = runCatching {
-                DocumentsContract.createDocument(context.contentResolver, treeRoot(tree), mimeType, name)
-            }.getOrNull() ?: error("Could not create $name in the chosen download folder")
-            return Pending(context, created, name, part = null, target = null)
-        }
-        if (!AppSettings.exportDownloads.value) {
-            val target = privateFile(context, name)
-            val folder = target.parentFile ?: error("No download folder")
-            if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
-            val part = File(folder, ".$name.part")
             part.delete()
-            return Pending(context, Uri.fromFile(target), name, part = part, target = target)
+            published?.let { DownloadStore.delete(context, it) }
+            published = null
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            // A MIME type the audio collection doesn't recognise is not a null
-            // return but an IllegalArgumentException thrown from inside the
-            // resolver, several frames away from anything that names the
-            // download it belongs to. Every type written here came from
-            // [storable] or from the stream resolver, so landing in this branch
-            // means one of those two is wrong about this device — worth saying
-            // in those words the first time it happens again.
-            val uri = runCatching {
-                context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-            }.getOrElse { cause ->
-                Log.w(TAG, "the media store refused $mimeType for $name: ${cause.message}")
-                error("Android won't store ${name.substringAfterLast('.', mimeType)} files in Music")
-            } ?: error("Could not create $name in Music")
-            return Pending(context, uri, name, part = null, target = null)
-        }
-
-        val target = legacyFile(name)
-        val folder = target.parentFile ?: error("No Music folder on this device")
-        if (!folder.exists() && !folder.mkdirs()) error("Could not create ${folder.path}")
-        val part = File(folder, "$name.part")
-        part.delete()
-        return Pending(context, Uri.fromFile(target), name, part = part, target = target)
     }
 
-    /**
-     * The folder the person chose for downloads, when exporting is on and its
-     * read/write grant is still held; null means the default destination.
-     */
-    private fun customTree(context: Context): Uri? {
-        if (!AppSettings.exportDownloads.value) return null
+    fun begin(context: Context, name: String, mimeType: String): Pending {
+        val folder = destination(context) ?: error("Choose the brrMusic download folder in Settings")
+        val part = File.createTempFile("brr-download-", ".part", context.cacheDir)
+        return Pending(context, folder, name, mimeType, part)
+    }
+
+    /** The original tree URI is the grant; a child document is not a new grant. */
+    private fun selectedTree(context: Context): Uri? {
         val raw = AppSettings.downloadFolderUri.value
         if (raw.isBlank()) return null
         val tree = Uri.parse(raw)
-        val granted = runCatching {
-            context.contentResolver.persistedUriPermissions.any {
-                it.uri == tree && it.isReadPermission && it.isWritePermission
-            }
-        }.getOrDefault(false)
-        return tree.takeIf { granted }
+        return tree.takeIf { hasGrant(context, it) }
     }
+
+    private fun hasGrant(context: Context, tree: Uri): Boolean = runCatching {
+        context.contentResolver.persistedUriPermissions.any {
+            it.uri == tree && it.isReadPermission && it.isWritePermission
+        }
+    }.getOrDefault(false)
 
     private fun treeRoot(tree: Uri): Uri =
         DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
 
-    /** The file named [name] directly inside the chosen folder, or null. */
-    private fun treeChild(context: Context, tree: Uri, name: String): Uri? = runCatching {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-            tree,
-            DocumentsContract.getTreeDocumentId(tree),
-        )
-        context.contentResolver.query(
-            children,
-            arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            ),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
+    private fun displayName(context: Context, document: Uri): String? =
+        context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+    private fun resolveFolder(context: Context, tree: Uri, create: Boolean): Uri? {
+        val root = treeRoot(tree)
+        val name = displayName(context, root) ?: return null
+        if (isAppFolder(name)) return root.takeIf { canCreateChildren(context, it) }
+        treeChild(context, root, FOLDER, true)?.let { return it.takeIf { child -> canCreateChildren(context, child) } }
+        if (!create) return null
+        return DocumentsContract.createDocument(context.contentResolver, root,
+            DocumentsContract.Document.MIME_TYPE_DIR, FOLDER)?.takeIf { displayName(context, it)?.let(::isAppFolder) == true && canCreateChildren(context, it) }
+    }
+
+    private fun canCreateChildren(context: Context, document: Uri): Boolean =
+        context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
+            null, null, null)?.use {
+            it.moveToFirst() && (it.getInt(0) and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0
+        } == true
+
+    fun destination(context: Context): Uri? = runCatching {
+        selectedTree(context)?.let { resolveFolder(context, it, false) }
+    }.getOrNull()
+
+    /** Persist one selection only after its named directory is usable. */
+    @Synchronized
+    fun selectFolder(context: Context, tree: Uri): Boolean {
+        val resolver = context.contentResolver
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val previous = listOf(AppSettings.downloadFolderUri.value, AppSettings.localMusicFolderUri.value)
+            .filter { it.isNotBlank() }.map(Uri::parse).distinct()
+        if (DownloadSession.state.value.busy) return false
+        val alreadyGranted = hasGrant(context, tree)
+        val success = runCatching {
+            resolver.takePersistableUriPermission(tree, flags)
+            check(resolveFolder(context, tree, true) != null)
+        }.isSuccess
+        if (!success) {
+            if (!alreadyGranted && tree !in previous) runCatching { resolver.releasePersistableUriPermission(tree, flags) }
+            return false
+        }
+        AppSettings.setDownloadFolderUri(tree.toString())
+        AppSettings.setLocalMusicFolderUri("")
+        previous.filter { it != tree }.forEach { old ->
+            resolver.persistedUriPermissions.firstOrNull { it.uri == old }?.let { grant ->
+                val oldFlags = (if (grant.isReadPermission) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                    (if (grant.isWritePermission) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                runCatching { resolver.releasePersistableUriPermission(old, oldFlags) }
+            }
+        }
+        return true
+    }
+
+    /** A failed read after a grant is lost must not erase the download record. */
+    fun hasLostFolderGrant(context: Context, uri: Uri): Boolean = runCatching {
+        DocumentsContract.isTreeUri(uri) && !context.contentResolver.persistedUriPermissions.any {
+            it.isReadPermission && it.uri.authority == uri.authority &&
+                DocumentsContract.getTreeDocumentId(it.uri) == DocumentsContract.getTreeDocumentId(uri)
+        }
+    }.getOrDefault(false)
+
+    private fun treeChild(context: Context, parent: Uri, name: String, directory: Boolean): Uri? {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent))
+        return context.contentResolver.query(children, arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        ), null, null, null)?.use { cursor ->
             while (cursor.moveToNext()) {
-                if (cursor.getString(1) == name) {
-                    return@use DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
+                if (cursor.getString(1) == name &&
+                    (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) == directory) {
+                    return@use DocumentsContract.buildDocumentUriUsingTree(parent, cursor.getString(0))
                 }
             }
             null
         }
-    }.onFailure { Log.w(TAG, "folder lookup failed for $name: ${it.message}") }.getOrNull()
+    }
 
-    @Suppress("DEPRECATION")
-    private fun legacyFile(name: String) = File(
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), FOLDER),
-        name,
-    )
-
-    private fun privateFile(context: Context, name: String) =
-        File(File(context.filesDir, "downloads"), name)
 }
