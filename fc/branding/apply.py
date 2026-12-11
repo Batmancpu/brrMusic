@@ -77,7 +77,9 @@ def lyrics_card(value, path):
     required = ("if (showLogo)", "drawLogo(canvas, context,", "canvas.drawText(BRAND")
     if not all(token in removed for token in required):
         raise SystemExit("New lyrics header logo did not match reviewed layout")
-    return head + "    // No visual watermark on shared lyrics.\n" + end + rest
+    value = head + "    // No visual watermark on shared lyrics.\n" + end + rest
+    return replace_once(value, "val headTop = if (showLogo) HEADER_BOTTOM + GAP_ABOVE_BODY else FOOTER_PAD",
+                        "val headTop = FOOTER_PAD", path)
 
 
 def home(value, path):

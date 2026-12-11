@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Zenith</string>
+    <string name="app_name">brrMusic</string>
     <string name="playback_channel_name">Sedang diputar</string>
 
     <string name="download_notification_title">Mengunduh</string>
@@ -93,11 +93,11 @@
 
     <string name="update_available">Pembaruan tersedia: v%1$s</string>
     <string name="software_update">Pembaruan Perangkat Lunak</string>
-    <string name="update_available_body">Zenith %1$s tersedia untuk diunduh.</string>
-    <string name="update_required_body">Pembaruan wajib tersedia. Silakan pasang Zenith %1$s untuk terus menggunakan aplikasi.</string>
-    <string name="update_downloading_body">Mengunduh Zenith %1$s…</string>
-    <string name="update_ready_body">Zenith %1$s siap dipasang.</string>
-    <string name="update_failed_body">Gagal mengunduh Zenith %1$s.</string>
+    <string name="update_available_body">brrMusic %1$s tersedia untuk diunduh.</string>
+    <string name="update_required_body">Pembaruan wajib tersedia. Silakan pasang brrMusic %1$s untuk terus menggunakan aplikasi.</string>
+    <string name="update_downloading_body">Mengunduh brrMusic %1$s…</string>
+    <string name="update_ready_body">brrMusic %1$s siap dipasang.</string>
+    <string name="update_failed_body">Gagal mengunduh brrMusic %1$s.</string>
     <string name="download_now">Unduh Sekarang</string>
     <string name="install_now">Pasang Sekarang</string>
     <string name="later">Nanti</string>
@@ -154,7 +154,7 @@
     <string name="top_genres">Genre teratas</string>
     <string name="cancel_all">Batalkan semua</string>
     <string name="language">Bahasa</string>
-    <string name="crash_title">Zenith berhenti karena error</string>
+    <string name="crash_title">brrMusic berhenti karena error</string>
     <string name="crash_subtitle">Salin laporan lalu kirim ke pengembang. Sertakan juga apa yang kamu lakukan sebelum crash.</string>
     <string name="crash_cause">PENYEBAB</string>
     <string name="crash_location">LOKASI ERROR</string>
@@ -210,7 +210,7 @@
     <string name="crash_open_files">File terbuka</string>
     <string name="crash_heap_fmt">%1$s dari %2$s (%3$s)</string>
     <string name="app_language">Bahasa aplikasi</string>
-    <string name="app_language_description">Pilih bahasa yang digunakan Zenith.</string>
+    <string name="app_language_description">Pilih bahasa yang digunakan brrMusic.</string>
     <string name="english">Inggris</string>
 
     <string name="indonesian">Indonesia</string>
@@ -313,10 +313,10 @@
     <string name="high_performance_active">%1$d Hz diminta. Android dapat menurunkannya saat diperlukan.</string>
     <string name="refresh_rate">Kecepatan refresh</string>
     <string name="high_performance_before_enabling">Sebelum mengaktifkan</string>
-    <string name="high_performance_battery_warning">Atur dulu penggunaan baterai Zenith ke Tidak Dibatasi. Refresh rate yang lebih tinggi menggunakan lebih banyak baterai, CPU, dan GPU, serta dapat membuat perangkat Anda menjadi hangat.</string>
+    <string name="high_performance_battery_warning">Atur dulu penggunaan baterai brrMusic ke Tidak Dibatasi. Refresh rate yang lebih tinggi menggunakan lebih banyak baterai, CPU, dan GPU, serta dapat membuat perangkat Anda menjadi hangat.</string>
     <string name="open_battery_settings">Buka pengaturan baterai</string>
     <string name="enable_high_performance_title">Aktifkan mode performa tinggi?</string>
-    <string name="enable_high_performance_confirmation">Aktifkan hanya jika penggunaan baterai Zenith diatur ke Tidak Dibatasi. Android tetap dapat membatasi refresh rate saat perangkat panas atau baterai lemah.</string>
+    <string name="enable_high_performance_confirmation">Aktifkan hanya jika penggunaan baterai brrMusic diatur ke Tidak Dibatasi. Android tetap dapat membatasi refresh rate saat perangkat panas atau baterai lemah.</string>
     <string name="enable">Aktifkan</string>
     <string name="not_yet">Belum</string>
     <string name="activity">Aktivitas</string>
@@ -352,7 +352,7 @@
     <string name="discord_presence_footer">Kartu diperbarui saat trek, posisi, atau status pemutaran berubah. Kartu akan hilang saat pemutaran berhenti.</string>
     <string name="discord_show_audio_quality">Tampilkan kualitas audio</string>
     <string name="discord_show_audio_quality_subtitle">Spesifikasi Hi-Res, lossless, dan Dolby di kartu status</string>
-    <string name="discord_sign_in_footer">Masuk akan membuka halaman login Discord. Tidak ada yang diketik ke Zenith.</string>
+    <string name="discord_sign_in_footer">Masuk akan membuka halaman login Discord. Tidak ada yang diketik ke brrMusic.</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_token_description">Tempel token akun Discord Anda. Token ini tetap terenkripsi di perangkat ini dan hanya dikirim ke Discord.</string>
     <string name="discord_token_rejected">Discord menolak token tersebut.</string>
@@ -386,7 +386,7 @@
     <string name="downloads_finished">Unduhan · selesai</string>
     <string name="downloading_progress">Mengunduh · %1$d%%</string>
     <string name="starting">Memulai</string>
-    <string name="saved_to_zenith_folder">Disimpan ke Music/Zenith</string>
+    <string name="saved_to_zenith_folder">Disimpan ke Music downloads</string>
     <string name="nothing_downloading">Tidak ada yang sedang diunduh</string>
     <string name="nothing_to_explore">Belum ada yang bisa dijelajahi saat ini</string>
 
@@ -509,7 +509,7 @@
     <string name="sleep_timer_custom">Kustom</string>
     <string name="start_sleep_timer">Mulai timer</string>
     <string name="sources_no_lossless">Tidak ada sumber aktif yang dapat menyediakan audio lossless. Tambahkan modul kustom untuk memutar file lossless yang tersedia tanpa transcoding.</string>
-    <string name="sources_order_footer">Jika suatu sumber tidak memiliki trek atau tidak dapat dijangkau, Zenith mencoba sumber berikutnya. Sumber di atas YouTube dapat menggantikan rekamannya saat menghasilkan versi yang lebih baik.</string>
+    <string name="sources_order_footer">Jika suatu sumber tidak memiliki trek atau tidak dapat dijangkau, brrMusic mencoba sumber berikutnya. Sumber di atas YouTube dapat menggantikan rekamannya saat menghasilkan versi yang lebih baik.</string>
     <string name="sources_order_header">Sumber, dicoba dalam urutan ini</string>
     <string name="sources_quality_capped">Koneksi ini diatur di bawah Kualitas tinggi, sehingga stream ditranskode agar sesuai dengan batas tersebut. Unduhan tidak terpengaruh.</string>
     <string name="jiosaavn_mismatch_warning">Bisa mencocokkan versi lagu yang salah. Aktifkan dengan risiko sendiri.</string>
@@ -552,8 +552,7 @@
         <item quantity="other">%1$d menit</item>
     </plurals>
     <string name="biggest_day_note">Hari terbesar Anda adalah %1$s dengan %2$s waktu mendengarkan.</string>
-    <string name="close_replay">Tutup Replay</string>
-    <string name="replay_brand">Zenith Replay</string>
+    <string name="replay_brand">brrMusic Replay</string>
     <string name="replay_story_intro_a">Tahun Anda\n</string>
     <string name="replay_story_intro_b">dalam musik.</string>
     <string name="replay_story_intro_sub">Setahun penuh musik yang Anda cintai.</string>
@@ -572,12 +571,18 @@
     <string name="replay_story_final_a">Setiap lagu </string>
     <string name="replay_story_final_b">punya cerita.</string>
     <string name="replay_story_final_sub">Ini milik Anda.</string>
+    <string name="replay_story_discovery_a">Anda menemukan </string>
+    <string name="replay_story_discovery_b">favorit baru.</string>
+    <string name="replay_story_journey_a">Tahun Anda, </string>
+    <string name="replay_story_journey_b">bulan demi bulan.</string>
+    <string name="replay_kicker_discovery">Artis baru yang Anda temukan</string>
+    <string name="replay_kicker_journey">Perjalanan mendengarkan Anda</string>
+    <string name="replay_stat_new_artists">Artis baru</string>
     <string name="replay_total_minutes">Total menit mendengarkan</string>
     <string name="replay_stat_hours">Jam</string>
     <string name="replay_stat_per_day">Per hari</string>
     <string name="replay_stat_busiest">Hari tersibuk</string>
     <string name="replay_kicker_top_artist">Artis teratas Anda</string>
-    <string name="replay_kicker_personality">Kepribadian musik Anda</string>
     <string name="replay_share_of_listening">%1$d%% dari semua yang Anda putar</string>
     <string name="replay_persona_night_title">Si Penjelajah Malam</string>
     <string name="replay_persona_night_desc">Waktu mendengarkan terbaik Anda ada setelah gelap, saat dunia sepi dan musik terasa lebih keras.</string>
@@ -596,11 +601,10 @@
     <string name="replay_stat_plays">Putaran</string>
     <string name="replay_stat_songs">Lagu</string>
     <string name="replay_stat_artists">Artis</string>
-    <string name="replay_stat_albums">Album</string>
     <string name="replay_stat_night">Larut malam</string>
     <string name="replay_stat_repeat">Putaran/lagu</string>
     <string name="couldnt_draw_picture">Tidak dapat membuat gambar</string>
-    <string name="default_replay_holder">Pendengar Zenith</string>
+    <string name="default_replay_holder">Pendengar brrMusic</string>
     <string name="different_albums">Album yang berbeda</string>
     <string name="genres_pending">Genre akan muncul seiring bertambahnya riwayat mendengarkan Anda</string>
     <string name="hour_am">%1$d AM</string>
@@ -611,7 +615,7 @@
     <string name="lyrics_share_description">Baris yang kamu pilih, ditata pada kartu bersama sampul.</string>
     <string name="lyrics_share_story">Jadikan story</string>
     <string name="lyrics_share_story_revert">Kembali ke kartu</string>
-    <string name="lyrics_share_show_logo">Tampilkan logo Zenith</string>
+    <string name="lyrics_share_show_logo">Tampilkan logo brrMusic</string>
     <string name="lyrics_share_show_quality">Tampilkan kualitas audio</string>
     <string name="lyrics_share_video">Video</string>
     <string name="lyrics_share_image">Gambar</string>
@@ -628,7 +632,7 @@
     <string name="not_enough_listening">Belum cukup riwayat mendengarkan</string>
     <string name="not_enough_this_month">Putar beberapa lagu lagi bulan ini untuk membuka Replay Anda.</string>
     <string name="replay_across"> di seluruh </string>
-    <string name="replay_empty_description">Dengarkan sedikit lebih banyak dan Zenith akan mengubah riwayat Anda menjadi Replay.</string>
+    <string name="replay_empty_description">Dengarkan sedikit lebih banyak dan brrMusic akan mengubah riwayat Anda menjadi Replay.</string>
     <string name="replay_habits_middle"> dari </string>
     <string name="replay_habits_start">Anda menjelajahi </string>
     <string name="replay_hours_across">%1$s jam</string>
@@ -675,7 +679,7 @@
     <string name="webdav_subtitle">Musik di server kamu</string>
     <string name="webdav_not_configured">Hubungkan server di Sumber</string>
     <string name="webdav_empty">Tidak ada file audio di server WebDAV. Periksa URL di Setelan.</string>
-    <string name="webdav_description">Arahkan Zenith ke folder musik WebDAV — direktori Musik Nextcloud kamu atau server apa pun yang mendukung WebDAV.</string>
+    <string name="webdav_description">Arahkan brrMusic ke folder musik WebDAV — direktori Musik Nextcloud kamu atau server apa pun yang mendukung WebDAV.</string>
 
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">Putuskan</string>
@@ -692,7 +696,7 @@
     <string name="smb_subtitle">Musik di folder berbagi</string>
     <string name="smb_not_configured">Hubungkan folder berbagi di Sumber</string>
     <string name="smb_empty">Tidak ada file audio di folder berbagi SMB. Periksa server di Sumber.</string>
-    <string name="smb_description">Arahkan Zenith ke folder musik bersama — NAS atau folder berbagi Windows lewat SMB.</string>
+    <string name="smb_description">Arahkan brrMusic ke folder musik bersama — NAS atau folder berbagi Windows lewat SMB.</string>
     <string name="smb_server_hint">nas.local or 192.168.1.10:4445</string>
     <string name="smb_share_hint">Nama share, mis. Music</string>
     <string name="smb_folder_hint">Folder (opsional)</string>
@@ -736,7 +740,6 @@
         <item quantity="other">%1$d bulan mendengarkan</item>
     </plurals>
     <string name="no_local_albums">Belum ada yang termasuk album atau playlist di sini. Unduh album atau playlist lengkap dan akan muncul di sini.</string>
-    <string name="play_your_replay">Putar Replay Anda</string>
     <string name="replay_minutes_amount">%1$s menit</string>
     <string name="replay_head_since">Anda telah mendengarkan lebih dari %1$s sejak %2$s.</string>
     <string name="replay_head_in">Anda telah mendengarkan lebih dari %1$s pada %2$s.</string>
@@ -744,10 +747,11 @@
     <string name="replay_section_artists">Artis teratas Anda · %1$s</string>
     <string name="replay_section_songs">Lagu teratas Anda · %1$s</string>
     <string name="replay_section_albums">Album teratas Anda · %1$s</string>
-    <string name="counted_on_device_with_zenith">Dihitung di perangkat ini dengan Zenith</string>
+    <string name="counted_on_device_with_zenith">Dihitung di perangkat ini dengan brrMusic</string>
     <string name="this_month">Bulan ini</string>
     <string name="this_year">Tahun ini</string>
     <string name="all_time">Sepanjang waktu</string>
+    <string name="replay_preparing_audio">Menyiapkan Replay…</string>
 
     <!-- Listen together -->
     <string name="listen_together">Dengar bersama</string>
@@ -781,7 +785,7 @@
     <string name="listen_together_code">Kode pesta</string>
     <string name="listen_together_code_footer">Bacakan atau kirimkan. Huruf O dan I tidak dipakai, jadi “o” selalu berarti nol.</string>
     <string name="copy_code">Salin kode</string>
-    <string name="listen_together_share_text">Dengarkan bareng aku di Zenith — kode pesta %1$s</string>
+    <string name="listen_together_share_text">Dengarkan bareng aku di brrMusic — kode pesta %1$s</string>
     <string name="listen_together_now_playing">Sedang diputar</string>
     <string name="listen_together_nothing_playing">Belum ada yang diputar</string>
     <string name="listen_together_listening">Mendengarkan · %1$d dari %2$d</string>
@@ -818,7 +822,7 @@
     <string name="listen_together_custom_server_dialog_message">Pesta ini di-host di server eksternal:\n\n%1$s\n\nMau mengganti server pesta dan ikut pesta %2$s?</string>
     <string name="listen_together_custom_server_switch_and_join">Ganti &amp; Ikut</string>
     <string name="listen_together_official_server_dialog_title">Beralih ke server resmi?</string>
-    <string name="listen_together_official_server_dialog_message">Pesta ini di-host di server resmi Zenith.\n\nMau kembali ke server resmi dan ikut pesta %1$s?</string>
+    <string name="listen_together_official_server_dialog_message">Pesta ini di-host di server resmi brrMusic.\n\nMau kembali ke server resmi dan ikut pesta %1$s?</string>
 
     <string name="listen_together_ping">%1$d ms</string>
     <string name="listen_together_server_offline_dash">—</string>
@@ -853,7 +857,7 @@
 
     <string name="add_addon">Tambah addon</string>
 
-    <string name="add_addon_detail">Arahkan Zenith ke server addon yang Anda miliki atau bagikan tautan</string>
+    <string name="add_addon_detail">Arahkan brrMusic ke server addon yang Anda miliki atau bagikan tautan</string>
 
     <string name="addon_url_description">Tempel URL addon — direktori utama atau manifest.json.</string>
 
@@ -876,8 +880,35 @@
     <string name="automix_performance">Performa Automix</string>
 
     <string name="automix_performance_subtitle">Mengatur seberapa banyak CPU yang dapat digunakan analisis latar belakang</string>
+    <string name="automix_length">Panjang mix</string>
+    <string name="automix_length_subtitle">Mengatur berapa lama Automix menumpuk dua lagu</string>
+    <string name="automix_length_auto">Otomatis</string>
+    <string name="automix_length_auto_subtitle">Automix memilih panjang untuk tiap pasangan lagu</string>
+    <string name="automix_length_short">8 bar</string>
+    <string name="automix_length_short_subtitle">Campuran lebih rapat sepanjang 8 bar</string>
+    <string name="automix_length_long">16 bar</string>
+    <string name="automix_length_long_subtitle">Campuran panjang dan halus sepanjang 16 bar</string>
+    <string name="automix_style">Gaya mix</string>
+    <string name="automix_style_subtitle">Mengatur cara Automix mencampur dua lagu</string>
+    <string name="automix_style_auto">Otomatis</string>
+    <string name="automix_style_auto_subtitle">Blend beat-match atau filter, dipilih untuk tiap pasangan lagu</string>
+    <string name="automix_style_filter">Sapuan filter</string>
+    <string name="automix_style_filter_subtitle">Lagu keluar menutup di balik filter low-pass</string>
+    <string name="automix_style_crossfade">Crossfade</string>
+    <string name="automix_style_crossfade_subtitle">Fade equal-power biasa, tanpa beat-match</string>
+    <string name="automix_style_blend">Blend</string>
+    <string name="automix_style_blend_subtitle">Blend beat-match dengan pertukaran bass, bila tempo kedua lagu cocok</string>
+    <string name="mix_edit_transition">Edit transisi</string>
+    <string name="mix_edit_transition_hint">Panjang, gaya, dan titik dalam satu halaman</string>
+    <string name="mix_button">Mix</string>
+    <string name="automix_custom_footer">Panjang atau gaya tetap menggantikan loop mix. Pasangan yang tidak muat dengan panjang tetap kembali ke Otomatis.</string>
 
     <string name="automix_performance_warning">Performa lebih tinggi menganalisis lebih cepat tetapi menggunakan lebih banyak baterai.</string>
+    <string name="mix_out_here">Mix keluar di sini</string>
+    <string name="mix_in_here">Mix masuk di sini</string>
+    <string name="mix_point_auto">Otomatis</string>
+    <string name="mix_point_this_song_only">Memakai posisi putar saat ini · hanya lagu ini</string>
+    <string name="mix_points_reset">Atur ulang titik mix</string>
 
     <string name="blur_unfocused_lyrics">Buramkan lirik yang tidak aktif</string>
 
@@ -1001,7 +1032,7 @@
 
     <string name="source_skipped_by_quality">Tidak digunakan pada %1$s · kualitas diatur ke %2$s</string>
 
-    <string name="source_unrecognised">Zenith tidak mengenali tautan tersebut</string>
+    <string name="source_unrecognised">brrMusic tidak mengenali tautan tersebut</string>
 
     <string name="start_radio">Mulai radio</string>
 
@@ -1034,7 +1065,7 @@
 
     <string name="auto_login_title">Masuk ke YouTube di ponsel Anda</string>
 
-    <string name="auto_login_subtitle">Buka Zenith di ponsel untuk masuk</string>
+    <string name="auto_login_subtitle">Buka brrMusic di ponsel untuk masuk</string>
 
     <string name="auto_empty_recents_title">Tidak ada lagu terbaru</string>
 
@@ -1088,7 +1119,7 @@
     <string name="square_video_covers">Sampul video persegi</string>
     <string name="square_video_covers_subtitle">Menampilkan semua music video berbentuk persegi, di daftar, kartu, dan pemutar</string>
 
-    <string name="equalizer_footer">Membentuk suara di dalam Zenith, sebelum sampai ke sistem.</string>
+    <string name="equalizer_footer">Membentuk suara di dalam brrMusic, sebelum sampai ke sistem.</string>
 
     <string name="equalizer_dynamic">Dinamis</string>
 
@@ -1136,7 +1167,7 @@
 
     <string name="system_equalizer_subtitle">Panel bawaan perangkat Anda</string>
 
-    <string name="system_equalizer_footer">Berjalan setelah Zenith, pada seluruh sesi audio. Jika keduanya dipakai, keduanya diterapkan.</string>
+    <string name="system_equalizer_footer">Berjalan setelah brrMusic, pada seluruh sesi audio. Jika keduanya dipakai, keduanya diterapkan.</string>
 
     <string name="eq_preset_flat">Datar</string>
 
@@ -1407,11 +1438,7 @@
     <string name="show_queue_history_subtitle">Menampilkan hingga 25 lagu yang sudah diputar di atas “Sedang diputar” di antrean</string>
     <string name="not_enough_this_week">Putar beberapa lagu lagi minggu ini untuk membuka Replay Anda.</string>
     <string name="replay_this_week">Minggu ini</string>
-    <string name="replay_period_weekly">Mingguan</string>
-    <string name="replay_period_monthly">Bulanan</string>
-    <string name="replay_period_yearly">Tahunan</string>
-    <string name="replay_period_lifetime">Sepanjang masa</string>
-    <string name="onboarding_title">Jutaan lagu, streaming di Zenith</string>
+    <string name="onboarding_title">Jutaan lagu, streaming di brrMusic</string>
     <string name="onboarding_name_prompt">Anda ingin dipanggil apa?</string>
     <string name="onboarding_name_hint">Nama Anda</string>
     <string name="onboarding_name_footer">Teman akan melihatnya saat Anda memakai Dengarkan Bersama. Anda bisa mengubahnya nanti di Pengaturan.</string>
@@ -1480,7 +1507,7 @@
     <string name="glass_preset_import_full">Daftar preset penuh</string>
     <string name="glass_preset_paste">Tempel</string>
     <string name="glass_preset_default">Bawaan</string>
-    <string name="glass_preset_default_subtitle">Tampilan kaca bawaan Zenith</string>
+    <string name="glass_preset_default_subtitle">Tampilan kaca bawaan brrMusic</string>
 
     <string name="glass_section_color">Blur &amp; warna</string>
     <string name="glass_section_refraction">Refraksi (pembiasan cahaya)</string>
@@ -1553,8 +1580,8 @@
     <string name="font_footer">Lama mengembalikan huruf yang lebih tebal dan rapat yang dipakai aplikasi sebelum disamakan dengan Apple Music.</string>
     <string name="bit_perfect_output">Output bit-perfect</string>
     <string name="bit_perfect_bypassed_footer">Output bit-perfect sudah siap, jadi pengaturan yang redup dilewati dan versi Dolby Atmos tidak diminta. Semuanya berfungsi lagi saat DAC dilepas atau mode dimatikan.</string>
-    <string name="bit_perfect_sheet_warning">Mengirim trek ke DAC tanpa perubahan. Equalizer, normalisasi kenyaringan, crossfade, Automix, kecepatan putar, dan volume Zenith dilewati.</string>
-    <string name="bit_perfect_mode_off_subtitle">Audio melewati mixer Android dan efek Zenith.</string>
+    <string name="bit_perfect_sheet_warning">Mengirim trek ke DAC tanpa perubahan. Equalizer, normalisasi kenyaringan, crossfade, Automix, kecepatan putar, dan volume brrMusic dilewati.</string>
+    <string name="bit_perfect_mode_off_subtitle">Audio melewati mixer Android dan efek brrMusic.</string>
     <string name="bit_perfect_mode_usb_android">DAC USB</string>
     <string name="bit_perfect_mode_usb_android_subtitle">Android 14 membuka DAC pada rate dan kedalaman bit masing-masing trek, tanpa mixing atau resampling.</string>
     <string name="bit_perfect_requires_android_14">Memerlukan Android 14 atau lebih baru</string>
@@ -1562,13 +1589,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">Untuk pemutar musik dengan DAC sendiri. Membuka output headphone atau line secara eksklusif pada rate masing-masing trek. Tidak semua perangkat memberikan mode eksklusif.</string>
     <string name="bit_perfect_requires_android_8_1">Memerlukan Android 8.1 atau lebih baru</string>
     <string name="bit_perfect_mode_usb_direct">DAC USB (driver langsung)</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">Zenith mengendalikan DAC sendiri, di versi Android apa pun, dan mengatur volumenya di DAC. Meminta izin USB. Bisa jauh lebih keras daripada output normal.</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">brrMusic mengendalikan DAC sendiri, di versi Android apa pun, dan mengatur volumenya di DAC. Meminta izin USB. Bisa jauh lebih keras daripada output normal.</string>
     <string name="dac_volume">Volume DAC</string>
     <string name="dac_volume_subtitle">Diatur di DAC itu sendiri; musik tidak diskalakan</string>
     <string name="usb_allow_fixed_volume">Izinkan DAC tanpa kontrol volume</string>
     <string name="usb_allow_fixed_volume_subtitle">Jika tidak, DAC seperti itu memutar lewat output normal</string>
     <string name="usb_allow_fixed_volume_confirm_title">Putar pada skala penuh?</string>
-    <string name="usb_allow_fixed_volume_confirm_message">Zenith tidak bisa mengatur volume DAC jenis ini, jadi DAC memutar pada skala penuh dan hanya kenopnya sendiri, jika ada, yang mengatur kenyaringan. Ini bisa sangat keras dan berbahaya dengan headphone sensitif.</string>
+    <string name="usb_allow_fixed_volume_confirm_message">brrMusic tidak bisa mengatur volume DAC jenis ini, jadi DAC memutar pada skala penuh dan hanya kenopnya sendiri, jika ada, yang mengatur kenyaringan. Ini bisa sangat keras dan berbahaya dengan headphone sensitif.</string>
     <string name="convert_for_limited_dac">Konversi untuk DAC spesifikasi rendah</string>
     <string name="convert_for_limited_dac_subtitle">Mengonversi trek di atas batas DAC Anda ke format tertingginya. Trek mungkin lebih lama dimulai dan tidak akan bit-perfect terhadap aslinya.</string>
     <string name="bit_perfect_confirm_title">Aktifkan output bit-perfect?</string>
@@ -1593,4 +1620,53 @@
     <string name="pipeline_pcm_data_rate">Laju data PCM</string>
     <string name="spotify_import_language_preference">Preferensi bahasa</string>
     <string name="spotify_import_language_hint">mis. Punjabi, Marathi, Korea…</string>
+    <string name="choose_profile">Pilih profil</string>
+    <string name="glass_bar_edge_depth">Kedalaman tepi bilah</string>
+    <string name="glass_bar_gap">Jarak pemutar dan tab</string>
+    <string name="glass_bar_inline_gap">Jarak antar item</string>
+    <string name="glass_bar_inline_lift">Offset vertikal</string>
+    <string name="glass_bar_inline_side">Margin samping</string>
+    <string name="glass_bar_label_gap">Jarak ikon ke label</string>
+    <string name="glass_bar_lift">Jarak dari bawah</string>
+    <string name="glass_bar_pill_inset">Inset pilihan</string>
+    <string name="glass_bar_player_art">Ukuran sampul</string>
+    <string name="glass_bar_player_artist">Ukuran teks artis</string>
+    <string name="glass_bar_player_height">Tinggi pemutar</string>
+    <string name="glass_bar_player_title">Ukuran teks judul</string>
+    <string name="glass_bar_reset">Atur ulang ukuran bilah navigasi</string>
+    <string name="glass_bar_side">Margin samping</string>
+    <string name="glass_bar_tab_icon">Ukuran ikon</string>
+    <string name="glass_bar_tab_padding">Padding vertikal tab</string>
+    <string name="glass_footer_bar_collapsed">Baris ringkas yang ditampilkan saat menggulir ke bawah.</string>
+    <string name="glass_footer_bar_size">Ukuran manual bilah navigasi mengambang. Tinggi mengikuti ukuran ikon, padding, dan inset. Satuan dp.</string>
+    <string name="glass_section_bar_collapsed">Bilah navigasi - Ringkas (saat menggulir)</string>
+    <string name="glass_section_bar_player">Bilah navigasi - Pemutar</string>
+    <string name="glass_section_bar_spacing">Bilah navigasi - Jarak dan posisi</string>
+    <string name="glass_section_bar_tabs">Tab navigasi</string>
+    <string name="music_download_folder">Folder unduhan</string>
+    <string name="music_download_saved">Unduhan disimpan</string>
+    <string name="music_folder_access_failed">Tidak dapat mengakses folder brrMusic. Pilih folder yang dapat ditulisi.</string>
+    <string name="music_folder_access_note">Pilih brrMusic atau folder induknya untuk memberi akses. Izin audio seluruh perangkat tidak diperlukan.</string>
+    <string name="music_folder_change">Ubah folder unduhan</string>
+    <string name="music_folder_change_note">Mengubah folder tidak memindahkan file yang ada. Pilih kembali folder asal untuk memulihkan akses.</string>
+    <string name="music_folder_choose">Pilih folder unduhan</string>
+    <string name="music_folder_download_cancelled">Unduhan tidak dimulai. Akses folder diperlukan.</string>
+    <string name="music_folder_managed_in_downloads">Dikelola di pengaturan Unduhan</string>
+    <string name="music_folder_ready">Folder brrMusic terhubung</string>
+    <string name="music_folder_required">Pilih folder untuk brrMusic</string>
+    <string name="music_folder_wait_for_downloads">Tunggu unduhan selesai atau batalkan sebelum mengubah folder.</string>
+    <string name="shelf_charts">Tangga lagu</string>
+    <string name="shelf_for_you">Untuk Anda</string>
+    <string name="shelf_shorts">Video pendek</string>
+    <string name="shelf_similar_to">Mirip dengan %1$s</string>
+    <string name="sort_date_added_oldest">Tanggal ditambahkan (terlama dahulu)</string>
+    <string name="spatial_audio_auto_off">Otomatis · Mati</string>
+    <string name="spatial_audio_auto_on">Otomatis · Nyala</string>
+    <string name="spatial_audio_learning_enabled">Pembelajaran pribadi</string>
+    <string name="spatial_audio_learning_enabled_subtitle">Belajar dari pilihan Nyala atau Mati yang Anda buat untuk setiap lagu. Audio tidak pernah disimpan.</string>
+    <string name="spatial_audio_mode_auto">Otomatis</string>
+    <string name="spatial_audio_mode_off">Mati</string>
+    <string name="spatial_audio_mode_on">Nyala</string>
+    <string name="spatial_audio_phone_speaker">Izinkan di speaker ponsel</string>
+    <string name="spatial_audio_phone_speaker_subtitle">Nonaktif secara bawaan. Headphone dan keluaran audio eksternal tetap dapat digunakan.</string>
 </resources>

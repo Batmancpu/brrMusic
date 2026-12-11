@@ -83,7 +83,7 @@ import okhttp3.Request
 import java.time.Instant
 import java.util.Locale
 
-private const val FALLBACK_REPO = "rezapranata089-bit/Zenith"
+private const val FALLBACK_REPO = "rezapranata089-bit/brrMusic"
 private const val MAX_COMMITS = 30
 
 private val TileShape = RoundedCornerShape(16.dp)
@@ -235,7 +235,7 @@ internal fun AboutContent(version: String) {
         SettingsRow(
             icon = Icons.Rounded.Favorite,
             title = "Forked from BitChord",
-            subtitle = "Zenith is built on BitChord, the open-source music app by kushagrasinghx and its contributors.",
+            subtitle = "brrMusic is built on BitChord, the open-source music app by kushagrasinghx and its contributors.",
             onClick = { context.openAboutLink("https://github.com/kushagrasinghx/BitChord") },
         )
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
@@ -248,7 +248,7 @@ internal fun AboutContent(version: String) {
     }
 
     Text(
-        text = "Zenith wouldn't exist without BitChord. Thank you, kushagrasinghx and every contributor, for the foundation.",
+        text = "brrMusic wouldn't exist without BitChord. Thank you, kushagrasinghx and every contributor, for the foundation.",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,

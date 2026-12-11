@@ -38,6 +38,8 @@ class DspChain(
     val loudness: LoudnessProcessor = LoudnessProcessor(),
 ) : FloatAudioProcessor {
 
+    init { spatial.delegatePeakProtection = true }
+
     private var currentSampleRate: Int = 0
     private var processCounter: Long = 0L
 
@@ -82,7 +84,9 @@ class DspChain(
         transition.process(block)
         // The equaliser leaves its overs in place for the stages after it to
         // see; the loudness stage's limiter is what catches whatever survives.
-        loudness.holdLimiter = equalizer.isShaping
+        // Keep final protection active for Spatial Audio and its off ramp,
+        // even with EQ and normalization disabled.
+        loudness.holdLimiter = equalizer.isShaping || spatial.isRenderingWet
         loudness.process(block)
     }
 

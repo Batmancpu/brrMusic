@@ -1,23 +1,38 @@
 package com.music.zenith.data
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
+import androidx.annotation.RequiresApi
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.music.zenith.data.DebugLog as Log
+import androidx.core.content.ContextCompat
 import com.music.zenith.data.model.Song
 import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.download.DownloadStore
 import com.music.zenith.download.Downloads
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 import java.io.File
 import java.util.Locale
+import org.json.JSONObject
 
 object LocalMediaRepository {
 
@@ -58,10 +73,10 @@ object LocalMediaRepository {
      * Framework, so no media permission is needed and nothing outside the
      * granted tree can be reached.
      */
-    private fun scanChosenFolder(context: Context, knownUris: Set<String>): List<Song> {
+    private suspend fun scanChosenFolder(context: Context, knownUris: Set<String>): List<Song> {
         val tree = DownloadStore.destination(context) ?: return emptyList()
         val filterNonMusic = AppSettings.filterNonMusicAudio.value
-        val songs = mutableListOf<Song>()
+        val files = mutableListOf<PendingFile>()
         val knownDocIds = knownUris.mapNotNull { raw ->
             runCatching {
                 val uri = Uri.parse(raw)
@@ -91,14 +106,16 @@ object LocalMediaRepository {
                     } else if (isAudioFileName(name) || mime.startsWith("audio/")) {
                         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, childId).toString()
                         if (uri in knownUris || (tree.authority to childId) in knownDocIds) continue
-                        songs.add(buildSongFromUri(context, uri, name, ScannedTags(null, null, modified, modified)))
+                        files.add(PendingFile(uri, name, ScannedTags(null, null, modified, modified)))
                     }
                 }
             }
         }
 
-        runCatching { walk(DocumentsContract.getDocumentId(tree), 0) }
+        runCatching { walk(DocumentsContract.getTreeDocumentId(tree), 0) }
             .onFailure { Log.w(TAG, "Failed scanning chosen music folder: ${it.message}") }
+        val songs = buildSongs(context, files)
+        saveTagCache(context)
         return songs.sortedBy { it.title.lowercase(Locale.ROOT) }
     }
 
@@ -432,44 +449,132 @@ object LocalMediaRepository {
         fileName: String,
         scanned: ScannedTags? = null,
     ): Song {
-        var title = fileName.substringBeforeLast(".")
-        var artist = "Unknown Artist"
-        var albumName: String? = null
-        var durationText: String? = null
-        var trackNumber: Int? = null
-
-        runCatching {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, Uri.parse(uriStr))
-                val metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                val metaTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-
-                if (!metaTitle.isNullOrBlank()) title = metaTitle
-                if (!metaArtist.isNullOrBlank()) artist = metaArtist
-                albumName = metaAlbum.cleanTag()
-                if (metaDur != null && metaDur > 0) durationText = formatDuration(metaDur)
-                trackNumber = trackNumberFromTag(metaTrack)
-            } finally {
-                retriever.release()
-            }
-        }
+        val modified = scanned?.dateModifiedSeconds
+        val tags = cachedTags(context, uriStr, modified) ?: readTags(context, uriStr, modified)
 
         return Song(
             videoId = uriStr,
-            title = title,
-            artist = artist,
+            title = tags?.title ?: fileName.substringBeforeLast("."),
+            artist = tags?.artist ?: "Unknown Artist",
             thumbnailUrl = scanned?.artworkUrl ?: LocalArtFetcher.trackArtUrl(uriStr),
-            durationText = durationText,
-            albumName = albumName ?: scanned?.albumName,
+            durationText = tags?.durationText,
+            albumName = tags?.albumName ?: scanned?.albumName,
             localUri = uriStr,
             localDateAddedSeconds = scanned?.dateAddedSeconds,
             localDateModifiedSeconds = scanned?.dateModifiedSeconds,
-            trackNumber = trackNumber,
+            trackNumber = tags?.trackNumber,
         )
+    }
+
+    /** File yang sudah ditemukan tetapi tag-nya belum dibaca. */
+    private class PendingFile(val uri: String, val name: String, val scanned: ScannedTags)
+
+    private const val TAG_READ_PARALLELISM = 4
+
+    /** Membaca tag beberapa file sekaligus; urutan hasil sama dengan [files]. */
+    private suspend fun buildSongs(context: Context, files: List<PendingFile>): List<Song> = coroutineScope {
+        val gate = Semaphore(TAG_READ_PARALLELISM)
+        files.map { file ->
+            async(Dispatchers.IO) {
+                gate.withPermit { buildSongFromUri(context, file.uri, file.name, file.scanned) }
+            }
+        }.awaitAll()
+    }
+
+    /** Tag satu file, berlaku selama tanggal ubah file [modified] masih sama. */
+    private class FileTags(
+        val modified: Long,
+        val title: String?,
+        val artist: String?,
+        val albumName: String?,
+        val durationText: String?,
+        val trackNumber: Int?,
+    )
+
+    private const val TAG_CACHE_FILE = "local_tags_v1.json"
+    private val tagCache = java.util.concurrent.ConcurrentHashMap<String, FileTags>()
+    private var tagCacheLoaded = false
+
+    @Volatile
+    private var tagCacheDirty = false
+
+    private fun cachedTags(context: Context, uriStr: String, modified: Long?): FileTags? {
+        if (modified == null) return null
+        loadTagCache(context)
+        return tagCache[uriStr]?.takeIf { it.modified == modified }
+    }
+
+    /** Membuka file untuk membaca tag; hasilnya disimpan bila tanggal ubahnya diketahui. */
+    private fun readTags(context: Context, uriStr: String, modified: Long?): FileTags? = runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, Uri.parse(uriStr))
+            fun meta(key: Int) = retriever.extractMetadata(key)
+            FileTags(
+                modified = modified ?: 0L,
+                title = meta(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() },
+                artist = meta(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() },
+                albumName = meta(MediaMetadataRetriever.METADATA_KEY_ALBUM).cleanTag(),
+                durationText = meta(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    ?.takeIf { it > 0 }
+                    ?.let { formatDuration(it) },
+                trackNumber = trackNumberFromTag(meta(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)),
+            )
+        } finally {
+            retriever.release()
+        }
+    }.getOrNull()?.also {
+        if (modified != null) {
+            tagCache[uriStr] = it
+            tagCacheDirty = true
+        }
+    }
+
+    @Synchronized
+    private fun loadTagCache(context: Context) {
+        if (tagCacheLoaded) return
+        tagCacheLoaded = true
+        runCatching {
+            val file = File(context.cacheDir, TAG_CACHE_FILE)
+            if (!file.exists()) return@runCatching
+            val root = JSONObject(file.readText())
+            root.keys().forEach { uri ->
+                val item = root.getJSONObject(uri)
+                tagCache[uri] = FileTags(
+                    modified = item.getLong("m"),
+                    title = item.optString("t").ifEmpty { null },
+                    artist = item.optString("a").ifEmpty { null },
+                    albumName = item.optString("al").ifEmpty { null },
+                    durationText = item.optString("d").ifEmpty { null },
+                    trackNumber = item.optInt("n").takeIf { it > 0 },
+                )
+            }
+        }.onFailure { Log.w(TAG, "Failed reading local tag cache: ${it.message}") }
+    }
+
+    @Synchronized
+    private fun saveTagCache(context: Context) {
+        if (!tagCacheDirty) return
+        tagCacheDirty = false
+        runCatching {
+            val root = JSONObject()
+            tagCache.forEach { (uri, tags) ->
+                root.put(
+                    uri,
+                    JSONObject()
+                        .put("m", tags.modified)
+                        .putOpt("t", tags.title)
+                        .putOpt("a", tags.artist)
+                        .putOpt("al", tags.albumName)
+                        .putOpt("d", tags.durationText)
+                        .putOpt("n", tags.trackNumber),
+                )
+            }
+            val file = File(context.cacheDir, TAG_CACHE_FILE)
+            val temp = File(context.cacheDir, "$TAG_CACHE_FILE.tmp")
+            temp.writeText(root.toString())
+            temp.renameTo(file)
+        }.onFailure { Log.w(TAG, "Failed saving local tag cache: ${it.message}") }
     }
 
     /**

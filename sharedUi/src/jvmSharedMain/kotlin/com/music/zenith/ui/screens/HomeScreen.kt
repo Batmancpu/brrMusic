@@ -1199,11 +1199,11 @@ private fun HomeTitle(title: String, hideBranding: Boolean, modifier: Modifier =
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         } else {
-            Wordmark(
-                logoHeight = logoHeight,
-                fontSize = style.fontSize * MUSIC_TO_FONT,
+            Text(
+                text = "Music",
+                style = style,
                 color = MaterialTheme.colorScheme.onBackground,
-                gap = 2.dp,
+                maxLines = 1,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
         }

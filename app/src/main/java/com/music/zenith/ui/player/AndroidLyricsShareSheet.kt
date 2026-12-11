@@ -402,7 +402,7 @@ internal fun AndroidLyricsShareSheet(
  * prefix so a saved card in the pictures folder says which feature produced it.
  */
 private const val LYRICS_FILE_NAME = "lyrics.png"
-private const val LYRICS_FILE_PREFIX = "zenith-lyrics"
+private const val LYRICS_FILE_PREFIX = "lyrics"
 
 /** What the card sits on: the cover's own backdrop, or the song's animated cover (a video). */
 private enum class ShareBackground(@param:StringRes val label: Int) {

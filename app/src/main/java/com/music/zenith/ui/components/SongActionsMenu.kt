@@ -68,6 +68,9 @@ import com.music.zenith.data.webdav.WebDavUploads
 import com.music.zenith.download.DownloadState
 import com.music.zenith.download.Downloads
 import com.music.zenith.playback.SleepTimer
+import com.music.zenith.playback.SpatialAudioDecision
+import com.music.zenith.playback.SpatialAudioDecisionReason
+import com.music.zenith.playback.SpatialAudioPreference
 import com.music.zenith.ui.components.thumbnailBorder
 import com.music.zenith.ui.theme.ArtworkPalette
 import kotlinx.coroutines.delay
@@ -173,12 +176,17 @@ fun SongActionsMenu(
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
     /**
+     * Membuka editor transisi satu halaman untuk transisi lagu ini ke lagu berikutnya.
+     * Null menyembunyikan barisnya; hanya menu player yang menawarkannya.
+     */
+    onEditTransition: (() -> Unit)? = null,
+    /**
      * Flips spatial audio for the playing track and saves the choice for it.
      * Null hides the row; only the player's menu offers it.
      */
-    onToggleSpatialAudio: (() -> Unit)? = null,
-    /** The track's effective spatial-audio state, so the row offers the opposite. */
-    spatialAudioOn: Boolean = false,
+    onSetSpatialAudioPreference: ((SpatialAudioPreference) -> Unit)? = null,
+    spatialAudioPreference: SpatialAudioPreference = SpatialAudioPreference.AUTO,
+    spatialAudioDecision: SpatialAudioDecision? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -218,6 +226,8 @@ fun SongActionsMenu(
     // rate, save, queue into a playlist, fetch again, or share a link for.
     val isOffline = song.localUri != null
 
+    var spatialPreference by remember(song.videoId) { mutableStateOf(spatialAudioPreference) }
+
     val rows: @Composable ColumnScope.() -> Unit = {
         // Groups are drawn as they turn out to have something in them, and the
         // separator goes *before* a group, never after — so a menu whose last
@@ -227,8 +237,8 @@ fun SongActionsMenu(
         val canRate = isOffline || signedIn
         val shareAction = onShare?.takeIf { !isOffline }
         val hasMore = onRollbackToOriginal != null || onUpgradeQuality != null ||
-            onToggleAudioVersion != null || showSleepTimer || onLyricsOffset != null ||
-            onCopyLog != null || onToggleSpatialAudio != null || onRemoveFromCache != null ||
+            onToggleAudioVersion != null || showSleepTimer || onLyricsOffset != null || onEditTransition != null ||
+            onCopyLog != null || onSetSpatialAudioPreference != null || onRemoveFromCache != null ||
             onRemoveFromHistory != null || (onUploadToWebDav != null && isOffline)
 
         // The second page opens with the way back.
@@ -435,7 +445,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showingMore && (showSleepTimer || onLyricsOffset != null || onCopyLog != null || onToggleSpatialAudio != null)) {
+        if (showingMore && (showSleepTimer || onLyricsOffset != null || onEditTransition != null || onCopyLog != null || onSetSpatialAudioPreference != null)) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -453,19 +463,42 @@ fun SongActionsMenu(
                     accent = palette.accent,
                 ) { pickingSleepTimer = true }
             }
-            // Stays open after a tap: the label flips in place and the change
-            // is audible at once, so the two settings can be compared by ear.
-            onToggleSpatialAudio?.let {
+            // One binary per-track control. Auto is internal policy, never a third toggle.
+            onSetSpatialAudioPreference?.let { setPreference ->
+                val isAutomatic = spatialPreference == SpatialAudioPreference.AUTO &&
+                    (spatialAudioDecision == null || spatialAudioDecision.reason in setOf(
+                        SpatialAudioDecisionReason.AUTO_DEFAULT_ON,
+                        SpatialAudioDecisionReason.AUTO_NO_PROFILE,
+                        SpatialAudioDecisionReason.AUTO_INSUFFICIENT_EVIDENCE,
+                        SpatialAudioDecisionReason.AUTO_LOW_INDEPENDENT_EVIDENCE,
+                        SpatialAudioDecisionReason.AUTO_UNCERTAIN,
+                        SpatialAudioDecisionReason.AUTO_LEARNED_ON,
+                        SpatialAudioDecisionReason.AUTO_LEARNED_OFF,
+                    ))
+                val effectiveOn = when {
+                    spatialPreference == SpatialAudioPreference.FORCE_OFF -> false
+                    spatialAudioDecision != null -> spatialAudioDecision.enabled
+                    else -> true
+                }
+                val greenAutoOn = isAutomatic && effectiveOn
+                val status = when {
+                    isAutomatic && effectiveOn -> R.string.spatial_audio_auto_on
+                    isAutomatic -> R.string.spatial_audio_auto_off
+                    effectiveOn -> R.string.spatial_audio_mode_on
+                    else -> R.string.spatial_audio_mode_off
+                }
                 ActionRow(
                     icon = SfIcons.SurroundSound,
                     label = stringResource(R.string.spatial_audio),
-                    value = stringResource(
-                        if (spatialAudioOn) R.string.spatial_audio_state_on else R.string.spatial_audio_state_off,
-                    ),
-                    tint = if (spatialAudioOn) palette.accent else null,
+                    value = stringResource(status),
+                    tint = if (greenAutoOn) Color(0xFF34C759) else null,
                     description = stringResource(R.string.spatial_audio_this_song_only),
-                    accent = if (spatialAudioOn) palette.accent else palette.onBackgroundVariant,
-                    onClick = it,
+                    accent = if (greenAutoOn) Color(0xFF34C759) else palette.accent,
+                    onClick = {
+                        val nextPreference = if (effectiveOn) SpatialAudioPreference.FORCE_OFF else SpatialAudioPreference.FORCE_ON
+                        setPreference(nextPreference)
+                        spatialPreference = nextPreference
+                    },
                 )
             }
             // Local files and completed downloads use the same player lyric
@@ -477,6 +510,16 @@ fun SongActionsMenu(
                     label = stringResource(R.string.lyrics_offset),
                     accent = palette.accent,
                     onClick = it,
+                )
+            }
+            // Satu halaman untuk seluruh pengaturan transisi lagu ini ke lagu berikutnya.
+            onEditTransition?.let { edit ->
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = stringResource(R.string.mix_edit_transition),
+                    description = stringResource(R.string.mix_edit_transition_hint),
+                    accent = palette.accent,
+                    onClick = edit,
                 )
             }
             // Last: the one row here nobody reaches for by accident.

@@ -41,8 +41,10 @@ buildscript {
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["zenithVersionCode"] = 44
-extra["zenithVersionName"] = "16.1.0"
+extra["zenithVersionCode"] = System.getenv("FC_VERSION_CODE")?.toIntOrNull()
+    ?: error("FC_VERSION_CODE must be set for FC production builds")
+extra["zenithVersionName"] = System.getenv("FC_VERSION_NAME")
+    ?: error("FC_VERSION_NAME must be set for FC production builds")
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",

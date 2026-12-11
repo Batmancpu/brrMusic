@@ -15,19 +15,22 @@ import android.content.pm.PackageManager
  * names so a choice made before the update stays enabled.
  */
 enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val previewRes: Int? = null) {
-    Default("LauncherDefault", R.mipmap.ic_launcher, R.string.app_icon_default),
+    Default("LauncherDefault", R.mipmap.ic_launcher, R.string.app_icon_default, R.drawable.fc_glass_preview_default),
     LiquidGlass(
         "LauncherGlassLight",
         R.mipmap.ic_liquid_glass,
         R.string.app_icon_liquid_glass,
-        R.drawable.ic_zenith_glass_foreground,
+        R.drawable.fc_glass_preview_light,
     ),
     DarkGlass(
         "LauncherDarkGlass",
         R.mipmap.ic_dark_glass,
         R.string.app_icon_dark_glass,
-        R.drawable.ic_zenith_dark_glass_foreground,
-    );
+        R.drawable.fc_glass_preview_dark,
+    ),
+    GoldGlass("LauncherGoldGlass", R.mipmap.ic_gold_glass, R.string.app_icon_gold_glass, R.drawable.fc_glass_preview_gold),
+    RedGlass("LauncherRedGlass", R.mipmap.ic_red_glass, R.string.app_icon_red_glass, R.drawable.fc_glass_preview_red),
+    SilverGlass("LauncherSilverGlass", R.mipmap.ic_silver_glass, R.string.app_icon_silver_glass, R.drawable.fc_glass_preview_silver);
 
     private fun component(context: Context) =
         ComponentName(context.packageName, "com.music.zenith.$alias")

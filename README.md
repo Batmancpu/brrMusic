@@ -30,6 +30,8 @@
 It inherits a capable music experience from [Zenith](https://github.com/rezapranata089-bit/Zenith), which itself builds on [BitChord](https://github.com/kushagrasinghx/BitChord). The sections below put **brrMusic's additions first**, then explain what comes from upstream.
 
 > [!NOTE]
+> **Integration status:** The `integration/clean-upstream` branch is a staged restoration; validation runs do not publish APKs. Installable releases remain on the existing release page until final signed promotion.
+
 > **A deliberately layered fork.** brrMusic's branding, audio integrations and release customizations live under `fc/` and are applied during the Android build. The tracked upstream app sources remain as close to Zenith as possible, helping us adopt fixes without carrying unnecessary long-lived source patches.
 
 ## Our sound
@@ -107,7 +109,7 @@ A calmer identity, from the first frame to the last detail.
 | **Settings and updates** | brrMusic name and version, fork download links and explicit links for upstream attribution. |
 | **Canvas website** | Matching brrMusic identity, a sound-wave emblem and cool-toned dark styling. |
 
-**Glass interactions:** The next branded release includes a limited elastic-touch experiment for controls without existing springs. It automatically retires from subsequent releases after successful publication, keeping upstream glass behavior as the long-term default.
+**Glass interactions:** The one-release elastic-touch experiment is retired (`oneReleaseElastic=false`). Upstream glass interactions remain the default; the integration retains compatible brrMusic player transition timing adjustments.
 
 **Screenshots:** The previous README contained screenshots captured from Zenith. Those legacy screenshots have been removed rather than presented as evidence of the new brrMusic interface. Verified screenshots from an installed release can be added after device testing.
 

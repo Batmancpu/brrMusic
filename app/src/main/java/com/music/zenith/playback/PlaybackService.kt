@@ -706,8 +706,17 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             val window = boundedContextWindow ?: return@launch
             if (snapshot.contextToken != boundedContextToken) return@launch
+            val extended = snapshot.songs.size > window.canonicalSize
             window.extendTo(snapshot.songs.size)
             boundedContextRequest?.let { BoundedContextRequests.publish(it, snapshot) }
+            val exoPlayer = player
+            if (extended && window.isShuffleEnabled && exoPlayer != null) {
+                if (ListenTogether.state.value.inParty || crossfade?.isTransitioning() == true) {
+                    boundedEditState = BoundedQueueEdits.requestRefresh(boundedEditState)
+                } else {
+                    replaceBoundedUpcoming(exoPlayer, window)
+                }
+            }
             player?.let(::saveBoundedContextSnapshot)
             scheduleBoundedContextTopUp()
         }
@@ -2045,6 +2054,11 @@ class PlaybackService : MediaLibraryService() {
             loopRegion = { item, durationMs, from, to, rate ->
                 item.localConfiguration?.uri?.let { uri ->
                     trackAnalyzer.loopRegion(item.mediaId, uri, durationMs / 1000.0, from, to, rate)
+                }
+            },
+            previewRegion = { item, durationMs, from, to, rate ->
+                item.localConfiguration?.uri?.let { uri ->
+                    trackAnalyzer.previewRegion(item.mediaId, uri, durationMs / 1000.0, from, to, rate)
                 }
             },
             syncedLines = ::loopMixLyrics,
@@ -3497,16 +3511,33 @@ class PlaybackService : MediaLibraryService() {
         filter: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         ownsSession: Boolean,
-    ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
-        .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
-        .setLoadControl(farBufferingLoadControl())
-        .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
-        .setHandleAudioBecomingNoisy(ownsSession)
-        // Back restarts the track once you're this far into it; only a
-        // press before that steps to the previous one.
-        .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
-        .build()
+    ): ExoPlayer {
+        spatial.onProfileReady = { trackId, title, artist, profile ->
+            scope.launch(Dispatchers.IO) {
+                AppSettings.setSpatialAudioProfile(trackId, title, artist, profile)
+            }
+        }
+        val built = ExoPlayer.Builder(this)
+            .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
+            .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
+            .setLoadControl(farBufferingLoadControl())
+            .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
+            .setHandleAudioBecomingNoisy(ownsSession)
+            .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
+            .build()
+        built.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val song = mediaItem?.toSong()
+                val trackId = mediaItem?.mediaId?.takeIf { it.isNotBlank() }
+                    ?: song?.videoId?.takeIf { it.isNotBlank() }
+                val atmos = trackId?.let { NerdStats.declaredFormat(it)?.isDolbyAtmos == true } == true
+                val profiled = trackId?.let { AppSettings.spatialAudioRecords.value[it]?.profile?.isUsable == true } == true
+                spatial.setTrackContext(trackId, song?.title, song?.artist, allowProfile = !atmos && !profiled)
+                applySpatialAudioEnabled(trackId)
+            }
+        })
+        return built
+    }
 
     /**
      * Moves the session onto the player the crossfade has just started the
@@ -4297,8 +4328,9 @@ class PlaybackService : MediaLibraryService() {
         if (scheme != "file" && scheme != "content") return false
         val mediaId = item.mediaId
 
+        // A revoked tree grant is not proof that the download was deleted.
         if (uri != null && com.music.zenith.download.DownloadStore.hasLostFolderGrant(this, uri)) {
-            TrackLog.w("Zenith", "Download folder access was lost; keeping the download record", about = mediaId)
+            TrackLog.w("Zenith", "Download folder permission required; retaining the saved record", about = mediaId)
             return false
         }
         Downloads.forgetMissing(mediaId)
@@ -6803,6 +6835,7 @@ class PlaybackService : MediaLibraryService() {
         // So whatever read-ahead writes for these can be named in the Cached
         // songs folder; its own requests carry nothing but an id.
         AudioCache.noteSongs(upcomingSongs)
+        prefetchNextCanvas(upcomingSongs.firstOrNull())
         val request = upcomingSongs.map { it.videoId }
         if (request == preferredPrefetchRequest) return
         preferredPrefetchRequest = request
@@ -6822,6 +6855,32 @@ class PlaybackService : MediaLibraryService() {
         }
 
         warm(upcomingSongs)
+    }
+
+    private var nextCanvasJob: Job? = null
+    private var nextCanvasFor: String? = null
+
+    /**
+     * Apple Music membawa URL video dan preview frame di metadata lagu, jadi lagu berikutnya
+     * langsung menampilkan videonya. Di sini canvas dicari lewat provider, jadi pencarian
+     * lagu berikutnya dijalankan selagi lagu sekarang diputar. Saat lagu berganti,
+     * CanvasRepository.cached() sudah menjawab dan klip langsung dimuat, bukan cover statis dulu.
+     */
+    private fun prefetchNextCanvas(song: Song?) {
+        if (song == null || song.videoId == nextCanvasFor) return
+        if (!AppSettings.animatedCanvas.value) return
+        if (AppSettings.meteredConnection.value == true && !AppSettings.canvasOverCellular.value) return
+        nextCanvasFor = song.videoId
+        nextCanvasJob?.cancel()
+        nextCanvasJob = scope.launch {
+            try {
+                CanvasRepository.canvasFor(song)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Dekorasi saja: tidak ketemu itu jawaban yang normal.
+            }
+        }
     }
 
     /** Audio-version lookups running for the music-only setting, by video id. */
@@ -7696,9 +7755,14 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             combine(
-                AppSettings.spatialAudio,
-                AppSettings.spatialAudioByTrack,
-            ) { global, perTrack -> global to perTrack }
+                AppSettings.spatialAudioMode,
+                AppSettings.spatialAudioTrackPreferences,
+                AppSettings.spatialAudioRecords,
+                AppSettings.spatialAudioTrainingExamples,
+            ) { _, _, _, _ -> Unit }
+                .combine(AppSettings.spatialAudioOnPhoneSpeaker) { _, _ -> Unit }
+                .combine(AppSettings.spatialAudioLearningEnabled) { _, _ -> Unit }
+                .combine(AudioOutputStatus.current.map { it.routeKind to it.dspAvailable }.distinctUntilChanged()) { _, _ -> Unit }
                 .collect { applySpatialAudioEnabled() }
         }
         scope.launch {
@@ -7764,19 +7828,46 @@ class PlaybackService : MediaLibraryService() {
         equalizerProcessorB.setTuning(enabled, curve, balance)
     }
 
-    /**
-     * The effective spatial-audio state: the user's toggle, unless the
-     * active player's decoder is currently on a Dolby Atmos (E-AC-3 JOC)
-     * stream, in which case it's forced off. [activeTrackIsDolbyAtmos] only
-     * ever describes the active player — see [formatListener] — so both
-     * processors are kept in lockstep rather than tracking a role swap.
-     */
-    private fun applySpatialAudioEnabled(
-        mediaId: String? = player?.currentMediaItem?.mediaId,
-    ) {
-        val enabled = AppSettings.spatialAudioFor(mediaId) && !activeTrackIsDolbyAtmos
-        spatialAudioProcessorA.enabled = enabled
-        spatialAudioProcessorB.enabled = enabled
+    /** Resolve each player's track, listener feedback, local mix similarity and output safety gates. */
+    private fun applySpatialAudioEnabled(mediaId: String? = player?.currentMediaItem?.mediaId) {
+        val output = AudioOutputStatus.current.value
+        val mode = AppSettings.spatialAudioMode.value
+        val examples = AppSettings.spatialAudioExamples()
+        val allowPhoneSpeaker = AppSettings.spatialAudioOnPhoneSpeaker.value
+        val learningEnabled = AppSettings.spatialAudioLearningEnabled.value
+        fun resolve(processor: SpatialAudioProcessor): SpatialAudioDecision? {
+            if (processor.learningEnabled != learningEnabled) processor.learningEnabled = learningEnabled
+            val trackId = processor.currentTrackId ?: return null
+            val preference = AppSettings.spatialAudioTrackPreferences.value[trackId] ?: SpatialAudioPreference.AUTO
+            val profile = AppSettings.spatialAudioRecords.value[trackId]?.profile
+            val atmos = NerdStats.declaredFormat(trackId)?.isDolbyAtmos == true ||
+                (trackId == player?.currentMediaItem?.mediaId && activeTrackIsDolbyAtmos)
+            if (atmos) processor.setTrackContext(trackId, processor.currentTitle, processor.currentArtist, allowProfile = false)
+            return SpatialAudioLearner.decide(
+                mode = mode, preference = preference, profile = profile, artist = processor.currentArtist,
+                examples = examples, learningEnabled = learningEnabled,
+                isPhoneSpeaker = output.routeKind == AudioRouting.Kind.PHONE,
+                allowOnPhoneSpeaker = allowPhoneSpeaker, isDolbyAtmos = atmos, dspAvailable = output.dspAvailable,
+            )
+        }
+        val decisionA = resolve(spatialAudioProcessorA)
+        val decisionB = resolve(spatialAudioProcessorB)
+        spatialAudioProcessorA.enabled = decisionA?.enabled == true
+        spatialAudioProcessorB.enabled = decisionB?.enabled == true
+        val activeId = player?.currentMediaItem?.mediaId ?: mediaId
+        val activeProcessor = when (activeId) {
+            spatialAudioProcessorA.currentTrackId -> spatialAudioProcessorA
+            spatialAudioProcessorB.currentTrackId -> spatialAudioProcessorB
+            else -> null
+        }
+        AppSettings.spatialAudioCurrentTrackId.value = activeProcessor?.currentTrackId.orEmpty()
+        AppSettings.spatialAudioCurrentTrackTitle.value = activeProcessor?.currentTitle.orEmpty()
+        AppSettings.spatialAudioCurrentTrackArtist.value = activeProcessor?.currentArtist.orEmpty()
+        AppSettings.spatialAudioCurrentDecision.value = when (activeProcessor) {
+            spatialAudioProcessorA -> decisionA
+            spatialAudioProcessorB -> decisionB
+            else -> null
+        }
     }
 
     /**

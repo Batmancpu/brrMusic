@@ -123,14 +123,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.zeux.zenith"
+        applicationId = "com.spotify.music"
         // 26 keeps reach wide; real-time blur (RenderEffect) kicks in on API 31+,
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
         // Native build cache: only when ccache is installed, so builds without it still work.
         externalNativeBuild {
             cmake {
@@ -174,13 +171,28 @@ android {
         buildConfigField("String", "FRAME_A", "\"${signatureKeyParts[0]}\"")
         buildConfigField("String", "FRAME_B", "\"${signatureKeyParts[1]}\"")
         buildConfigField("String", "FRAME_C", "\"${signatureKeyParts[2]}\"")
-        buildConfigField("String", "UPDATE_APK_PREFIX", "\"Zenith-\"")
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"brrMusic-\"")
         buildConfigField("String", "ANALYSIS_API_URL", "\"${analysisApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "ANALYSIS_API_KEY", "\"${analysisApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "UPDATE_REPO", "\"${updateRepo.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
 
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            // Build dev (CI non-rilis) hanya arm64; rilis (tag) membangun semua ABI + universal.
+            if (project.findProperty("arm64Only") == "true") {
+                include("arm64-v8a")
+                isUniversalApk = false
+            } else {
+                include("armeabi-v7a", "arm64-v8a")
+                isUniversalApk = true
+            }
+        }
+    }
 
     externalNativeBuild {
         cmake {
@@ -201,7 +213,8 @@ android {
         }
         create("prod") {
             dimension = "env"
-            // Matches defaultConfig — this is the package already shipped/installed.
+            resValue("string", "app_name", "brrMusic")
+            // FC production label; reversible by fc/branding/config.properties.
         }
     }
 
@@ -357,6 +370,10 @@ val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>
 dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
+    // Private Apple Music blur renderer; absent in public checkouts (see settings.gradle.kts).
+    if (rootProject.findProject(":applemusicblur") != null) {
+        implementation(project(":applemusicblur"))
+    }
 
     // ---- Compose (Material 3) ----
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
