@@ -18,5 +18,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Public upstream compatibility
         run: python3 fc/prepare-public-build.py
+      - name: Integrate folder storage patch
+        run: bash fc/integrate-storage.sh
       - name: Compile clean production baseline
         run: bash ./gradlew :app:compileProdReleaseKotlin --no-daemon --stacktrace
