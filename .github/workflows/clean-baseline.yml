@@ -18,6 +18,29 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Validate release identity against published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fc-validation" "$RUNNER_TEMP/fc-old"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/fc-release.json"
+          python3 fc/release-candidate.py "$RUNNER_TEMP/fc-release.json" "$RUNNER_TEMP/fc-validation/candidate.json"
+          python3 -m unittest discover -s fc -p 'test_upgrade_version.py'
+          tag="$(jq -r .previousTag "$RUNNER_TEMP/fc-validation/candidate.json")"
+          name="$(jq -r .previousAsset "$RUNNER_TEMP/fc-validation/candidate.json")"
+          digest="$(jq -r .previousAssetDigest "$RUNNER_TEMP/fc-validation/candidate.json")"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$RUNNER_TEMP/fc-old"
+          printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/fc-old/$name" | sha256sum -c -
+          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/fc-old/$name" > "$RUNNER_TEMP/fc-old/badging"
+          code="$(jq -r .previousCode "$RUNNER_TEMP/fc-validation/candidate.json")"
+          grep -F "package: name='com.spotify.music' versionCode='$code' versionName='${tag#v}'" "$RUNNER_TEMP/fc-old/badging"
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/fc-old/$name" > "$RUNNER_TEMP/fc-old/cert"
+          actual="$(awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}' "$RUNNER_TEMP/fc-old/cert")"
+          expected="$(tr -d '[:space:]:' < fc/signing-cert-sha256.txt | tr '[:upper:]' '[:lower:]')"
+          [[ "$actual" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
+          echo "Published APK digest, application ID, version and certificate verified"
       - name: Public upstream compatibility
         run: python3 fc/prepare-public-build.py
       - name: Integrate folder storage patch
@@ -40,13 +63,39 @@ jobs:
         run: |
           python3 -m py_compile fc/branding/apply.py fc/branding/makeover.py fc/branding/icons.py fc/branding/glass_once.py
           python3 -m unittest discover -s fc/branding -p 'test_*.py'
+      - name: Preserve existing download records and preferences
+        run: python3 fc/upgrade-compat.py
+      - name: Apply production identity and candidate version
+        run: python3 fc/apply-overlay.py
       - name: Apply brrMusic branding
         run: python3 fc/branding/apply.py
       - name: Apply approved visual makeover
         run: python3 fc/branding/makeover.py
       - name: Respect approved glass configuration
         run: python3 fc/branding/glass_once.py
-      - name: Check integrated audio and storage source
-        run: git diff --check HEAD
+      - name: Capture exact integrated production source
+        run: bash fc/capture-integrated-source.sh "$RUNNER_TEMP/fc-validation"
       - name: Compile integrated production source
-        run: bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest --no-daemon --stacktrace
+        run: bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:processProdReleaseMainManifest --no-daemon --stacktrace
+      - name: Verify merged manifest and source integrity
+        run: |
+          python3 fc/verify-upgrade-manifest.py
+          git diff --exit-code
+          test "$(git write-tree)" = "$(sed -n 's/^tree=//p' "$RUNNER_TEMP/fc-validation/source.properties")"
+      - name: Verify existing signing key after Gradle
+        env:
+          FC_SIGNING_KEY_PASSWORD: ${{ secrets.FC_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$FC_SIGNING_KEY_PASSWORD"
+          test -f fc/signing-key.p12
+          expected="$(tr -d '[:space:]:' < fc/signing-cert-sha256.txt | tr '[:upper:]' '[:lower:]')"
+          actual="$(keytool -exportcert -alias fczenith -keystore fc/signing-key.p12 -storetype PKCS12 -storepass:env FC_SIGNING_KEY_PASSWORD | sha256sum | cut -d' ' -f1)"
+          [[ "$actual" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
+          echo "Existing signing key certificate matches the published APK; no key generated"
+      - name: Retain exact validated source (no APK publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: batch-2.6-validated-source
+          path: ${{ runner.temp }}/fc-validation
+          if-no-files-found: error
