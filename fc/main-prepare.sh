@@ -45,7 +45,16 @@ private = "PlayerDeepLink.consume(com.music.zenith.applemusicblur.AppleBlurCore.
 if private in s:
     assert s.count(private) == 1
     p.write_text(s.replace(private, "PlayerDeepLink.consume(intent)"))
-    print("Adapted private-only binding to existing public fallback")
+    print("Adapted private-only intent binding to existing public fallback")
+p = Path("app/src/main/java/com/music/zenith/ui/AndroidAppUiHost.kt")
+s = p.read_text()
+private = "AppleBlurCore.bind(AppSettings.swipeToPlayNext)"
+if private in s:
+    assert s.count(private) == 1
+    import_line = "import com.music.zenith.applemusicblur.AppleBlurCore\n"
+    assert s.count(import_line) == 1
+    p.write_text(s.replace(private, "AppSettings.swipeToPlayNext").replace(import_line, ""))
+    print("Adapted private-only swipe setting binding to existing public fallback")
 PY
 python3 fc/prepare-public-build.py
 git rm -f --ignore-unmatch .github/workflows/build-apk.yml
@@ -67,7 +76,7 @@ for key, value in {"upstreamVersion":parent,"revision":revision,"versionCode":co
     assert count == 1
 p.write_text(s)
 PY
-git add -- app/src/main/java/com/music/zenith/MainActivity.kt settings.gradle.kts fc/version.properties
+git add -- app/src/main/java/com/music/zenith/MainActivity.kt app/src/main/java/com/music/zenith/ui/AndroidAppUiHost.kt settings.gradle.kts fc/version.properties
 python3 fc/check-materialized-source.py
 git diff --cached --check
 git diff --exit-code
