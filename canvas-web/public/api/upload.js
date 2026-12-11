@@ -544,9 +544,15 @@ async function sendPreview(base, common, caption, url) {
       form.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
     }
     form.append("photo", new Blob([png], { type: "image/png" }), "preview.png");
-    const res = await fetch(base + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(8000) });
-    const sent = await res.json();
-    return sent.ok ? sent : null;
+    try {
+      const res = await fetch(base + "/sendPhoto", { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
+      const sent = await res.json();
+      return sent.ok ? sent : null;
+    } catch (error) {
+      // The request already left: Telegram may have posted it even though the
+      // reply timed out. Do not fall back to a second message.
+      return { ok: true };
+    }
   } catch (error) {
     return null;
   }
