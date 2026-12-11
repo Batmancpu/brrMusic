@@ -166,11 +166,12 @@ jobs:
             "https://x-access-token:${MAPPING_PUSH_TOKEN}@github.com/rezapranata089-bit/zenith-applemusicblur.git" \
             mapping-repo
           mkdir -p mapping-repo/mapping
-          cp "$MAPPING_FILE" "mapping-repo/mapping/${VER}.txt"
+          gzip -9 -c "$MAPPING_FILE" > "mapping-repo/mapping/${VER}.txt.gz"
+          ls -lh "mapping-repo/mapping/${VER}.txt.gz"
           cd mapping-repo
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add "mapping/${VER}.txt"
+          git add "mapping/${VER}.txt.gz"
           git commit -m "chore: add mapping for ${VER}" || echo "Tidak ada perubahan untuk di-commit."
           git push
 
