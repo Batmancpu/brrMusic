@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/brrmusic-main-release.yml'
       - 'fc/sync-request.txt'
+      - 'fc/test_upstream*.py'
   workflow_dispatch:
     inputs:
       mode:

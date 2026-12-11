@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 target="$1"
+# Check upstream changes before a merge or conflict resolver can execute them.
+upstream_base="$(git merge-base HEAD "$target")"
+git diff --exit-code "$upstream_base" "$target" -- fc .github ":(exclude).github/workflows/build-apk.yml"
 git merge --no-commit --no-ff "$target" || {
   while IFS= read -r path; do
     case "$path" in
