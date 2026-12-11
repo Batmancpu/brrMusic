@@ -1751,9 +1751,17 @@ object AppSettings {
         squareVideoCovers.value = prefs.getBoolean(KEY_SQUARE_VIDEO_COVERS, true)
         VideoThumbnails.square = squareVideoCovers.value
         stillVideoCovers.value = prefs.getBoolean(KEY_STILL_VIDEO_COVERS, false)
-        homeLayout.value = HomeLayout.decode(prefs.getString(KEY_HOME_LAYOUT, null))
+        homeLayout.value = if (prefs.contains(KEY_HOME_LAYOUT)) {
+            HomeLayout.decode(prefs.getString(KEY_HOME_LAYOUT, null))
+        } else {
+            HomeLayout.DEFAULT_HOME
+        }
         libraryArtistsRow.value = prefs.getBoolean(KEY_LIBRARY_ARTISTS_ROW, false)
-        libraryLayout.value = HomeLayout.decode(prefs.getString(KEY_LIBRARY_LAYOUT, null))
+        libraryLayout.value = if (prefs.contains(KEY_LIBRARY_LAYOUT)) {
+            HomeLayout.decode(prefs.getString(KEY_LIBRARY_LAYOUT, null))
+        } else {
+            HomeLayout.DEFAULT_LIBRARY
+        }
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassOutsideNavBar.value = prefs.getBoolean(KEY_GLASS_OUTSIDE_NAV_BAR, false)
