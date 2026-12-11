@@ -157,7 +157,7 @@ jobs:
       - name: Push mapping.txt to private module
         if: ${{ env.MAPPING_PUSH_TOKEN != '' }}
         run: |
-          MAPPING_FILE="app/build/outputs/mapping/prod/release/mapping.txt"
+          MAPPING_FILE="app/build/outputs/mapping/prodRelease/mapping.txt"
           if [ ! -f "$MAPPING_FILE" ]; then
             echo "Tidak ada mapping.txt, lewati."
             exit 0
@@ -179,7 +179,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mapping-${{ env.VER }}
-          path: app/build/outputs/mapping/prod/release/mapping.txt
+          path: app/build/outputs/mapping/prodRelease/mapping.txt
           if-no-files-found: warn
           retention-days: 365
 
