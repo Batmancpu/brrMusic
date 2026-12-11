@@ -87,7 +87,6 @@ import com.music.zenith.ui.components.PAGE_GUTTER
 import com.music.zenith.ui.components.ROW_DIVIDER_INSET
 import com.music.zenith.ui.components.SearchPlayingBars
 import com.music.zenith.ui.components.SongRow
-import com.music.zenith.ui.components.DownloadFolderAccessRow
 import com.music.zenith.ui.components.longPressMenuClickable
 import com.music.zenith.ui.components.rememberRemoteArtworkUrl
 import com.music.zenith.ui.components.thumbnailBorder
@@ -148,9 +147,6 @@ class LocalFolder(
     val playlists: List<LocalGroup> = emptyList(),
     /** Puts "New playlist" at the head of the Playlists tab. */
     val onCreatePlaylist: (() -> Unit)? = null,
-    val folderReady: Boolean = false,
-    val folderChangeEnabled: Boolean = true,
-    val onChooseFolder: (() -> Unit)? = null,
 )
 
 enum class LocalFolderTab {
@@ -275,11 +271,6 @@ internal fun LazyListScope.localFolderItems(
     afterFlight: Boolean = false,
 ) {
     val tabs = folder.tabs
-    folder.onChooseFolder?.let { choose ->
-        item(key = "folder-access") {
-            DownloadFolderAccessRow(folder.folderReady, folder.folderChangeEnabled, choose)
-        }
-    }
     item(key = "folder-tabs") {
         SegmentedControl(
             options = tabs.map { it.label() },
@@ -308,7 +299,6 @@ internal fun LazyListScope.localFolderItems(
         else -> groups.isEmpty()
     }
     if (empty) {
-        if (folder.onChooseFolder != null && !folder.folderReady && query.isBlank()) return
         item(key = "folder-empty") {
             MessageState(
                 if (query.isNotBlank()) {

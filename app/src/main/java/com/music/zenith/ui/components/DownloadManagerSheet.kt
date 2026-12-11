@@ -197,34 +197,11 @@ fun TopBarDownloadButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * @param onCleared leaves the page once its list has been cleared, there being
  *   nothing left on it to read.
  */
-/** Shared folder access control for the local library and the download queue. */
-@Composable
-internal fun DownloadFolderAccessRow(ready: Boolean, enabled: Boolean, onChoose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Text(
-            stringResource(if (ready) R.string.music_folder_ready else R.string.music_folder_required),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(if (!enabled) R.string.music_folder_wait_for_downloads else if (ready)
-                R.string.music_folder_change_note else R.string.music_folder_access_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(onClick = onChoose, enabled = enabled) {
-            Text(stringResource(if (ready) R.string.music_folder_change else R.string.music_folder_choose))
-        }
-    }
-}
-
 @Composable
 fun DownloadManagerPage(
     onCleared: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    folderReady: Boolean,
-    onChooseFolder: () -> Unit,
-    onRetrySong: (com.music.zenith.data.model.Song, String?) -> Unit,
 ) {
     val context = LocalContext.current
     val session by DownloadSession.state.collectAsStateWithLifecycle()
@@ -239,9 +216,6 @@ fun DownloadManagerPage(
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
     ) {
-        item(key = "folder-access") {
-            DownloadFolderAccessRow(folderReady, !session.busy, onChooseFolder)
-        }
         item(key = "header") {
             Column(Modifier.fillMaxWidth()) {
                 Row(
@@ -318,7 +292,7 @@ fun DownloadManagerPage(
                     if (item.videoId == AutomixModels.SESSION_ID) {
                         AutomixModels.start(context)
                     } else {
-                        onRetrySong(item.song, item.from)
+                        Downloads.enqueue(context, item.song, item.from)
                     }
                 },
             )
@@ -430,7 +404,7 @@ private fun DownloadManagerRow(
                     if (item.videoId == AutomixModels.SESSION_ID) {
                         "Ready to use"
                     } else {
-                        stringResource(R.string.music_download_saved)
+                        stringResource(R.string.saved_to_zenith_folder)
                     },
                 )
                 is DownloadProgress.Failed ->
