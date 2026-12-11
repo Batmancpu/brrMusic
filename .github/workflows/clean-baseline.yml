@@ -34,6 +34,18 @@ jobs:
         run: python3 fc/spatial-audio/refinement/apply.py
       - name: Apply forced headphone surround
         run: python3 fc/spatial-audio/headphone-force/apply.py
+      - name: Install branding image dependency
+        run: python3 -m pip install Pillow
+      - name: Validate approved branding overlays
+        run: |
+          python3 -m py_compile fc/branding/apply.py fc/branding/makeover.py fc/branding/icons.py fc/branding/glass_once.py
+          python3 -m unittest discover -s fc/branding -p 'test_*.py'
+      - name: Apply brrMusic branding
+        run: python3 fc/branding/apply.py
+      - name: Apply approved visual makeover
+        run: python3 fc/branding/makeover.py
+      - name: Respect approved glass configuration
+        run: python3 fc/branding/glass_once.py
       - name: Check integrated audio and storage source
         run: git diff --check HEAD
       - name: Compile integrated production source

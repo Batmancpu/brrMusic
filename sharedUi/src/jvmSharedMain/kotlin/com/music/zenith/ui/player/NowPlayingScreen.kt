@@ -644,10 +644,10 @@ private var lastHeroSettled = false
  * the artwork arrives at the mini player: it is fully faded with this share of
  * the way still to go.
  */
-private const val DOCK_FADE_LEAD = 0.15f
+private const val DOCK_FADE_LEAD = 0.05f
 
 /** How far open the player is when the rest of it (title, controls) is fully solid. */
-private const val DOCK_FADE_FULL = 0.6f
+private const val DOCK_FADE_FULL = 0.45f
 
 /** The least the faded player is drawn at while docking — see the player's fade. */
 private const val DOCK_FADE_FLOOR = 1f / 255f
@@ -811,12 +811,12 @@ private const val DOCK_TITLE_SOLID_SPAN = 0.15f
  * plain thumbnail the mini player's cover shows, and how much of the trip the
  * dissolve takes. Whole thumbnail by the time the cover is reached.
  */
-private const val DOCK_ART_SWAP_FROM = 0.15f
-private const val DOCK_ART_SWAP_SPAN = 0.15f
+private const val DOCK_ART_SWAP_FROM = 0.08f
+private const val DOCK_ART_SWAP_SPAN = 0.08f
 
 /** Arah membuka (mini ke big): thumbnail cepat berganti ke frame canvas selagi cover masih kecil. */
-private const val DOCK_ART_SWAP_OPEN_FROM = 0.2f
-private const val DOCK_ART_SWAP_OPEN_SPAN = 0.2f
+private const val DOCK_ART_SWAP_OPEN_FROM = 0.1f
+private const val DOCK_ART_SWAP_OPEN_SPAN = 0.1f
 
 /**
  * What one frame of docking into the mini player worked out — see
@@ -5348,7 +5348,7 @@ fun NowPlayingScreen(
                                 )
                                 val openNow = dockCardEase(dock.openFraction())
                                 val leftMargin = (kept.left - (panel.left - boxLeftPx)).coerceAtLeast(0f)
-                                leftMargin * dockSmooth(openNow / 0.15f) *
+                                leftMargin * dockSmooth(dock.openFraction() / 0.04f) *
                                     (1f - dockSmooth((openNow - 0.75f) / 0.25f))
                             }
                             val minTop = bannerTopPx.toFloat() + topMargin
