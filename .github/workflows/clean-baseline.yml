@@ -24,5 +24,17 @@ jobs:
         run: bash fc/integrate-storage.sh
       - name: Apply core Spatial Audio
         run: python3 fc/spatial-audio/apply.py
+      - name: Validate advanced Spatial Audio overlays
+        run: |
+          python3 -m py_compile fc/spatial-audio/experimental/apply.py fc/spatial-audio/refinement/apply.py fc/spatial-audio/headphone-force/apply.py
+          python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
+      - name: Apply experimental Spatial Audio
+        run: python3 fc/spatial-audio/experimental/apply.py
+      - name: Apply DSP refinement
+        run: python3 fc/spatial-audio/refinement/apply.py
+      - name: Apply forced headphone surround
+        run: python3 fc/spatial-audio/headphone-force/apply.py
+      - name: Check integrated audio and storage source
+        run: git diff --check HEAD
       - name: Compile integrated production source
         run: bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest --no-daemon --stacktrace
