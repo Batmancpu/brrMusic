@@ -40,3 +40,22 @@ for relative, anchors in {
         if anchor not in content:
             raise SystemExit(f"Upgrade identity missing in {relative}: {anchor}")
 print("Existing preferences, download records and folder URI identity preserved; playback grant guard applied.")
+
+# The single-folder storage patch removes the app's own declarations. Explicit
+# manifest-merger removal markers also suppress permissions from dependencies.
+manifest = Path("app/src/main/AndroidManifest.xml")
+source = manifest.read_text()
+anchor = '    <uses-permission android:name="android.permission.INTERNET" />'
+if source.count(anchor) != 1 or 'xmlns:tools="http://schemas.android.com/tools"' not in source:
+    raise SystemExit("Manifest permissions anchor changed; review storage integration")
+blocked = (
+    "READ_MEDIA_AUDIO", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
+    "MANAGE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO",
+    "READ_MEDIA_VISUAL_USER_SELECTED",
+)
+markers = "\n".join(
+    f'    <{kind} android:name="android.permission.{permission}" tools:node="remove" />'
+    for permission in blocked for kind in ("uses-permission", "uses-permission-sdk-23")
+)
+manifest.write_text(source.replace(anchor, anchor + "\n\n    <!-- SAF only; forbid library-added broad storage permissions. -->\n" + markers, 1))
+print("Explicit manifest merger removal markers installed for broad storage permissions.")
