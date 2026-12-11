@@ -30,9 +30,9 @@
 It inherits a capable music experience from [Zenith](https://github.com/rezapranata089-bit/Zenith), which itself builds on [BitChord](https://github.com/kushagrasinghx/BitChord). The sections below put **brrMusic's additions first**, then explain what comes from upstream.
 
 > [!NOTE]
-> **Integration status:** The `integration/clean-upstream` branch is a staged restoration; validation runs do not publish APKs. Installable releases remain on the existing release page until final signed promotion.
+> **Source and releases:** `main` is the permanent source of truth, including the materialized brrMusic customizations. Releases are signed and validated by the main update workflow.
 
-> **A deliberately layered fork.** brrMusic's branding, audio integrations and release customizations live under `fc/` and are applied during the Android build. The tracked upstream app sources remain as close to Zenith as possible, helping us adopt fixes without carrying unnecessary long-lived source patches.
+> **A deliberately layered fork.** brrMusic's branding, audio integrations and release customizations are materialized in the tracked source; the original integration scripts remain under `fc/` as provenance. Upstream changes are merged and validated before promotion.
 
 ## Our sound
 
@@ -144,7 +144,7 @@ Our release process follows Zenith's upstream code while retaining the **brrMusi
 - **Conservative failure behavior.** An unresolved upstream conflict or incompatible overlay blocks a release rather than silently shipping a partially adapted build.
 - **Reversible experiments.** The two optional audio layers can be disabled independently without renaming the Android package or changing its signing key.
 
-For implementation details, see [fork integration notes](fc/README.md), [spatial audio design](fc/spatial-audio/README.md) and [GitHub Actions](.github/workflows/fc-sync-release.yml).
+For implementation details, see [fork integration notes](fc/README.md), [spatial audio design](fc/spatial-audio/README.md) and [GitHub Actions](.github/workflows/brrmusic-main-release.yml).
 
 ## The road ahead
 
@@ -175,7 +175,7 @@ fc/
 .github/workflows/      Validation, upstream sync and publishing
 ```
 
-To inspect or build from source, see the [repository files](https://github.com/Batmancpu/brrMusic), [integration notes](fc/README.md) and [Android build workflow](.github/workflows/build-apk.yml). Problems and feature proposals belong in [Issues](https://github.com/Batmancpu/brrMusic/issues).
+To inspect or build from source, see the [repository files](https://github.com/Batmancpu/brrMusic), [integration notes](fc/README.md) and [Android build workflow](.github/workflows/brrmusic-main-release.yml). Problems and feature proposals belong in [Issues](https://github.com/Batmancpu/brrMusic/issues).
 
 > [!WARNING]
 > brrMusic is a third-party client and is **not affiliated with or endorsed by** Google, YouTube, YouTube Music, Spotify, Dolby, OPPO or OnePlus. External services may change their interfaces or terms. Respect copyright, applicable platform terms and local law.

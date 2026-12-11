@@ -1,0 +1,153 @@
+name: brrMusic — upstream main release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: brrmusic-main-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'Batmancpu/brrMusic' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      changed: ${{ steps.prepare.outputs.changed }}
+      version: ${{ steps.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Integrate upstream into a local candidate
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash fc/main-prepare.sh
+      - uses: actions/setup-java@v4
+        if: steps.prepare.outputs.changed == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Ensure Android native build tools
+        if: steps.prepare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          sdkm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -d "$ANDROID_HOME/ndk/27.0.12077973" || ! -d "$ANDROID_HOME/cmake/3.22.1" ]]; then
+            yes | "$sdkm" --licenses >/dev/null || true
+            "$sdkm" "ndk;27.0.12077973" "cmake;3.22.1"
+          fi
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.prepare.outputs.changed == 'true'
+      - name: Verify actual previous signed APK
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash fc/main-verify-previous.sh
+      - name: Compile, test and assemble universal production APK
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          CANVAS_SECRET: ${{ secrets.CANVAS_SECRET }}
+          DEBUG_SECRET: ${{ secrets.DEBUG_SECRET }}
+          SIGNATURE_API_KEY: ${{ secrets.SIGNATURE_API_KEY }}
+          ANALYSIS_API_URL: ${{ secrets.ANALYSIS_API_URL }}
+          ANALYSIS_API_KEY: ${{ secrets.ANALYSIS_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install Pillow
+          python3 -m unittest discover -s fc/branding -p 'test_*.py'
+          python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
+          bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:assembleProdRelease --no-daemon --build-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          python3 fc/verify-upgrade-manifest.py
+          git diff --exit-code
+          git diff --cached --exit-code
+          test "$(git rev-parse HEAD^{tree})" = "$(jq -r .tree "$RUNNER_TEMP/fc-candidate/candidate.json")"
+          python3 - <<'PY'
+          from pathlib import Path
+          files = list(Path("app/build/generated").rglob("BuildConfig.java"))
+          matches = [p for p in files if "prodRelease" in p.parts or ("prod" in p.parts and "release" in p.parts)]
+          assert matches, "No production BuildConfig"
+          for p in matches:
+              s = p.read_text()
+              assert 'APPLICATION_ID = "com.spotify.music"' in s
+              assert 'UPDATE_APK_PREFIX = "brrMusic-"' in s
+              assert 'UPDATE_REPO = "Batmancpu/brrMusic"' in s
+          PY
+      - name: Sign and verify APK
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          FC_SIGNING_KEY_PASSWORD: ${{ secrets.FC_SIGNING_KEY_PASSWORD }}
+        run: bash fc/main-sign.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.changed == 'true'
+        with:
+          name: brrmusic-main-candidate
+          path: ${{ runner.temp }}/fc-candidate
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: brrmusic-main-candidate
+          path: ${{ runner.temp }}/fc-candidate
+      - name: Promote validated source and publish by numeric release ID
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash fc/main-publish.sh
+  archive:
+    needs: publish
+    if: needs.publish.outputs.version == '16.2.9.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Archive reviewed branch tips then remove redundant branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash fc/archive-reviewed-branches.sh
+  notify:
+    needs: [build, publish, archive]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Telegram status without blocking release
+        continue-on-error: true
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
+          BUILD: ${{ needs.build.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          ARCHIVE: ${{ needs.archive.result }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          set -eu
+          if [[ -z "$TG_BOT_TOKEN" || -z "$TG_CHAT_ID" ]]; then exit 0; fi
+          msg="brrMusic main update: build=$BUILD publish=$PUBLISH branch cleanup=$ARCHIVE version=$VERSION https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          args=(--data-urlencode "chat_id=$TG_CHAT_ID" --data-urlencode "text=$msg")
+          if [[ -n "$TG_TOPIC_ID" ]]; then args+=(--data-urlencode "message_thread_id=$TG_TOPIC_ID"); fi
+          curl --silent --show-error --fail --max-time 30 -X POST "https://api.telegram.org/bot$TG_BOT_TOKEN/sendMessage" "${args[@]}" >/dev/null
