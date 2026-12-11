@@ -383,7 +383,9 @@ SPATIAL_METHODS = r'''
     }
 
 '''
-replace_between(APP, "    fun setSpatialAudio(value: Boolean) {\n", "    fun setEqualizerEnabled(value: Boolean) {\n", SPATIAL_METHODS)
+# Preserve upstream mix-transition methods interleaved with the legacy spatial methods.
+replace_between(APP, "    fun setSpatialAudio(value: Boolean) {\n", "    /** Menyimpan titik mix keluar", "")
+replace_between(APP, "    /** Spatial audio for [trackId]: its own saved choice, else the global switch. */\n", "    fun setEqualizerEnabled(value: Boolean) {\n", SPATIAL_METHODS)
 insert_after(
     APP,
     '    private const val KEY_SPATIAL_AUDIO_BY_TRACK = "spatial_audio_by_track"\n',
