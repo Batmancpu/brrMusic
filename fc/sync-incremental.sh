@@ -30,29 +30,21 @@ python3 -m pip install Pillow
 python3 -m unittest discover -s fc/branding -p 'test_*.py'
 python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
 validate() {
-  bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:processProdReleaseMainManifest --build-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+  env -u GH_TOKEN bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:processProdReleaseMainManifest --build-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
   python3 fc/verify-upgrade-manifest.py
   git diff --exit-code
 }
-batches=0
-while IFS=$'\t' read -r target size; do
-  [[ -n "$target" ]] || continue
-  echo "::group::Upstream batch: $size commits to $target"
-  test "$(git rev-list --count "$synced..$target")" = "$size"
-  bash fc/merge-upstream-batch.sh "$target"
-  jq --arg sha "$target" '.synced=$sha' fc/upstream-checkpoint.json > "$out/checkpoint.tmp"
-  mv "$out/checkpoint.tmp" fc/upstream-checkpoint.json
-  git add fc/upstream-checkpoint.json
-  git diff --cached --check
-  validate
-  git commit -m "Sync $size upstream commits through $target (validated)"
-  synced="$target"
-  batches=$((batches+1))
-  echo "::endgroup::"
-done < "$out/plan.tsv"
+bash fc/run-upstream-batches.sh "$out/plan.tsv" "$out/progress.json" "$synced"
+synced="$(jq -r .synced "$out/progress.json")"
+batches="$(jq -r .batches "$out/progress.json")"
+blocked="$(jq -r .blocked "$out/progress.json")"
+printf 'blocked=%s\n' "$blocked" >> "$GITHUB_OUTPUT"
+if [[ "$blocked" == true && ( "$mode" == validate || "$batches" == 0 ) ]]; then
+  echo "No validated progress can be promoted"; exit 1
+fi
 count="$(git rev-list --count "$published..$synced")"
 release=false
-if [[ "$mode" == release || ( "$mode" == auto && "$count" -ge 50 ) ]]; then release=true; fi
+if [[ "$blocked" == false && ( "$mode" == release || ( "$mode" == auto && "$count" -ge 50 ) ) ]]; then release=true; fi
 # sync and validate modes never publish, even above the release threshold.
 if [[ "$mode" == validate ]]; then
   if (( batches == 0 )); then python3 fc/check-materialized-source.py; validate; fi
@@ -64,6 +56,17 @@ if [[ "$release" == false && "$batches" == 0 ]]; then
   echo "No full sync batch or release threshold reached."
   printf 'changed=false\nrelease=false\n' >> "$GITHUB_OUTPUT"
   exit 0
+fi
+if (( batches > 0 )); then
+  prefix="$RUNNER_TEMP/fc-prefix"
+  mkdir -p "$prefix"
+  cp "$out/previous.json" "$prefix/previous.json"
+  prefix_commit="$(git rev-parse HEAD)"
+  prefix_tree="$(git rev-parse HEAD^{tree})"
+  git branch -f fc-candidate "$prefix_commit"
+  git bundle create "$prefix/candidate.bundle" refs/heads/fc-candidate "^$base"
+  jq -nc --arg base "$base" --arg candidate "$prefix_commit" --arg tree "$prefix_tree" --arg upstream "$synced" --arg previous "$previous" --argjson blocked "$blocked" '{base:$base,candidate:$candidate,tree:$tree,upstream:$upstream,previous:$previous,release:false,blocked:$blocked}' > "$prefix/candidate.json"
+  (cd "$prefix" && sha256sum candidate.json candidate.bundle previous.json > SHA256SUMS)
 fi
 stable="$(gh api repos/rezapranata089-bit/Zenith/releases/latest --jq .tag_name)"
 [[ "$stable" =~ ^v[0-9]+(\.[0-9]+)+$ ]]
@@ -106,7 +109,7 @@ git merge-base --is-ancestor "$synced" "$candidate"
 git branch -f fc-candidate "$candidate"
 git bundle create "$out/candidate.bundle" refs/heads/fc-candidate "^$base"
 git bundle verify "$out/candidate.bundle"
-jq -nc --arg base "$base" --arg candidate "$candidate" --arg tree "$tree" --arg upstream "$synced" --arg stable "$stable" --arg previous "$previous" --arg name "$FC_VERSION_NAME" --argjson code "$FC_VERSION_CODE" --argjson oldcode "$oldcode" --argjson count "$count" --argjson batches "$batches" --argjson release "$release" '{base:$base,candidate:$candidate,tree:$tree,upstream:$upstream,stable:$stable,previous:$previous,versionName:$name,versionCode:$code,previousCode:$oldcode,upstreamCount:$count,batches:$batches,release:$release}' > "$out/candidate.json"
+jq -nc --arg base "$base" --arg candidate "$candidate" --arg tree "$tree" --arg upstream "$synced" --arg stable "$stable" --arg previous "$previous" --arg name "$FC_VERSION_NAME" --argjson code "$FC_VERSION_CODE" --argjson oldcode "$oldcode" --argjson count "$count" --argjson batches "$batches" --argjson release "$release" --argjson blocked "$blocked" '{blocked:$blocked,base:$base,candidate:$candidate,tree:$tree,upstream:$upstream,stable:$stable,previous:$previous,versionName:$name,versionCode:$code,previousCode:$oldcode,upstreamCount:$count,batches:$batches,release:$release}' > "$out/candidate.json"
 printf 'FC_VERSION_NAME=%s\nFC_VERSION_CODE=%s\n' "$FC_VERSION_NAME" "$FC_VERSION_CODE" >> "$GITHUB_ENV"
 printf 'changed=true\nrelease=%s\nversion=%s\ncount=%s\nbatches=%s\n' "$release" "$FC_VERSION_NAME" "$count" "$batches" >> "$GITHUB_OUTPUT"
 if [[ "$release" == false ]]; then

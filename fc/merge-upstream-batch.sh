@@ -12,6 +12,9 @@ git merge --no-commit --no-ff "$target" || {
   test -z "$(git diff --name-only --diff-filter=U)"
 }
 test -f "$(git rev-parse --git-path MERGE_HEAD)"
+# Reject changes to fork-owned CI/signing before running merged scripts.
+git diff --cached --exit-code HEAD -- fc .github ":(exclude).github/workflows/build-apk.yml"
+
 python3 - <<'PY'
 from pathlib import Path
 p=Path("app/src/main/java/com/music/zenith/MainActivity.kt")

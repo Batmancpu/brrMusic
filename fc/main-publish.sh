@@ -27,13 +27,16 @@ git fetch origin main
 main="$(git rev-parse origin/main)"
 latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
 [[ "$latest" == "$previous" || "$latest" == "$tag" ]]
-if [[ "$main" == "$base" ]]; then
+[[ "$main" == "$base" || "$main" == "$candidate" ]] || { echo "Main changed during build; refusing to overwrite"; exit 1; }
+pending="refs/tags/pending-release/${PENDING_RUN:-$GITHUB_RUN_ID}"
+existing="$(git ls-remote origin "$pending" | cut -f1)"
+if [[ -z "$existing" ]]; then
+  test "$main" = "$base"
   test "$latest" = "$previous"
-  git push origin "$candidate:refs/heads/main"
-elif [[ "$main" != "$candidate" ]]; then
-  echo "Main changed during build; refusing to overwrite"; exit 1
+  git push origin "$candidate:$pending"
+else
+  test "$existing" = "$candidate"
 fi
-test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$candidate"
 printf '%s\n' "brrMusic $tag — upstream $stable" "" "Includes upstream main at $upstream; retains materialized brrMusic customizations. Same application ID and signing key; versionCode $code; no broad storage permissions." "" "Production tests, universal APK assembly and signature verification passed. Physical-device upgrade and listening tests were not performed." > "$out/notes.md"
 gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$out/releases.json"
 mapfile -t ids < <(jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id' "$out/releases.json")
@@ -58,10 +61,16 @@ for attempt in 1 2 3 4 5; do
   sleep 3
 done
 jq -e --arg name "$name" --arg digest "$digest" '(.assets|length)==1 and ([.assets[]|select(.name==$name and .digest==$digest and .state=="uploaded")]|length)==1' "$out/draft.json"
+if [[ "$main" == "$base" ]]; then
+  test "$latest" = "$previous"
+  git push origin "$candidate:refs/heads/main"
+fi
+test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$candidate"
 if [[ "$(jq -r .draft "$out/draft.json")" == true ]]; then
   gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true --jq '{id,tag_name,draft,html_url}'
 fi
 test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$tag"
 test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$candidate"
+git push --force-with-lease="$pending:$candidate" origin ":$pending"
 echo "Published verified brrMusic $tag from upstream $upstream"
 printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"

@@ -28,6 +28,7 @@ jobs:
       run: ${{ steps.gate.outputs.run }}
       mode: ${{ steps.gate.outputs.mode }}
       head: ${{ steps.gate.outputs.head }}
+      recovery: ${{ steps.gate.outputs.recovery }}
     steps:
       - name: Lightweight upstream count (no checkout or Gradle)
         id: gate
@@ -42,6 +43,13 @@ jobs:
           synced="$(jq -er .synced <<< "$state")"
           released="$(jq -er .released <<< "$state")"
           [[ "$synced" =~ ^[0-9a-f]{40}$ && "$released" =~ ^[0-9a-f]{40}$ ]]
+          pending="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/pending-release/" --jq '.[].ref')"
+          if [[ -n "$pending" ]]; then
+            [[ "$pending" =~ ^refs/tags/pending-release/[0-9]+$ ]]
+            printf 'recovery=%s\nrun=false\nmode=%s\n' "${pending##*/}" "$MODE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "recovery=" >> "$GITHUB_OUTPUT"
           run=false
           if [[ "$MODE" != auto ]]; then
             run=true
@@ -59,20 +67,20 @@ jobs:
             echo "Upstream pending: $ahead; already synced since release: $since"
             if (( ahead >= 5 || ahead + since >= 50 )); then run=true; fi
           fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then MODE=validate; run=true; fi
           printf 'run=%s\nmode=%s\n' "$run" "$MODE" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: github.event_name == 'push'
         with:
           ref: ${{ steps.gate.outputs.head }}
-          sparse-checkout: |
-            fc/upstream_batch_plan.py
-            fc/test_upstream_batch_plan.py
-          sparse-checkout-cone-mode: false
+          sparse-checkout: fc
           fetch-depth: 1
           persist-credentials: false
       - name: Test scheduling and batch boundaries on policy changes
         if: github.event_name == 'push'
-        run: python3 -m unittest discover -s fc -p 'test_upstream_batch_plan.py'
+        run: |
+          python3 -m unittest discover -s fc -p 'test_upstream*.py'
+          for script in fc/*.sh; do bash -n "$script"; done
   build:
     needs: check
     if: needs.check.outputs.run == 'true'
@@ -84,6 +92,8 @@ jobs:
       version: ${{ steps.prepare.outputs.version }}
       count: ${{ steps.prepare.outputs.count }}
       batches: ${{ steps.prepare.outputs.batches }}
+      blocked: ${{ steps.prepare.outputs.blocked }}
+      prefix: ${{ steps.prefix.outputs.exists }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -116,11 +126,18 @@ jobs:
           ANALYSIS_API_URL: ${{ secrets.ANALYSIS_API_URL }}
           ANALYSIS_API_KEY: ${{ secrets.ANALYSIS_API_KEY }}
         run: bash fc/sync-incremental.sh
-      - name: Verify actual previous signed APK
-        if: steps.prepare.outputs.release == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash fc/main-verify-previous.sh
+      - name: Preserve validated prefix for assembly/signing failures
+        id: prefix
+        if: always() && !cancelled()
+        run: |
+          if [[ -f "$RUNNER_TEMP/fc-prefix/SHA256SUMS" ]]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: steps.prefix.outputs.exists == 'true'
+        with:
+          name: brrmusic-validated-prefix
+          path: ${{ runner.temp }}/fc-prefix
+          retention-days: 3
+          if-no-files-found: error
       - name: Compile, test and assemble universal production APK
         if: steps.prepare.outputs.release == 'true'
         env:
@@ -149,11 +166,9 @@ jobs:
               assert 'UPDATE_APK_PREFIX = "brrMusic-"' in s
               assert 'UPDATE_REPO = "Batmancpu/brrMusic"' in s
           PY
-      - name: Sign and verify APK
+      - name: Stage unsigned APK for isolated signing
         if: steps.prepare.outputs.release == 'true'
-        env:
-          FC_SIGNING_KEY_PASSWORD: ${{ secrets.FC_SIGNING_KEY_PASSWORD }}
-        run: bash fc/main-sign.sh
+        run: bash fc/stage-unsigned-apk.sh
       - uses: actions/upload-artifact@v4
         if: steps.prepare.outputs.changed == 'true'
         with:
@@ -161,9 +176,42 @@ jobs:
           path: ${{ runner.temp }}/fc-candidate
           if-no-files-found: error
           retention-days: 3
-  publish:
+  sign:
     needs: [check, build]
-    if: needs.build.outputs.changed == 'true'
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.head }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brrmusic-main-candidate
+          path: ${{ runner.temp }}/fc-candidate
+      - name: Verify previous APK without upstream code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export FC_VERSION_CODE="$(jq -er .versionCode "$RUNNER_TEMP/fc-candidate/candidate.json")"
+          bash fc/main-verify-previous.sh
+      - name: Sign only the verified unsigned artifact
+        env:
+          FC_SIGNING_KEY_PASSWORD: ${{ secrets.FC_SIGNING_KEY_PASSWORD }}
+        run: bash fc/main-sign.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brrmusic-main-signed
+          path: ${{ runner.temp }}/fc-candidate
+          retention-days: 3
+          if-no-files-found: error
+  publish:
+    needs: [check, build, sign]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.changed == 'true' && (needs.build.outputs.release == 'false' || needs.sign.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -178,7 +226,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: brrmusic-main-candidate
+          name: ${{ needs.build.outputs.release == 'true' && 'brrmusic-main-signed' || 'brrmusic-main-candidate' }}
           path: ${{ runner.temp }}/fc-candidate
       - name: Promote validated source and publish by numeric release ID
         id: publish
@@ -190,26 +238,62 @@ jobs:
           else
             bash fc/promote-sync.sh
           fi
-  archive:
-    needs: publish
-    if: needs.publish.outputs.version == '16.2.9.1'
+  preserve-prefix:
+    needs: [check, build, sign]
+    if: ${{ !cancelled() && needs.build.outputs.prefix == 'true' && (needs.build.result == 'failure' || needs.sign.result == 'failure') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.check.outputs.head }}
           fetch-depth: 0
-      - name: Archive reviewed branch tips then remove redundant branches
+      - uses: actions/download-artifact@v4
+        with:
+          name: brrmusic-validated-prefix
+          path: ${{ runner.temp }}/fc-candidate
+      - name: Retain successfully validated source without release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash fc/archive-reviewed-branches.sh
+        run: bash fc/promote-sync.sh
+  recover:
+    needs: check
+    if: needs.check.outputs.recovery != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.head }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: brrmusic-main-signed
+          run-id: ${{ needs.check.outputs.recovery }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/fc-candidate
+      - name: Resume verified signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.check.outputs.recovery }}
+        run: bash fc/recover-pending-release.sh "refs/tags/pending-release/$RUN"
+  report-blocked:
+    needs: [build, publish]
+    if: ${{ always() && needs.build.outputs.blocked == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::Upstream integration blocked; earlier validated batches retained when possible."
+          exit 1
   notify:
-    needs: [check, build, publish, archive]
-    if: ${{ always() && (needs.check.result == 'failure' || needs.build.result == 'failure' || needs.publish.result == 'failure' || needs.archive.result == 'failure' || needs.publish.result == 'success') }}
+    needs: [check, build, sign, publish, recover, preserve-prefix, report-blocked]
+    if: ${{ always() && (needs.check.result == 'failure' || needs.build.result == 'failure' || needs.publish.result == 'failure' || needs.sign.result == 'failure' || needs.recover.result == 'failure' || needs.recover.result == 'success' || needs.report-blocked.result == 'failure' || needs.preserve-prefix.result == 'failure' || needs.publish.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Send Telegram status without blocking release
@@ -220,12 +304,14 @@ jobs:
           TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
           BUILD: ${{ needs.build.result }}
           PUBLISH: ${{ needs.publish.result }}
-          ARCHIVE: ${{ needs.archive.result }}
+          RECOVER: ${{ needs.recover.result }}
+          BLOCKED: ${{ needs.report-blocked.result }}
+          SIGN: ${{ needs.sign.result }}
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
           set -eu
           if [[ -z "$TG_BOT_TOKEN" || -z "$TG_CHAT_ID" ]]; then exit 0; fi
-          msg="brrMusic main update: build=$BUILD publish=$PUBLISH branch cleanup=$ARCHIVE version=$VERSION https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          msg="brrMusic main update: build=$BUILD publish=$PUBLISH sign=$SIGN recovery=$RECOVER blocked=$BLOCKED version=$VERSION https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           args=(--data-urlencode "chat_id=$TG_CHAT_ID" --data-urlencode "text=$msg")
           if [[ -n "$TG_TOPIC_ID" ]]; then args+=(--data-urlencode "message_thread_id=$TG_TOPIC_ID"); fi
           curl --silent --show-error --fail --max-time 30 -X POST "https://api.telegram.org/bot$TG_BOT_TOKEN/sendMessage" "${args[@]}" >/dev/null

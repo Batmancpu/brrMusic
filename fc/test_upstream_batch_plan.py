@@ -44,6 +44,21 @@ class Batches(unittest.TestCase):
         self.assertEqual([size for _,size in plan(self.base, tip, self.base, "release")], [5,3])
     def test_no_work(self):
         self.assertEqual(plan(self.base,self.add(4),self.base,"auto"), [])
+    def test_49_and_50(self):
+        tip=self.add(50)
+        self.assertEqual(plan(self.commits[45],self.commits[49],self.base,"auto"),[])
+        self.assertEqual(plan(self.commits[45],tip,self.base,"auto"),[(tip,5)])
+    def test_80_next_cycle_no_double_count(self):
+        tip=self.add(80)
+        first=plan(self.base,tip,self.base,"auto")[-1][0]
+        self.assertEqual(first,self.commits[50])
+        self.assertEqual([n for _,n in plan(first,tip,first,"auto")],[5]*6)
+    def test_rewrite_fails_closed(self):
+        old=self.add(5)
+        self.git("reset","--hard",self.base)
+        self.git("commit","--allow-empty","-m","rewritten")
+        with self.assertRaises(subprocess.CalledProcessError):
+            plan(old,self.git("rev-parse","HEAD"),self.base,"auto")
     def test_merge_is_indivisible(self):
         self.git("checkout","-b","side")
         for n in range(6):
