@@ -3,11 +3,27 @@
 # by name at runtime, where a missing class shows up as a crash on a device
 # rather than as a build error.
 
-# Nothing is renamed. Stack traces stay readable, and every lookup by name —
-# enum names in preferences, Media3 custom commands, library reflection — keeps
-# working without a rule of its own.
--dontobfuscate
+# Only com.music.zenith.applemusicblur is left for R8 to rename. Everything
+# else below is kept by name, so stack traces, enum names in preferences,
+# Media3 custom commands and library reflection keep working as before.
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,Exceptions,*Annotation*
+
+# ---- Our own code, name kept (every top-level package but applemusicblur) -----
+-keepnames class com.music.zenith.AppIcon
+-keepnames class com.music.zenith.CrashActivity
+-keepnames class com.music.zenith.CrashReporter
+-keepnames class com.music.zenith.MainActivity
+-keepnames class com.music.zenith.ZenithApplication
+-keepnames class com.music.zenith.auth.** { *; }
+-keepnames class com.music.zenith.data.** { *; }
+-keepnames class com.music.zenith.download.** { *; }
+-keepnames class com.music.zenith.playback.** { *; }
+-keepnames class com.music.zenith.ui.** { *; }
+-keepnames class com.music.zenith.widget.** { *; }
+-keepnames class com.music.kizzy.** { *; }
+
+# A new top-level package under com.music.zenith with no line above is NOT
+# covered and WILL be renamed. Add it here when it's added.
 
 # ---- Logging ------------------------------------------------------------------
 # A release build writes nothing to logcat. Every call is removed, ours and every
