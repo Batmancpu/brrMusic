@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Plan five-commit upstream first-parent batches, counting all newly reachable commits.
+A merge commit and its side history are indivisible. Never split or skip a dependency."""
+import subprocess
+import sys
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+def count(base, tip):
+    return int(git("rev-list", "--count", f"{base}..{tip}"))
+
+def plan(synced, tip, published, mode):
+    for base in (synced, published):
+        subprocess.run(["git", "merge-base", "--is-ancestor", base, tip], check=True)
+    subprocess.run(["git", "merge-base", "--is-ancestor", published, synced], check=True)
+    chain = git("rev-list", "--first-parent", "--reverse", f"{synced}..{tip}").splitlines()
+    if chain and git("rev-parse", chain[0]+"^1") != synced:
+        raise ValueError("Upstream first-parent history changed; review before syncing")
+    result = []
+    current = synced
+    pending = count(published, current)
+    if mode == "auto" and pending >= 50:
+        return result
+    for target in chain:
+        added = count(current, target)
+        if added >= 5 or (pending < 50 <= pending + added):
+            result.append((target, added))
+            current = target
+            pending = count(published, current)
+            if mode == "auto" and pending >= 50:
+                return result
+    if current != tip and mode in ("sync", "release", "validate"):
+        result.append((tip, count(current, tip)))
+    return result
+
+if __name__ == "__main__":
+    for target, size in plan(*sys.argv[1:]):
+        print(target, size, sep="\t")

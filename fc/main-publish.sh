@@ -18,8 +18,10 @@ git bundle verify "$out/candidate.bundle"
 git fetch "$out/candidate.bundle" refs/heads/fc-candidate:refs/heads/fc-candidate
 test "$(git rev-parse fc-candidate)" = "$candidate"
 test "$(git rev-parse "$candidate^{tree}")" = "$tree"
-test "$(git rev-parse "$candidate^1")" = "$base"
+git merge-base --is-ancestor "$base" "$candidate"
 git merge-base --is-ancestor "$upstream" "$candidate"
+test "$(jq -r .release "$out/candidate.json")" = true
+test "$(git show "$candidate:fc/upstream-checkpoint.json" | jq -r .released)" = "$upstream"
 test "$(git show "$candidate:fc/version.properties" | sed -n 's/^versionCode=//p')" = "$code"
 git fetch origin main
 main="$(git rev-parse origin/main)"

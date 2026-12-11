@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Tests use real disposable Git histories; no network or Android build required."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from upstream_batch_plan import plan, count
+
+class Batches(unittest.TestCase):
+    def setUp(self):
+        self.original = Path.cwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.chdir(self.tmp.name)
+        self.git("init", "-b", "main")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "user.name", "test")
+        self.git("commit", "--allow-empty", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        self.commits = [self.base]
+    def tearDown(self):
+        os.chdir(self.original)
+        self.tmp.cleanup()
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], text=True, stderr=subprocess.DEVNULL).strip()
+    def add(self, n):
+        for i in range(n):
+            self.git("commit", "--allow-empty", "-m", str(len(self.commits)))
+            self.commits.append(self.git("rev-parse", "HEAD"))
+        return self.commits[-1]
+    def test_10_then_remainder(self):
+        tip = self.add(12)
+        self.assertEqual(plan(self.base, tip, self.base, "auto"), [(self.commits[5],5),(self.commits[10],5)])
+        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "sync")], [5,5,2])
+    def test_release_boundary(self):
+        tip = self.add(80)
+        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "auto")], [5]*10)
+        self.assertEqual(plan(self.commits[48], tip, self.base, "auto"), [(self.commits[50],2)])
+    def test_release_after_manual_sync(self):
+        tip = self.add(60)
+        self.assertEqual(plan(self.commits[55],tip,self.base,"auto"), [])
+    def test_manual_release_includes_all(self):
+        tip = self.add(8)
+        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "release")], [5,3])
+    def test_no_work(self):
+        self.assertEqual(plan(self.base,self.add(4),self.base,"auto"), [])
+    def test_merge_is_indivisible(self):
+        self.git("checkout","-b","side")
+        for n in range(6):
+            self.git("commit","--allow-empty","-m",str(n))
+        self.git("checkout","main")
+        self.git("merge","--no-ff","side","-m","merge")
+        tip=self.git("rev-parse","HEAD")
+        self.assertEqual(plan(self.base,tip,self.base,"auto"),[(tip,7)])
+
+if __name__ == "__main__":
+    unittest.main()

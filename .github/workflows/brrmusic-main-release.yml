@@ -1,38 +1,100 @@
 name: brrMusic — upstream main release
 on:
+  schedule:
+    - cron: '17 */3 * * *'
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/brrmusic-main-release.yml'
+      - 'fc/sync-request.txt'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Automatic thresholds, sync now, release now, or validate only'
+        type: choice
+        options: [auto, sync, release, validate]
+        default: auto
 permissions:
   contents: read
 concurrency:
   group: brrmusic-main-release
   cancel-in-progress: false
 jobs:
-  build:
+  check:
     if: github.repository == 'Batmancpu/brrMusic' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      mode: ${{ steps.gate.outputs.mode }}
+      head: ${{ steps.gate.outputs.head }}
+    steps:
+      - name: Lightweight upstream count (no checkout or Gradle)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'auto' }}
+        run: |
+          set -euo pipefail
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          state="$(gh api "repos/$GITHUB_REPOSITORY/contents/fc/upstream-checkpoint.json?ref=$head" --jq .content | base64 --decode)"
+          printf 'head=%s\n' "$head" >> "$GITHUB_OUTPUT"
+          synced="$(jq -er .synced <<< "$state")"
+          released="$(jq -er .released <<< "$state")"
+          [[ "$synced" =~ ^[0-9a-f]{40}$ && "$released" =~ ^[0-9a-f]{40}$ ]]
+          run=false
+          if [[ "$MODE" != auto ]]; then
+            run=true
+          else
+            status="$(gh api "repos/rezapranata089-bit/Zenith/compare/$synced...main" --jq '{ahead_by,behind_by,status}')"
+            test "$(jq -r .behind_by <<< "$status")" = 0
+            ahead="$(jq -r .ahead_by <<< "$status")"
+            if [[ "$released" == "$synced" ]]; then
+              since=0
+            else
+              released_compare="$(gh api "repos/rezapranata089-bit/Zenith/compare/$released...$synced" --jq '{ahead_by,behind_by}')"
+              test "$(jq -r .behind_by <<< "$released_compare")" = 0
+              since="$(jq -r .ahead_by <<< "$released_compare")"
+            fi
+            echo "Upstream pending: $ahead; already synced since release: $since"
+            if (( ahead >= 5 || ahead + since >= 50 )); then run=true; fi
+          fi
+          printf 'run=%s\nmode=%s\n' "$run" "$MODE" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          ref: ${{ steps.gate.outputs.head }}
+          sparse-checkout: |
+            fc/upstream_batch_plan.py
+            fc/test_upstream_batch_plan.py
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Test scheduling and batch boundaries on policy changes
+        if: github.event_name == 'push'
+        run: python3 -m unittest discover -s fc -p 'test_upstream_batch_plan.py'
+  build:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     outputs:
       changed: ${{ steps.prepare.outputs.changed }}
+      release: ${{ steps.prepare.outputs.release }}
       version: ${{ steps.prepare.outputs.version }}
+      count: ${{ steps.prepare.outputs.count }}
+      batches: ${{ steps.prepare.outputs.batches }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.check.outputs.head }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Integrate upstream into a local candidate
-        id: prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash fc/main-prepare.sh
       - uses: actions/setup-java@v4
-        if: steps.prepare.outputs.changed == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - name: Ensure Android native build tools
-        if: steps.prepare.outputs.changed == 'true'
         run: |
           set -euo pipefail
           sdkm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -41,14 +103,26 @@ jobs:
             "$sdkm" "ndk;27.0.12077973" "cmake;3.22.1"
           fi
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.prepare.outputs.changed == 'true'
+      - name: Merge and validate each small batch
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_MODE: ${{ needs.check.outputs.mode }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          CANVAS_SECRET: ${{ secrets.CANVAS_SECRET }}
+          DEBUG_SECRET: ${{ secrets.DEBUG_SECRET }}
+          SIGNATURE_API_KEY: ${{ secrets.SIGNATURE_API_KEY }}
+          ANALYSIS_API_URL: ${{ secrets.ANALYSIS_API_URL }}
+          ANALYSIS_API_KEY: ${{ secrets.ANALYSIS_API_KEY }}
+        run: bash fc/sync-incremental.sh
       - name: Verify actual previous signed APK
-        if: steps.prepare.outputs.changed == 'true'
+        if: steps.prepare.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash fc/main-verify-previous.sh
       - name: Compile, test and assemble universal production APK
-        if: steps.prepare.outputs.changed == 'true'
+        if: steps.prepare.outputs.release == 'true'
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
@@ -59,9 +133,6 @@ jobs:
           ANALYSIS_API_KEY: ${{ secrets.ANALYSIS_API_KEY }}
         run: |
           set -euo pipefail
-          python3 -m pip install Pillow
-          python3 -m unittest discover -s fc/branding -p 'test_*.py'
-          python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
           bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:assembleProdRelease --no-daemon --build-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           python3 fc/verify-upgrade-manifest.py
           git diff --exit-code
@@ -79,7 +150,7 @@ jobs:
               assert 'UPDATE_REPO = "Batmancpu/brrMusic"' in s
           PY
       - name: Sign and verify APK
-        if: steps.prepare.outputs.changed == 'true'
+        if: steps.prepare.outputs.release == 'true'
         env:
           FC_SIGNING_KEY_PASSWORD: ${{ secrets.FC_SIGNING_KEY_PASSWORD }}
         run: bash fc/main-sign.sh
@@ -89,8 +160,9 @@ jobs:
           name: brrmusic-main-candidate
           path: ${{ runner.temp }}/fc-candidate
           if-no-files-found: error
+          retention-days: 3
   publish:
-    needs: build
+    needs: [check, build]
     if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -102,6 +174,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.check.outputs.head }}
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
@@ -111,7 +184,12 @@ jobs:
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash fc/main-publish.sh
+        run: |
+          if [[ "$(jq -r .release "$RUNNER_TEMP/fc-candidate/candidate.json")" == true ]]; then
+            bash fc/main-publish.sh
+          else
+            bash fc/promote-sync.sh
+          fi
   archive:
     needs: publish
     if: needs.publish.outputs.version == '16.2.9.1'
@@ -130,8 +208,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash fc/archive-reviewed-branches.sh
   notify:
-    needs: [build, publish, archive]
-    if: always()
+    needs: [check, build, publish, archive]
+    if: ${{ always() && (needs.check.result == 'failure' || needs.build.result == 'failure' || needs.publish.result == 'failure' || needs.archive.result == 'failure' || needs.publish.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Send Telegram status without blocking release

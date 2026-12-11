@@ -4,9 +4,11 @@
 
 ## Single permanent main branch
 
-The tested brrMusic code is materialized on main. Historical FC overlay scripts and approved assets are retained for provenance and targeted future adaptations; do not run the original non-idempotent overlays a second time on materialized source. The release workflow is .github/workflows/brrmusic-main-release.yml. It checks upstream on main pushes or manual workflow dispatch (no timer), following upstream main and using its latest stable release for the version series. All upstream commits are included in the candidate's Git ancestry. Upstream-only publishing/mapping workflows and unavailable private Apple blur integrations are not enabled in this public fork.
+The tested brrMusic source is materialized on main. Original integration scripts are retained for provenance and must not be reapplied to materialized source.
 
-The runner merges in a local candidate commit. Only the known upstream numeric Gradle version declaration and upstream-only workflow conflicts may be reconciled automatically. Other conflicts block the build. Public fallback adaptations preserve ordinary deep links when the upstream private module is absent. The exact candidate tree is compiled, unit-tested, assembled, verified and signed before main promotion; the publish job checks main has not changed, then uploads and verifies the draft by numeric release ID before publishing. On a publication error, rerun the failed publish job using the retained verified candidate.
+GitHub Actions checks upstream every three hours at minute 17 UTC. The lightweight check queries commit counts before downloading source or starting Gradle. At five new upstream commits, the build runner merges and validates each successive small batch. An indivisible upstream merge may exceed five commits. Automatic APK publication occurs at 50 newly reachable upstream commits since the last successfully published APK; a manual release is permitted earlier. An automatic run stops at the first release boundary, leaving further backlog for the next check. No release occurs for a sync-only batch.
+
+Manual modes: auto (normal thresholds), sync (integrate all available commits without publishing), release (integrate and publish now), validate (test without promoting or publishing). A push to fc/sync-request.txt triggers automatic mode. The workflow is serialized, uses only standard hosted runners, and retains candidate artifacts for three days. Main promotion is conditional on successful validation. Unknown conflicts block promotion; the public renderer fallback is retained rather than enabling private upstream code. If publishing fails, rerun the failed publish job using the verified candidate.
 
 ## Upgrade contract
 

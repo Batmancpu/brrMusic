@@ -30,7 +30,7 @@
 It inherits a capable music experience from [Zenith](https://github.com/rezapranata089-bit/Zenith), which itself builds on [BitChord](https://github.com/kushagrasinghx/BitChord). The sections below put **brrMusic's additions first**, then explain what comes from upstream.
 
 > [!NOTE]
-> **Source and releases:** `main` is the permanent source of truth, including the materialized brrMusic customizations. Releases are signed and validated by the main update workflow.
+> **Source and releases:** `main` is the permanent source of truth, including the materialized brrMusic customizations. Upstream is checked every three hours; commits are integrated in five-commit batches, and APKs are published after 50 upstream commits. Manual sync, release and validation remain available.
 
 > **A deliberately layered fork.** brrMusic's branding, audio integrations and release customizations are materialized in the tracked source; the original integration scripts remain under `fc/` as provenance. Upstream changes are merged and validated before promotion.
 
