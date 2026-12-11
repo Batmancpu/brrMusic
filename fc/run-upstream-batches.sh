@@ -15,13 +15,14 @@ for ((i=0; i<${#lines[@]}; i++)); do
   bash fc/validate-upstream-batch.sh "$target" || rc=$?
   if (( rc != 0 )); then
     git reset --hard "$before"
+    git clean -fd -- app shared sharedUi canvas-web
     if (( rc == 42 && i+1 < ${#lines[@]} )); then
       i=$((i+1))
       IFS=$'\t' read -r target _ <<< "${lines[i]}"
       echo "::warning::Trying one cumulative repair through $target"
       rc=0
       bash fc/validate-upstream-batch.sh "$target" || rc=$?
-      if (( rc != 0 )); then git reset --hard "$before"; fi
+      if (( rc != 0 )); then git reset --hard "$before"; git clean -fd -- app shared sharedUi canvas-web; fi
     fi
   fi
   if (( rc != 0 )); then

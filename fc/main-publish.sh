@@ -29,13 +29,23 @@ latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
 [[ "$latest" == "$previous" || "$latest" == "$tag" ]]
 [[ "$main" == "$base" || "$main" == "$candidate" ]] || { echo "Main changed during build; refusing to overwrite"; exit 1; }
 pending="refs/tags/pending-release/${PENDING_RUN:-$GITHUB_RUN_ID}"
-existing="$(git ls-remote origin "$pending" | cut -f1)"
+existing="$(git ls-remote origin "$pending^{}" | cut -f1)"
+if [[ -z "$existing" && -n "$(git ls-remote origin "$pending")" ]]; then
+  echo "Unexpected non-annotated pending ref"; exit 1
+fi
 if [[ -z "$existing" ]]; then
   test "$main" = "$base"
   test "$latest" = "$previous"
-  git push origin "$candidate:$pending"
+  git config user.name "github-actions[bot]"
+  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+  jq -c --arg digest "$digest" '. + {apkDigest:$digest}' "$out/candidate.json" > "$out/pending.json"
+  git tag -a "${pending#refs/tags/}" "$candidate" -F "$out/pending.json"
+  git push origin "$pending:$pending"
 else
   test "$existing" = "$candidate"
+  git fetch origin "$pending:$pending"
+  git cat-file tag "$pending" | sed '1,/^$/d' > "$out/pending.json"
+  jq -e --arg candidate "$candidate" --arg digest "$digest" '.candidate==$candidate and .apkDigest==$digest' "$out/pending.json"
 fi
 printf '%s\n' "brrMusic $tag — upstream $stable" "" "Includes upstream main at $upstream; retains materialized brrMusic customizations. Same application ID and signing key; versionCode $code; no broad storage permissions." "" "Production tests, universal APK assembly and signature verification passed. Physical-device upgrade and listening tests were not performed." > "$out/notes.md"
 gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$out/releases.json"
@@ -51,6 +61,15 @@ fi
 [[ "$id" =~ ^[0-9]+$ ]]
 gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$out/draft.json"
 jq -e --arg tag "$tag" --arg target "$candidate" '.tag_name==$tag and .target_commitish==$target' "$out/draft.json"
+# A failed upload can leave a zero-byte starter asset. Delete only that
+# exact incomplete asset, never an uploaded APK or unexpected asset.
+starter="$(jq -r --arg name "$name" '.assets[] | select(.name==$name and .state=="starter" and .size==0) | .id' "$out/draft.json")"
+if [[ -n "$starter" ]]; then
+  [[ "$starter" =~ ^[0-9]+$ ]]
+  test "$(jq -r .draft "$out/draft.json")" = true
+  gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$starter"
+  gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$out/draft.json"
+fi
 if [[ "$(jq '.assets|length' "$out/draft.json")" == 0 ]]; then
   test "$(jq -r .draft "$out/draft.json")" = true
   curl --fail-with-body --silent --show-error -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' --data-binary @"$apk" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$name" > "$out/upload.json"
@@ -71,6 +90,9 @@ if [[ "$(jq -r .draft "$out/draft.json")" == true ]]; then
 fi
 test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$tag"
 test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$candidate"
-git push --force-with-lease="$pending:$candidate" origin ":$pending"
+pending_object="$(git ls-remote origin "$pending" | cut -f1)"
+[[ "$pending_object" =~ ^[0-9a-f]{40}$ ]]
+test "$(git ls-remote origin "$pending^{}" | cut -f1)" = "$candidate"
+git push --force-with-lease="$pending:$pending_object" origin ":$pending"
 echo "Published verified brrMusic $tag from upstream $upstream"
 printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"

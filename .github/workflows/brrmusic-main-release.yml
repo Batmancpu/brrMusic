@@ -37,13 +37,21 @@ jobs:
           MODE: ${{ inputs.mode || 'auto' }}
         run: |
           set -euo pipefail
-          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          state="$(gh api "repos/$GITHUB_REPOSITORY/contents/fc/upstream-checkpoint.json?ref=$head" --jq .content | base64 --decode)"
+          read_api() {
+            local attempt
+            for attempt in 1 2 3; do
+              if gh api "$@"; then return 0; fi
+              sleep "$((attempt*2))"
+            done
+            return 1
+          }
+          head="$(read_api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          state="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/upstream-checkpoint.json?ref=$head" --jq .content | base64 --decode)"
           printf 'head=%s\n' "$head" >> "$GITHUB_OUTPUT"
           synced="$(jq -er .synced <<< "$state")"
           released="$(jq -er .released <<< "$state")"
           [[ "$synced" =~ ^[0-9a-f]{40}$ && "$released" =~ ^[0-9a-f]{40}$ ]]
-          pending="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/pending-release/" --jq '.[].ref')"
+          pending="$(read_api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/pending-release/" --jq '.[].ref')"
           if [[ -n "$pending" ]]; then
             [[ "$pending" =~ ^refs/tags/pending-release/[0-9]+$ ]]
             printf 'recovery=%s\nrun=false\nmode=%s\n' "${pending##*/}" "$MODE" >> "$GITHUB_OUTPUT"
@@ -54,13 +62,13 @@ jobs:
           if [[ "$MODE" != auto ]]; then
             run=true
           else
-            status="$(gh api "repos/rezapranata089-bit/Zenith/compare/$synced...main" --jq '{ahead_by,behind_by,status}')"
+            status="$(read_api "repos/rezapranata089-bit/Zenith/compare/$synced...main" --jq '{ahead_by,behind_by,status}')"
             test "$(jq -r .behind_by <<< "$status")" = 0
             ahead="$(jq -r .ahead_by <<< "$status")"
             if [[ "$released" == "$synced" ]]; then
               since=0
             else
-              released_compare="$(gh api "repos/rezapranata089-bit/Zenith/compare/$released...$synced" --jq '{ahead_by,behind_by}')"
+              released_compare="$(read_api "repos/rezapranata089-bit/Zenith/compare/$released...$synced" --jq '{ahead_by,behind_by}')"
               test "$(jq -r .behind_by <<< "$released_compare")" = 0
               since="$(jq -r .ahead_by <<< "$released_compare")"
             fi
@@ -273,6 +281,7 @@ jobs:
           ref: ${{ needs.check.outputs.head }}
           fetch-depth: 0
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: brrmusic-main-signed
           run-id: ${{ needs.check.outputs.recovery }}
