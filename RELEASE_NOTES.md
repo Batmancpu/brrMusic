@@ -1,27 +1,56 @@
-## Zenith 16.1.0
+## Zenith 16.2.0
 
-### New features
-- **Automix:** crossfades now run through a standby player, analyse the playback copy when the YouTube download fails, retry failed analyses, run a light analysis on hot phones, adapt the fade to quiet endings, and explain why a mix is waiting or failed in nerd stats.
-- **Lyrics:** AI translation with a Gemini, Groq and OpenRouter fallback chain, model picker, and per-provider API key test. Translation language and AI translation are now one setting with drag-to-order. Long lyric strips scroll with edge fades.
-- **Spotify Canvas:** Zenith is now the first canvas provider by default, with a provider order dialog to change it.
-- **Audio quality:** YouTube Premium audio toggle (~256 kbps Opus), a frosted quality card that grows out of the badge, a tappable measured Dolby Atmos chip, and a tappable JioSaavn badge.
-- **Lossless and cache:** quality badges, counts and filters on Downloads and Cache, FLAC and DSD detection for local files, lossless and Dolby cache entries protected from eviction, and complete cache entries can be copied into downloads.
-- **Pages:** redesigned Charts, New releases (hero cards, scrollable 2-row grid, video row, animated cover clips) and Moods pages, plus a new About page with a bento grid and per-version commit timeline.
-- **Library:** artist and album sort in playlist and album song lists, multi-artist credits split so each artist appears once, and a share button beside the more button on album pages.
-- **Details:** album title logo from the signature API, tappable links in album and artist descriptions, and a star for popular tracks.
-- **Player and app:** crash report screen with device and app diagnostics (localized), restart the track on back after 5 seconds, Zenith logo placeholder for covers, simplified account menu with a theme toggle and equalizer shortcut, and a credits section in About.
-- **Glass:** new default glass preset, user-saved glass presets, and a specular rim with inner glow and sheen.
+### New Features
+- **Rockly Flow (Beta):** Introduces an Apple Music-inspired blur experience with a completely redesigned Now Playing backdrop. The album canvas hero now features an extended blur layer that seamlessly blends into the surrounding interface. Artist and album headers feature progressive scroll-based blur, while the extension smoothly fades out when transitioning into the mini player. Tracks without canvas support retain the legacy mesh cover transition.
+- **Replay:** Completely redesigned with an Apple Music Replay-inspired interface, featuring a glass-style header, a period selector (All Time by default), monthly tabs, and a vertical genre breakdown with animated progress bars. Yearly Replay now becomes available at the end of each year, following Apple Music's release schedule.
+- **Replay Stories:** Redesigned the introductory story experience. Each story clip now starts at the most relevant part of the track and remains synchronized with its corresponding card. Low-bitrate story audio is downloaded once and stored locally for subsequent playback. Added a dedicated progress indicator and animated equalizer to communicate audio playback and download states.
+- **Highlight Reel:** Introduces a new pill-shaped button on the Replay page, featuring a clear preparation status and real-time audio download progress.
+- **Top Picks:** The latest yearly Replay card is now prioritized as the first item in Top Picks, featuring a fluid, animated background.
+- **Artist Signatures & Album Logos:** Added support for uploading custom artist signatures and album logos in PNG, SVG, and GIF formats. The upload interface includes a live in-app preview with zoom and pan controls, automatic background removal, and customizable button colors through manual selection or HEX input. Also introduces an Apple Music-inspired logo mode and a full album preview featuring the Apple-style motion cover experience.
+- **Artist Pages:** Interface accents, the mini player's next-track button, and in-app notifications now dynamically adapt to the artist's Apple Music or community logo colors.
+- **Canvas Providers:** Added Boidu and m8tec as new canvas providers. The debug panel now displays the complete origin information for each canvas.
+- **Automix Analysis:** Track analysis is now shared through a server-side cache. Previously stored local analyses are automatically uploaded once, while Nerd Stats now provide detailed information about the analysis source and whether the results are partial or complete.
+- **Liquid Glass:** Added specular rim lighting across popups, alerts, and audio cards. Glass presets can now be shared using clipboard-generated codes. Also introduces a shader-free mesh warp fallback for fluid cover transitions.
+- **Navigation Bar:** Liquid Glass animations are now consistent across both glass and non-glass modes. Added a dedicated search morph transition and an option to preserve the glass effect outside the navigation bar when Liquid Glass is disabled.
+- **Mini Player:** In non-glass mode, the mini player now uses the same animation as Liquid Glass, so expanding, minimizing, and docking behave consistently regardless of the selected style.
+- **Queue & Menus:** Added a long-press popup for previously played tracks. The song actions menu has also been reorganized into two sections: Main and More.
+- **Home:** Fresh installations now start with a curated default arrangement for Home and Library rows. The Reset to Default option restores the original layout.
+- **Device Support:** Added "armeabi-v7a" compatibility with ABI-specific split APKs.
 
 ### Improvements
-- Album play button, popular track star, swipe-to-queue reveal and action icons now follow the album logo or accent color.
-- Smoother cover morphs, popup animations, panel rim fades and fluid card backgrounds, plus a transparent system navigation bar.
-- Larger queue mode icons and new shuffle, repeat and autoplay glyphs.
-- Lyrics share card shows the playing track quality badge and uses a darker canvas background for readability.
+- Improved library loading performance. Local file metadata is now cached and processed in parallel, allowing local tracks to appear immediately while remaining content loads in the background.
+- Cached canvas clips now appear instantly without briefly displaying the static album artwork.
+- Refined Replay card animations for smoother transitions and more responsive motion.
+- Improved light theme contrast across the navigation bar, mini player, and top pill.
+- Increased the artist header signature size and improved album logo rendering with full-width scaling and a taller height limit.
+- Refined album page button colors for a softer appearance. Missing logo colors are now automatically rechecked after three minutes.
+- Improved player controls and artwork scaling to accommodate both shorter and taller screen dimensions.
+- Fine-tuned canvas fade behavior and default Apple Music canvas settings.
 
-### Fixes
-- **Playback:** fixed mixed-rendition and mixed-file cache corruption, wrong YouTube source labels for lossless and Dolby Atmos streams, skip crossfade waiting for the next track, and Automix with Direct Source Stream enabled.
-- **Spotify:** full playlists now load on import, with a warning when a playlist is truncated.
-- **Canvas:** fixed layout, aspect and blur glitches around the Spotify Canvas deck, queue drag and popups.
-- **Lyrics:** fixed Arabic and cursive text in LiquidFlow, v1/v2 voice tags, wrong lyric lines in the share picker, and timestamped lyrics now take priority over unsynced ones.
-- **Pages:** fixed clipped controls and transitions on album and artist pages, skeleton crashes, and shelves jumping while the feed loads.
-- **Other:** fixed playlist sync downloading new likes when auto-download is off, and the player crash caused by a VerifyError.
+### Bug Fixes
+- **Playback:**
+  - Fixed an issue preventing the system equalizer from launching reliably.
+  - Fixed duplicate entries when continuation tracks are inserted into a shuffled queue.
+- **Canvas:**
+  - Excluded canvas cache files from application backups.
+  - Optimized buffering limits and enabled a larger heap configuration to reduce out-of-memory crashes.
+  - Fixed canvas playback position restoration when navigating between pages.
+  - Fixed portrait-oriented artist clips not maintaining top alignment.
+- **Automix:**
+  - Fixed backdrop blur inconsistencies and visible cover edges during canvas transitions.
+  - Added a clear playback status when the upcoming track contains video content.
+- **Replay:**
+  - Fixed crashes caused by duplicate album entries.
+  - Fixed story audio continuing to play when the app moves into the background.
+  - Fixed story pages occasionally becoming stuck or misaligned.
+  - Fixed hard edges appearing when dragging recap stories.
+  - Fixed layout flickering and unexpected shifts when switching between Replay periods.
+- **Artist & Album Pages:**
+  - Fixed artist pages failing to open when a credit name extends beyond the channel name.
+  - Improved artist matching when Apple Music artist names differ from page names.
+  - Fixed album page accent colors not following the active canvas artwork.
+- **Navigation Bar:**
+  - Fixed the mini player occasionally becoming stuck during inline and expanded transitions.
+  - Fixed active tab icons and tint colors not properly following the navigation indicator shape.
+- **Other:**
+  - Expanded crash reports with additional diagnostic information, including memory usage, root cause details, and main thread information.
