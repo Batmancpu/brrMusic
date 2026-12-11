@@ -23,6 +23,7 @@ jobs:
       CCACHE_MAXSIZE: 1G
       CCACHE_COMPRESS: "1"
       CCACHE_COMPILERCHECK: content
+      MAPPING_PUSH_TOKEN: ${{ secrets.MAPPING_PUSH_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -154,7 +155,7 @@ jobs:
           ls -lh dist
 
       - name: Push mapping.txt to private module
-        if: ${{ secrets.MAPPING_PUSH_TOKEN != '' }}
+        if: ${{ env.MAPPING_PUSH_TOKEN != '' }}
         run: |
           MAPPING_FILE="app/build/outputs/mapping/prod/release/mapping.txt"
           if [ ! -f "$MAPPING_FILE" ]; then
@@ -162,7 +163,7 @@ jobs:
             exit 0
           fi
           git clone --depth 1 \
-            "https://x-access-token:${{ secrets.MAPPING_PUSH_TOKEN }}@github.com/rezapranata089-bit/zenith-applemusicblur.git" \
+            "https://x-access-token:${MAPPING_PUSH_TOKEN}@github.com/rezapranata089-bit/zenith-applemusicblur.git" \
             mapping-repo
           mkdir -p mapping-repo/mapping
           cp "$MAPPING_FILE" "mapping-repo/mapping/${VER}.txt"
@@ -174,7 +175,7 @@ jobs:
           git push
 
       - name: Upload mapping.txt (fallback, public artifact)
-        if: ${{ secrets.MAPPING_PUSH_TOKEN == '' }}
+        if: ${{ env.MAPPING_PUSH_TOKEN == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: mapping-${{ env.VER }}
