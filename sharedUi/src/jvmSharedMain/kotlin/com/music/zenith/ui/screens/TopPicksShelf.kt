@@ -900,7 +900,15 @@ private val ReplayPalette = listOf(
 )
 
 /** Satu putaran mesh sutra Replay; frekuensinya bulat, jadi loop-nya menyambung. */
-private const val REPLAY_SILK_PERIOD_MS = 20_000
+private const val REPLAY_SILK_PERIOD_MS = 8_000
+
+private fun silkWarp(p: Float): Float {
+    val tau = 2f * PI.toFloat()
+    return p +
+        0.34f * sin(tau * 2f * p + 0.7f) / (tau * 2f) +
+        0.22f * sin(tau * 3f * p + 2.1f) / (tau * 3f) +
+        0.14f * sin(tau * 5f * p + 4.0f) / (tau * 5f)
+}
 
 /** Replay card cover: private silk mesh when the module is present, else the AGSL fluid shader or mesh gradient. */
 @Composable
@@ -914,7 +922,7 @@ private fun ReplayYearArt(year: Int, modifier: Modifier = Modifier) {
     Box(modifier.background(if (silk) Color(0xFFF98F92) else Color(0xFF0B0510))) {
         if (silkPhase != null) {
             Canvas(Modifier.fillMaxSize().blur(10.dp).then(RetainedArt)) {
-                drawReplayMesh(silkPhase.value)
+                drawReplayMesh(silkWarp(silkPhase.value))
             }
         } else if (background != null) {
             background(ReplayPalette, motion, seed, Modifier.fillMaxSize())
