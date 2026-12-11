@@ -61,6 +61,26 @@ data class HomeLayout(val slots: List<HomeSlot> = emptyList()) {
     fun encode(): String = slots.joinToString("\n") { (if (it.hidden) "1" else "0") + it.key }
 
     companion object {
+        val DEFAULT_HOME = HomeLayout(
+            listOf(
+                HomeSlot(HOME_SLOT_TOP_PICKS),
+                HomeSlot("shelf:quick-picks"),
+                HomeSlot("shelf:cover dan remix"),
+                HomeSlot("shelf:listen-again"),
+                HomeSlot("shelf:my speed dial", hidden = true),
+            ),
+        )
+
+        val DEFAULT_LIBRARY = HomeLayout(
+            listOf(
+                HomeSlot(LIBRARY_SLOT_PINNED),
+                HomeSlot(LIBRARY_SLOT_LINKS),
+                HomeSlot(LIBRARY_SLOT_ON_DEVICE),
+                HomeSlot("shelf:playlists"),
+                HomeSlot("shelf:artists"),
+            ),
+        )
+
         fun decode(text: String?): HomeLayout = HomeLayout(
             text.orEmpty().lineSequence()
                 .filter { it.length > 1 }

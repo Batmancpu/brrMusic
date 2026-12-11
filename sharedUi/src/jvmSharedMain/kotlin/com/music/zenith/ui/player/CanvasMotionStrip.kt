@@ -23,7 +23,7 @@ class MotionStrip(val image: ImageBitmap, val tint: Color)
 
 internal fun buildMotionStrip(source: ImageBitmap?): MotionStrip? {
     if (source == null || source.width < 2 || source.height < 2) return null
-    if (isLikelyBlackFrame(source)) return null
+    if (isPureBlackFrame(source)) return null
     return AppleMotionEngines.current?.buildStrip(source)
 }
 
@@ -43,7 +43,7 @@ fun appleFlowAvailable(): Boolean = AppleMotionEngines.current != null
 /** Strip sambungan blur hero album dari frame klip; null bila frame kosong atau modul privat tidak ada. */
 fun buildAlbumFlowStrip(source: ImageBitmap?): MotionStrip? {
     if (source == null || source.width < 2 || source.height < 2) return null
-    if (isLikelyBlackFrame(source)) return null
+    if (isPureBlackFrame(source)) return null
     return AppleMotionEngines.current?.buildAlbumStrip(source)
 }
 

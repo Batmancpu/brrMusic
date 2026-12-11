@@ -263,9 +263,11 @@ fun HomeLayoutDialog(
                 emphasised = false,
                 onClick = {
                     if (tab == 1) {
-                        AppSettings.setLibraryLayout(HomeLayout())
+                        AppSettings.setLibraryLayout(HomeLayout.DEFAULT_LIBRARY)
                     } else {
-                        AppSettings.setHomeLayout(HomeLayout())
+                        AppSettings.setHomeLayout(HomeLayout.DEFAULT_HOME)
+                        AppSettings.setHideHomeMoods(false)
+                        AppSettings.setHideHomeRecents(false)
                     }
                 },
             )
