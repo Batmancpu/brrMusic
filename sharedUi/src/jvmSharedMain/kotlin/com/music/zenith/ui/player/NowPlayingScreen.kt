@@ -4145,9 +4145,14 @@ fun NowPlayingScreen(
                                 val start = coverBottom - overlap
                                 if (bottom - start < 1f || width < 1f) return@drawBehind
 
-                                // Selagi morph cukup satu gradien warna: blur penuh butuh
-                                // layer offscreen baru tiap frame.
-                                if (docked && swiftMorph && dockT() < 0.97f) {
+                                // Selagi morph dipakai satu gradien warna yang murah. Di 30%
+                                // terakhir blur penuh melebur masuk, tidak muncul mendadak.
+                                val detail = if (docked && swiftMorph) {
+                                    smootherStep(((dockT() - 0.7f) / 0.3f).coerceIn(0f, 1f))
+                                } else {
+                                    1f
+                                }
+                                if (detail < 1f) {
                                     val edge = coverBottom.coerceIn(start, bottom)
                                     drawRect(
                                         brush = Brush.verticalGradient(
@@ -4158,8 +4163,9 @@ fun NowPlayingScreen(
                                         ),
                                         topLeft = Offset(left, start),
                                         size = Size(width, bottom - start),
+                                        alpha = 1f - detail,
                                     )
-                                    return@drawBehind
+                                    if (detail <= 0f) return@drawBehind
                                 }
 
                                 // Gradien keterbacaan: warna #171717 alpha 0.70 x
@@ -4178,13 +4184,14 @@ fun NowPlayingScreen(
                                     ),
                                     topLeft = Offset(left, top),
                                     size = Size(width, bottom - top),
+                                    alpha = detail,
                                 )
 
                                 // Strip blur + tint + masker busur dalam satu layer terpisah, supaya
                                 // DstIn hanya memotong lapisan ini dan tidak menghapus legibility.
                                 drawContext.canvas.saveLayer(
                                     androidx.compose.ui.geometry.Rect(left, start, left + width, bottom),
-                                    androidx.compose.ui.graphics.Paint(),
+                                    androidx.compose.ui.graphics.Paint().apply { alpha = detail },
                                 )
 
                                 // motion_blur: strip 1/8 terbawah, dicerminkan, lebar 1.25x.
