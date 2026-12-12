@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1126,6 +1127,7 @@ object Downloads {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is IncompleteSourceLookup) throw e
             // No connection, or nothing would resolve. A complete copy in the
             // song cache is still the song, and better saved than refused.
             AudioCache.completeCopyOf(song.videoId)?.let(::cachedRoute)
@@ -1351,6 +1353,7 @@ object Downloads {
         // Keep Opus for app-private downloads, but pin exported downloads to
         // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
         val requireM4a = AppSettings.exportDownloads.value
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_FALLBACK)
         val stream = StreamResolver.resolveForDownload(track.videoId, quality.maxKbps, requireM4a)
         return Route(
             extension = stream.downloadExtension,
@@ -1477,6 +1480,33 @@ object Downloads {
      *   two halves of one decision disagree.
      */
     private suspend fun fromSources(track: Song, quality: DownloadQuality): Kept? {
+        var best: Kept? = null
+        repeat(3) { attempt ->
+            val result = sourceLookup(track, quality)
+            val candidate = result.first
+            if (candidate != null && (best == null ||
+                    candidate.stream.format.isLossless == true ||
+                    candidate.stream.format.isDolbyAtmos ||
+                    (best?.stream?.format?.isLossless != true &&
+                        best?.stream?.format?.isDolbyAtmos != true &&
+                        (candidate.stream.format.kbps ?: 0) > (best?.stream?.format?.kbps ?: 0)))) {
+                best = candidate
+            }
+            if (best?.stream?.format?.isLossless == true || best?.stream?.format?.isDolbyAtmos == true) return best
+            if (!result.second) return best
+            if (attempt < 2) {
+                com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_RETRY, attempt + 1)
+                delay(if (attempt == 0) 2_000L else 5_000L)
+            }
+        }
+        // A failed lookup is not evidence that the premium recording is absent.
+        // Leave this track retryable instead of silently saving a lower tier.
+        throw IncompleteSourceLookup()
+    }
+
+    private class IncompleteSourceLookup : IllegalStateException("Preferred sources did not finish responding; retry download")
+
+    private suspend fun sourceLookup(track: Song, quality: DownloadQuality): Pair<Kept?, Boolean> {
         val target = TrackMatcher.targetOf(track)
         val probes = java.util.concurrent.ConcurrentHashMap<String, Downloader.Probe>()
         // The resolver keeps to [SOURCE_LOOKUP_MS] on its own. This outer bound
@@ -1484,6 +1514,7 @@ object Downloads {
         // landing on it is worth a line in the log, because it means the
         // inner one didn't hold.
         var timedOut = true
+        val incomplete = java.util.concurrent.atomic.AtomicBoolean(false)
         val stream = withTimeoutOrNull(SOURCE_LOOKUP_MS + LOOKUP_BACKSTOP_MS) {
             try {
                 SourceResolver.forDownload(
@@ -1495,19 +1526,21 @@ object Downloads {
                             ?.stream
                     },
                     budgetMs = SOURCE_LOOKUP_MS,
+                    onIncomplete = { incomplete.set(true) },
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                incomplete.set(true)
                 Log.w(TAG, "source lookup failed for ${track.videoId}: ${e.message}")
                 null
             }.also { timedOut = false }
         }
-        if (timedOut) {
-            Log.w(TAG, "source lookup for ${track.videoId} overran its own budget; downloading it from YouTube")
+        if (timedOut || incomplete.get()) {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_LOOKUP_TIMEOUT)
         }
-        stream ?: return null
-        return probes[stream.url]?.let { Kept(stream, it) }
+        val kept = stream?.let { found -> probes[found.url]?.let { Kept(found, it) } }
+        return kept to (timedOut || incomplete.get())
     }
 
     /**
