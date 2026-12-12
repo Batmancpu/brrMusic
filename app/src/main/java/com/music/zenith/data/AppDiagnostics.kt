@@ -155,6 +155,7 @@ object AppDiagnostics {
             appendLine("network_cellular=${capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)}")
             appendLine("private_storage_free_bytes=${app.filesDir.usableSpace}")
             appendLine("\n[STORAGE AND DOWNLOADS]")
+            appendLine("folder_readable=${runCatching { DownloadStore.readDestination(app) != null }.getOrDefault(false)}")
             appendLine("folder_available=$folder read_grants=${grants.count { it.isReadPermission }} write_grants=${grants.count { it.isWritePermission }}")
             appendLine("saved_records=${saved.size} unique_files=${saved.distinct().size}")
             appendLine("content_records=${saved.count { it.startsWith("content:") }} file_records=${saved.count { it.startsWith("file:") }}")
@@ -168,6 +169,12 @@ object AppDiagnostics {
             appendLine("wifi_quality=${AppSettings.audioQualityWifi.value.name} cellular_quality=${AppSettings.audioQualityCellular.value.name}")
             appendLine("spatial_audio=${AppSettings.spatialAudio.value} equalizer=${AppSettings.equalizerEnabled.value} crossfade_seconds=${AppSettings.crossfadeSeconds.value}")
             appendLine("automix_performance=${AppSettings.automixPerformanceMode.value.name}")
+            appendLine("signed_in=${runCatching { com.music.zenith.auth.SignedIn.state(app).value }.getOrNull()}")
+            appendLine("audio_cache_bytes=${runCatching { com.music.zenith.playback.AudioCache.usedBytes() }.getOrDefault(-1L)} cache_limit_bytes=${AppSettings.audioCacheLimitBytes.value}")
+            NerdStats.current.value?.let { stats ->
+                appendLine("decoder_bitrate_kbps=${stats.bitrateKbps} sample_rate_hz=${stats.sampleRateHz} channels=${stats.channels} bit_depth=${stats.bitDepth}")
+                appendLine("decoder_lossless=${stats.isLossless} decoder_dolby=${stats.isDolbyAtmos} measured_downgrade=${stats.downgraded}")
+            }
             appendLine("\n[RECENT STRUCTURED EVENTS]")
             appendLine("retained=${events.size} omitted_by_retention_or_limit=$lost")
             events.forEach { appendLine("${it.at} ${it.event.name} code=${it.code}") }

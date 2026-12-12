@@ -1113,6 +1113,7 @@ object Downloads {
         // and a FLAC already on disk is the song whatever the setting.
         LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
             DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
+                ?.takeIf { DownloadStore.verifiedLossless(context, it) }
         }?.let { uri ->
             return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
         }
@@ -1209,7 +1210,8 @@ object Downloads {
 
                 val name = DownloadStore.fileNameFor(track, route.extension)
                 val alreadyThere = DownloadStore.existing(context, name)
-                if (alreadyThere != null) {
+                if (alreadyThere != null && DownloadStore.exists(context, alreadyThere) &&
+                    (!route.premium || route.downloadFormat == "DOLBY" || DownloadStore.verifiedLossless(context, alreadyThere))) {
                     Log.d(TAG, "$name is already in Music; adopting it")
                     remember(song, track, alreadyThere)
                     DownloadSession.done(id)
@@ -1267,6 +1269,7 @@ object Downloads {
                 // concurrent album workers from exposing untagged tracks.
                 MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
                 val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
+                destination.validate(route.extension)
                 val savedUri = destination.commit()
                 pending = null
                 remember(song, track, savedUri, route.downloadFormat, artworkUri)

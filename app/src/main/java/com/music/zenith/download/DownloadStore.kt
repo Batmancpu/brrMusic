@@ -2,6 +2,8 @@ package com.music.zenith.download
 
 import android.content.Context
 import android.net.Uri
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.provider.DocumentsContract
 import com.music.zenith.data.DebugLog as Log
 import com.music.zenith.data.settings.AppSettings
@@ -114,8 +116,8 @@ object DownloadStore {
      * is what stops the menu offering to delete nothing.
      */
     fun exists(context: Context, uri: Uri): Boolean = runCatching {
-        if (uri.scheme == "file") return uri.path?.let { File(it).exists() } == true
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
+        if (uri.scheme == "file") return uri.path?.let { File(it).let { f -> f.isFile && f.canRead() && f.length() > 0L } } == true
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize != 0L } == true
     }.getOrDefault(false)
 
     // Content providers may report an absent file for a revoked grant, offline
@@ -126,6 +128,23 @@ object DownloadStore {
         val parent = file.parentFile ?: return@runCatching false
         parent.isDirectory && parent.canRead() && !file.exists()
     }.getOrDefault(false)
+
+    private fun audioMimes(context: Context, uri: Uri): List<String> {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            (0 until extractor.trackCount).mapNotNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            extractor.release()
+        }
+    }
+
+    fun verifiedLossless(context: Context, uri: Uri): Boolean =
+        audioMimes(context, uri).any { it in setOf("audio/flac", "audio/alac", "audio/raw", "audio/wav", "audio/x-wav") }
 
     fun delete(context: Context, uri: Uri): Boolean = runCatching {
         if (uri.scheme == "content" && DocumentsContract.isDocumentUri(context, uri)) {
@@ -160,6 +179,15 @@ object DownloadStore {
 
         fun openStream(): OutputStream = part.outputStream()
 
+        /** Validate real bytes before publication, not the provider's claimed filename. */
+        fun validate(extension: String) {
+            check(part.length() > 0L) { "Downloaded file is empty" }
+            if (extension.lowercase(Locale.ROOT) !in setOf("flac", "m4a", "webm", "mp3", "aac", "wav", "ogg", "opus")) return
+            check(audioMimes(context, tagUri).any { it.startsWith("audio/") }) {
+                "Downloaded file has no readable audio track"
+            }
+        }
+
         fun commit(): Uri {
             val resolver = context.contentResolver
             val created = DocumentsContract.createDocument(resolver, folder, mimeType, name)
@@ -167,7 +195,11 @@ object DownloadStore {
             published = created
             try {
                 val sink = resolver.openOutputStream(created, "w") ?: error("Could not write $name")
-                sink.use { output -> part.inputStream().use { it.copyTo(output) } }
+                val expected = part.length()
+                check(expected > 0L) { "Downloaded file is empty" }
+                val copied = sink.use { output -> part.inputStream().use { it.copyTo(output) } }
+                check(copied == expected) { "Download copy is incomplete" }
+                check(DownloadStore.exists(context, created)) { "Published file cannot be read" }
                 part.delete()
                 return created
             } catch (failure: Throwable) {
@@ -190,16 +222,16 @@ object DownloadStore {
     }
 
     /** The original tree URI is the grant; a child document is not a new grant. */
-    private fun selectedTree(context: Context): Uri? {
+    private fun selectedTree(context: Context, writable: Boolean = true): Uri? {
         val raw = AppSettings.downloadFolderUri.value
         if (raw.isBlank()) return null
         val tree = Uri.parse(raw)
-        return tree.takeIf { hasGrant(context, it) }
+        return tree.takeIf { hasGrant(context, it, writable) }
     }
 
-    private fun hasGrant(context: Context, tree: Uri): Boolean = runCatching {
+    private fun hasGrant(context: Context, tree: Uri, writable: Boolean = true): Boolean = runCatching {
         context.contentResolver.persistedUriPermissions.any {
-            it.uri == tree && it.isReadPermission && it.isWritePermission
+            it.uri == tree && it.isReadPermission && (!writable || it.isWritePermission)
         }
     }.getOrDefault(false)
 
@@ -210,11 +242,11 @@ object DownloadStore {
         context.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
             null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
-    private fun resolveFolder(context: Context, tree: Uri, create: Boolean): Uri? {
+    private fun resolveFolder(context: Context, tree: Uri, create: Boolean, writable: Boolean = true): Uri? {
         val root = treeRoot(tree)
         val name = displayName(context, root) ?: return null
-        if (isAppFolder(name)) return root.takeIf { canCreateChildren(context, it) }
-        treeChild(context, root, FOLDER, true)?.let { return it.takeIf { child -> canCreateChildren(context, child) } }
+        if (isAppFolder(name)) return root.takeIf { !writable || canCreateChildren(context, it) }
+        treeChild(context, root, FOLDER, true)?.let { return it.takeIf { child -> !writable || canCreateChildren(context, child) } }
         if (!create) return null
         return DocumentsContract.createDocument(context.contentResolver, root,
             DocumentsContract.Document.MIME_TYPE_DIR, FOLDER)?.takeIf { displayName(context, it)?.let(::isAppFolder) == true && canCreateChildren(context, it) }
@@ -228,6 +260,11 @@ object DownloadStore {
 
     fun destination(context: Context): Uri? = runCatching {
         selectedTree(context)?.let { resolveFolder(context, it, false) }
+    }.getOrNull()
+
+    /** Reading remains available when the provider has revoked only write access. */
+    fun readDestination(context: Context): Uri? = runCatching {
+        selectedTree(context, writable = false)?.let { resolveFolder(context, it, false, writable = false) }
     }.getOrNull()
 
     /** Persist one selection only after its named directory is usable. */
@@ -251,6 +288,7 @@ object DownloadStore {
         AppSettings.setDownloadFolderUri(tree.toString())
         AppSettings.setLocalMusicFolderUri("")
         Downloads.clearUnavailable()
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.STORAGE_GRANTED)
         previous.filter { it != tree }.forEach { old ->
             resolver.persistedUriPermissions.firstOrNull { it.uri == old }?.let { grant ->
                 val oldFlags = (if (grant.isReadPermission) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or

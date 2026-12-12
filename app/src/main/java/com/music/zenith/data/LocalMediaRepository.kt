@@ -64,7 +64,7 @@ object LocalMediaRepository {
     @Suppress("UNUSED_PARAMETER")
     fun hasStoragePermission(context: Context): Boolean = false
 
-    fun hasFolderAccess(context: Context): Boolean = DownloadStore.destination(context) != null
+    fun hasFolderAccess(context: Context): Boolean = DownloadStore.readDestination(context) != null
 
     fun canReadLocalMusic(context: Context): Boolean = hasFolderAccess(context)
 
@@ -74,7 +74,7 @@ object LocalMediaRepository {
      * granted tree can be reached.
      */
     private suspend fun scanChosenFolder(context: Context, knownUris: Set<String>): List<Song> {
-        val tree = DownloadStore.destination(context) ?: return emptyList()
+        val tree = DownloadStore.readDestination(context) ?: return emptyList()
         val filterNonMusic = AppSettings.filterNonMusicAudio.value
         val files = mutableListOf<PendingFile>()
         val knownDocIds = knownUris.mapNotNull { raw ->
