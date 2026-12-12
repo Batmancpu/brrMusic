@@ -2979,6 +2979,8 @@ fun NowPlayingScreen(
     // the trip, as for the collapse into the lyrics or the queue; a paused
     // clip keeps its last frame, so nothing blinks.
     val dockMoving by remember { derivedStateOf { docking() } }
+    // Klip juga dijeda selagi player digeser utuh (Swift animation), sejak tarikan dimulai.
+    val videoHeld by remember(dock) { derivedStateOf { dockMoving || (dock?.slideShift ?: 0f) > 0f } }
     // Chevron dan teks "Playing from" baru muncul setelah sheet 100% terbuka:
     // hilang cepat begitu di-drag, lalu fade in halus saat sudah menetap.
     // Dibaca di graphicsLayer (State), bukan di komposisi, supaya tidak recompose per frame.
@@ -3420,7 +3422,7 @@ fun NowPlayingScreen(
                             frameGrab = canvasFrameGrab,
                             // A clip decoding behind a player on its way to the
                             // bar is work nobody sees — see [dockMoving].
-                            pausedForTransition = dockMoving || overlayOpen.value,
+                            pausedForTransition = videoHeld || overlayOpen.value,
                             // Sama seperti sleeve portrait: klip dipadamkan halus saat
                             // mix/crossfade supaya dissolve cover di bawahnya terlihat,
                             // lalu klip lagu baru menyala kembali.
@@ -4318,7 +4320,7 @@ fun NowPlayingScreen(
                             // screen, and keeps playing under them, blurred live.
                             pausedForTransition = mixHoldInMix ||
                                 (!liveCanvasPanels && (lyricsOpen || queueOpen)) ||
-                                (dockMoving && CanvasFadeTuning.pausesWhileDocking()) ||
+                                (videoHeld && (swiftMorph || CanvasFadeTuning.pausesWhileDocking())) ||
                                 queueDragging ||
                                 (collapseStarted && !(liveCanvasPanels && (lyricsOpen || queueOpen))) ||
                                 (liveCanvasPanels && !clipFullscreen && (lyricsOpen || queueOpen) && !collapseDone) ||
@@ -6422,7 +6424,7 @@ fun NowPlayingScreen(
                                         // for is paused from the tap, and then never
                                         // asks after its first frame of movement.
                                         pausedForTransition = lyricsOpen || queueOpen || queueDragging ||
-                                            collapseStarted || dockMoving || overlayOpen.value,
+                                            collapseStarted || videoHeld || overlayOpen.value,
                                         // The same stand-in as the banner's clip; here
                                         // the still is drawn by the sleeve around it.
                                         presentationAlpha = { if (stillTakesOver()) 0f else clipMixFade.value },

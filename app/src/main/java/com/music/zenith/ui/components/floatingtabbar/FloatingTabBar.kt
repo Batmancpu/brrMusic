@@ -364,15 +364,13 @@ fun FloatingTabBar(
             val swift = com.music.zenith.ui.player.SwiftAnimationState.barMotion
             if (swift != null) {
                 pull.snapTo(0f)
+                // Bentuk langsung berganti; mengecilnya jalan bersamaan, tanpa jeda.
+                shownInline = target
                 loopScope.launch {
                     squeeze.animateTo(
                         swift.squeezeScale,
                         androidx.compose.animation.core.tween(swift.squeezeMillis),
                     )
-                }
-                delay(swift.switchDelayMillis)
-                shownInline = target
-                loopScope.launch {
                     squeeze.animateTo(
                         1f,
                         androidx.compose.animation.core.spring(

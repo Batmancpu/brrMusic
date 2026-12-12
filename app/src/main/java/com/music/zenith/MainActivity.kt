@@ -760,7 +760,11 @@ private fun ZenithApp(
     // What folds [GlassNavBar] between its expanded and inline shapes. Held here
     // rather than inside the bar because the page's scroll is what drives it,
     // and the page is a sibling of the bar rather than a child.
-    val navBarScroll = rememberFloatingTabBarScrollConnection(expandThreshold = 250.dp)
+    // Swift animation bereaksi setelah scroll yang lebih pendek.
+    val navBarScroll = rememberFloatingTabBarScrollConnection(
+        scrollThreshold = (com.music.zenith.ui.player.SwiftAnimationState.barMotion?.scrollThresholdDp ?: 50f).dp,
+        expandThreshold = 250.dp,
+    )
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // Bar index of the last tab that was not Search; the search morph folds to it.
     var lastBarTab by remember { mutableIntStateOf(0) }

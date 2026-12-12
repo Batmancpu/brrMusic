@@ -8,10 +8,10 @@ import androidx.compose.runtime.setValue
 data class SwiftBarMotion(
     val squeezeScale: Float,
     val squeezeMillis: Int,
-    val switchDelayMillis: Long,
     val dampingRatio: Float,
     val stiffness: Float,
     val settleMillis: Long,
+    val scrollThresholdDp: Float,
 )
 
 /** Saklar "Swift animation"; nilainya diisi pengaturan aplikasi. */
