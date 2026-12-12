@@ -5974,6 +5974,20 @@ fun NowPlayingScreen(
                                         // sementara sambungan masih tampil memudar: tetap digambar di atas
                                         // sleeve, kalau tidak sleeve menutupinya dengan tepi bawah tajam.
                                         if (appleCanvasHero || extensionLeaving.value) {
+                                            // Sambungan sedang memudar (canvas lagu baru belum ada / tidak ada):
+                                            // pudar bawah sleeve naik seimbang dengan turunnya alpha sambungan,
+                                            // supaya tepi bawah cover tidak terbuka tajam lalu baru dipudarkan
+                                            // mendadak setelah sambungan habis.
+                                            if (!appleCanvasHero) {
+                                                val leaveMask = (1f - extensionLeaveAlpha.floatValue).coerceIn(0f, 1f)
+                                                if (leaveMask > 0.001f) {
+                                                    drawTunedFadeMask(
+                                                        endY = dockCoverHeight(size.width, size.height),
+                                                        fadeFraction = stillFadeFraction(),
+                                                        shown = shown * leaveMask,
+                                                    )
+                                                }
+                                            }
                                             extDbg("sleeve redrawExt layerW=${extensionLayer.size.width} docking=${docking()}")
                                             // Selagi docking, portal sudah menggambarnya di atas sleeve.
                                             if (!docking() && extensionLayer.size.width > 0 &&
