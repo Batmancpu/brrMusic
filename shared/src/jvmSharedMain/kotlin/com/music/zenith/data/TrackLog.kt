@@ -148,7 +148,10 @@ object TrackLog {
      * limit that counts them the same either wastes memory or throws away the
      * history that matters.
      */
+    @Volatile var diagnosticObserver: ((Char) -> Unit)? = null
+
     private fun record(level: Char, message: String, about: String?) {
+        diagnosticObserver?.invoke(level)
         val text = if (message.length > MAX_LINE_CHARS) {
             message.take(MAX_LINE_CHARS) + "…(${message.length - MAX_LINE_CHARS} more)"
         } else {
