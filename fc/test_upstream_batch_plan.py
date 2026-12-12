@@ -39,6 +39,10 @@ class Batches(unittest.TestCase):
     def test_release_after_manual_sync(self):
         tip = self.add(60)
         self.assertEqual(plan(self.commits[55],tip,self.base,"auto"), [])
+    def test_corrective_release_does_not_import_unrelated_upstream(self):
+        tip = self.commits(8)
+        self.assertEqual(plan(self.base, tip, self.base, "corrective"), [])
+
     def test_manual_release_includes_all(self):
         tip = self.add(8)
         self.assertEqual([size for _,size in plan(self.base, tip, self.base, "release")], [5,3])
