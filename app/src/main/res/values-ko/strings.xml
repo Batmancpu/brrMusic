@@ -1438,4 +1438,5 @@
     <string name="webdav">WebDAV</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="wifi">Wi-Fi</string>
+    <string name="brr_download_fallback_policy">다운로드 대체 품질 정책</string>
 </resources>
