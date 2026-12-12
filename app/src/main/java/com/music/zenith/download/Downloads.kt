@@ -301,7 +301,6 @@ object Downloads {
             songs.filter { song ->
                 val id = song.videoId
                 if (id in pending || id in running) {
-                    handled += id
                     false
                 } else {
                     running[id] = null
@@ -321,15 +320,13 @@ object Downloads {
                         slots.withPermit {
                             val id = song.videoId
                             if (synchronized(lock) { id !in running }) {
-                                handled += id
                                 return@withPermit
                             }
                             if (!AppSettings.downloadsAllowedNow) return@withPermit
                             val job = launch { run(context, song) }
                             onRunning(id, job)
                             job.join()
-                            val calledOff = synchronized(lock) { id !in running }
-                            if (calledOff || id in _saved.value) handled += id
+                            if (savedUri(context, id) != null) handled += id
                         }
                     }
                 }
@@ -993,7 +990,11 @@ object Downloads {
      * shared between them but the two state flows, and both are written through
      * atomic updates for exactly that reason.
      */
-    internal suspend fun run(context: Context, song: Song) = withContext(Dispatchers.IO) {
+    internal suspend fun run(context: Context, song: Song) = songSlot.withPermit {
+        runSingle(context, song)
+    }
+
+    private suspend fun runSingle(context: Context, song: Song) = withContext(Dispatchers.IO) {
         val id = song.videoId
         // Set before the lookup, not after it. Resolving where a lossless track
         // comes from is the long part of a download, and leaving the row on
@@ -1653,7 +1654,10 @@ object Downloads {
     internal const val WIFI_ONLY_REFUSAL = "Downloads are set to Wi-Fi only"
 
     /** As `DownloadService.WORKERS`, whose reasoning is the same here. */
-    private const val BATCH_WORKERS = 4
+    private const val BATCH_WORKERS = 1
+
+    // Shared by foreground service and every background batch. Held through finalization.
+    private val songSlot = Semaphore(1)
 
     /** Dropped when the sheet is reopened; a failure is worth showing once. */
     fun dismissFailure(videoId: String) {
