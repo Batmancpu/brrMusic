@@ -120,17 +120,14 @@ fun ThinSlider(
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "sliderFluidValue",
     )
-    val pressStretch by animateFloatAsState(
-        targetValue = if (fluid && dragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
-        label = "sliderPressStretch",
-    )
+
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         // Stiff enough to answer the touch at once; a slow spring made a quick
         // tap lift its finger before the bar had finished thickening.
         animationSpec = spring(
-            dampingRatio = 0.65f,
+            // Mode fluid: tinggi sedikit memantul saat ditekan/dilepas, tanpa keluar dari batas bar.
+            dampingRatio = if (fluid) 0.55f else 0.65f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "sliderHeight",
@@ -211,13 +208,7 @@ fun ThinSlider(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(height)
-                .graphicsLayer {
-                    // Bar melebar sedikit saat ditekan, lalu mengendap dengan pantulan spring.
-                    val stretch = 1f + 0.03f * pressStretch
-                    scaleX = stretch
-                    scaleY = 1f + 0.06f * pressStretch
-                },
+                .height(height),
         ) {
             val radius = CornerRadius(size.height / 2f)
             drawRoundRect(color = inactiveColor, cornerRadius = radius)
