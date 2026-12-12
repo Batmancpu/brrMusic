@@ -160,7 +160,7 @@ object AppDiagnostics {
             appendLine("content_records=${saved.count { it.startsWith("content:") }} file_records=${saved.count { it.startsWith("file:") }}")
             appendLine("downloaded_collections=${Downloads.collections.value.size}")
             appendLine("active_limit=1 running=${state.count { it is DownloadState.Running }} queued=${state.count { it is DownloadState.Queued }} failed=${state.count { it is DownloadState.Failed }}")
-            appendLine("quality=${AppSettings.downloadQuality.value.name} wifi_only=${AppSettings.wifiOnlyDownloads.value}")
+            appendLine("quality=${AppSettings.downloadQuality.value.name} fallback_policy=${AppSettings.downloadFallbackPolicy.value.name} wifi_only=${AppSettings.wifiOnlyDownloads.value}")
             appendLine("playlist_sync=${AppSettings.syncDownloadedPlaylists.value} liked_auto_download=${AppSettings.downloadLikedSongs.value}")
             appendLine("offline_likes=${OfflinePlaylists.liked.value.size} offline_playlists=${OfflinePlaylists.playlists.value.size}")
             appendLine("\n[SOURCES AND AUDIO]")

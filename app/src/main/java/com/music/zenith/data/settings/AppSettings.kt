@@ -465,6 +465,12 @@ enum class DownloadQuality(
     ),
 }
 
+enum class DownloadFallbackPolicy(val label: String, val detail: String) {
+    RETRY_PREFERRED("Retry preferred quality", "Retry incomplete provider lookups before fallback"),
+    STRICT("Require requested premium quality", "Do not save a lower tier for Lossless downloads"),
+    BEST_AVAILABLE("Best available quality", "Use the best eligible result without extra retries"),
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
@@ -590,6 +596,7 @@ object AppSettings {
      * keeps it that way for the people it didn't.
      */
     val downloadQuality = MutableStateFlow(DownloadQuality.LOSSLESS)
+    val downloadFallbackPolicy = MutableStateFlow(DownloadFallbackPolicy.RETRY_PREFERRED)
 
     /**
      * Refuse to start a download while the connection charges for data.
@@ -1668,6 +1675,9 @@ object AppSettings {
         ).coerceIn(MIN_UPGRADE_LENGTH_SLACK_SECONDS, MAX_UPGRADE_LENGTH_SLACK_SECONDS)
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
+        downloadFallbackPolicy.value = runCatching {
+            DownloadFallbackPolicy.valueOf(prefs.getString(KEY_DOWNLOAD_FALLBACK_POLICY, null).orEmpty())
+        }.getOrDefault(DownloadFallbackPolicy.RETRY_PREFERRED)
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         exportDownloads.value = true
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
@@ -2135,6 +2145,11 @@ object AppSettings {
     fun setDownloadQuality(value: DownloadQuality) {
         downloadQuality.value = value
         prefs.edit().putString(KEY_QUALITY_DOWNLOAD, value.name).apply()
+    }
+
+    fun setDownloadFallbackPolicy(value: DownloadFallbackPolicy) {
+        downloadFallbackPolicy.value = value
+        prefs.edit().putString(KEY_DOWNLOAD_FALLBACK_POLICY, value.name).apply()
     }
 
     fun setWifiOnlyDownloads(value: Boolean) {
@@ -4116,6 +4131,7 @@ object AppSettings {
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
+    private const val KEY_DOWNLOAD_FALLBACK_POLICY = "brr_download_fallback_policy"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"

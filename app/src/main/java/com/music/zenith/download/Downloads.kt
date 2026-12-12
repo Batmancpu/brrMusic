@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import com.music.zenith.data.innertube.StreamResolver
 import com.music.zenith.data.model.Song
 import com.music.zenith.data.settings.AppSettings
+import com.music.zenith.data.settings.DownloadFallbackPolicy
 import com.music.zenith.data.settings.DownloadQuality
 import com.music.zenith.data.sources.DownloadLookupTrace
 import com.music.zenith.data.sources.SourceRegistry
@@ -1095,6 +1096,7 @@ object Downloads {
         // would let a change made mid-download splice two renditions into
         // one file.
         val quality = AppSettings.downloadQuality.value
+        val policy = AppSettings.downloadFallbackPolicy.value
 
         // Asked before the lookup rather than after it, unlike the check on the
         // route's own filename below. A file already sitting in Music under a
@@ -1124,17 +1126,19 @@ object Downloads {
             }
         }
         val route = try {
-            routeFor(context, track, quality)
+            routeFor(context, track, quality, policy)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is IncompleteSourceLookup) throw e
+            if (e is IncompleteSourceLookup || e is PremiumUnavailable) throw e
             // No connection, or nothing would resolve. A complete copy in the
             // song cache is still the song, and better saved than refused.
             AudioCache.completeCopyOf(song.videoId)?.let(::cachedRoute)
+                ?.takeIf { policy != DownloadFallbackPolicy.STRICT || !quality.keepsLossless || it.premium }
                 ?.also { Log.w(TAG, "${song.videoId} could not be fetched (${e.message}); saving the cached copy") }
                 ?: throw e
         }
+        if (policy == DownloadFallbackPolicy.STRICT && quality.keepsLossless && !route.premium) throw PremiumUnavailable()
         Log.d(TAG, "downloading ${song.videoId} as .${route.extension} (${route.describe}, ${quality.label})")
         Prepared(song.videoId, track, route = route, alreadyAt = null)
     }
@@ -1301,6 +1305,7 @@ object Downloads {
         val describe: String,
         /** Short premium-rendition badge shown only in Zenith's Downloads list. */
         val downloadFormat: String? = null,
+        val premium: Boolean = false,
         val taggable: Boolean = true,
         val offlineHls: Manifest? = null,
         val write: suspend (OutputStream, (written: Long, total: Long) -> Unit) -> Unit,
@@ -1336,20 +1341,21 @@ object Downloads {
      *   than to the middle of this one. [Downloader.fetch] resolves again after
      *   a mid-download refusal and has to ask for the same rung it started on.
      */
-    private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality): Route {
+    private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality, policy: DownloadFallbackPolicy): Route {
         val row = SourceRegistry.parseTrackKey(track.videoId)
         row?.let { (configId, trackId) ->
             fromRow(track, configId, trackId, quality)?.let { kept ->
                 sourceRoute(context, track, kept)?.let { return it }
             }
         }
-        fromSources(track, quality)?.let { kept ->
+        fromSources(track, quality, policy)?.let { kept ->
             sourceRoute(context, track, kept)?.let { return it }
         }
         if (row != null) {
             val name = SourceRegistry.config(row.first)?.displayName ?: "its source"
             error("Couldn't download this song from $name — check that it's still connected")
         }
+        if (policy == DownloadFallbackPolicy.STRICT && quality.keepsLossless) throw PremiumUnavailable()
         // MediaStore.Audio refuses audio/webm on affected Android versions.
         // Keep Opus for app-private downloads, but pin exported downloads to
         // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
@@ -1386,6 +1392,7 @@ object Downloads {
                 mimeType = probe.container.mimeType,
                 describe = stream.format.summary,
                 downloadFormat = stream.format.downloadBadge(),
+                premium = stream.format.isLossless == true || stream.format.isDolbyAtmos,
                 write = { sink, onProgress ->
                     Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
                 },
@@ -1406,6 +1413,7 @@ object Downloads {
                         mimeType = assembled.mimeType,
                         describe = "${stream.format.summary} (assembled from ${if (dash) "DASH" else "HLS"})",
                         downloadFormat = stream.format.downloadBadge(),
+                        premium = stream.format.isLossless == true || stream.format.isDolbyAtmos,
                         write = { sink, onProgress ->
                             ManifestFile.write(
                                 context.cacheDir, stream.url, stream.headers, dash,
@@ -1427,6 +1435,7 @@ object Downloads {
                         mimeType = "application/vnd.apple.mpegurl",
                         describe = stream.format.summary,
                         downloadFormat = stream.format.downloadBadge(),
+                        premium = stream.format.isLossless == true || stream.format.isDolbyAtmos,
                         offlineHls = Manifest(stream.url, stream.headers, dash = dash),
                         write = { sink, onProgress ->
                             Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
@@ -1450,6 +1459,7 @@ object Downloads {
             mimeType = copy.mimeType,
             describe = "song cache, ${copy.length} bytes",
             downloadFormat = if (copy.extension == "flac") "FLAC" else null,
+            premium = copy.extension in LOSSLESS_EXTENSIONS,
             write = { sink, onProgress -> AudioCache.copyOut(copy, sink, onProgress) },
         )
     }
@@ -1480,9 +1490,10 @@ object Downloads {
      *   spend searching cannot be a window in which the setting changes and the
      *   two halves of one decision disagree.
      */
-    private suspend fun fromSources(track: Song, quality: DownloadQuality): Kept? {
+    private suspend fun fromSources(track: Song, quality: DownloadQuality, policy: DownloadFallbackPolicy): Kept? {
         var best: Kept? = null
-        repeat(3) { attempt ->
+        val attempts = if (policy == DownloadFallbackPolicy.BEST_AVAILABLE) 1 else 3
+        repeat(attempts) { attempt ->
             val result = sourceLookup(track, quality)
             val candidate = result.first
             if (candidate != null && (best == null ||
@@ -1494,8 +1505,8 @@ object Downloads {
                 best = candidate
             }
             if (best?.stream?.format?.isLossless == true || best?.stream?.format?.isDolbyAtmos == true) return best
-            if (!result.second) return best
-            if (attempt < 2) {
+            if (!result.second || policy == DownloadFallbackPolicy.BEST_AVAILABLE) return best
+            if (attempt < attempts - 1) {
                 com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_RETRY, attempt + 1)
                 delay(if (attempt == 0) 2_000L else 5_000L)
             }
@@ -1504,6 +1515,8 @@ object Downloads {
         // Leave this track retryable instead of silently saving a lower tier.
         throw IncompleteSourceLookup()
     }
+
+    private class PremiumUnavailable : IllegalStateException("Requested premium quality is not available")
 
     private class IncompleteSourceLookup : IllegalStateException("Preferred sources did not finish responding; retry download")
 

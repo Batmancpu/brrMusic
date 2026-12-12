@@ -178,6 +178,7 @@ import com.music.zenith.data.settings.AutomixTransitionStyle
 import com.music.zenith.R
 import com.music.zenith.data.sources.DeviceCodecs
 import com.music.zenith.data.settings.AudioQuality
+import com.music.zenith.data.settings.DownloadFallbackPolicy
 import com.music.zenith.data.settings.DownloadQuality
 import com.music.zenith.data.settings.ThemeMode
 import androidx.compose.ui.graphics.luminance
@@ -317,6 +318,7 @@ fun SettingsScreen(
     val canvasCacheLimitBytes by AppSettings.canvasCacheLimitBytes.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    val downloadFallbackPolicy by AppSettings.downloadFallbackPolicy.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val downloadFolderUri by AppSettings.downloadFolderUri.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
@@ -681,6 +683,16 @@ fun SettingsScreen(
             // Reads as part of Download quality above it, not as a setting
             // of its own — same treatment as Play animated cover over
             // cellular gets under Animated cover art.
+            val fallbackTitle = stringResource(R.string.brr_download_fallback_policy)
+            row(fallbackTitle, "lossless", "retry", "fallback") {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = fallbackTitle,
+                    subtitle = downloadFallbackPolicy.detail,
+                    value = downloadFallbackPolicy.label,
+                    onClick = { onOpenChoice(SettingsChoiceKind.DOWNLOAD_FALLBACK_POLICY) },
+                )
+            }
             val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
             row(downloadWifiOnlyTitle, "wi-fi", "cellular", divided = false) {
                 SettingsSubRow(
@@ -3513,6 +3525,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
+    DOWNLOAD_FALLBACK_POLICY(R.string.brr_download_fallback_policy),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     AUTOMIX_LENGTH(R.string.automix_length),
     AUTOMIX_STYLE(R.string.automix_style),
@@ -4511,6 +4524,20 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.download_quality_dialog_subtitle),
                 ) { quality ->
                     AppSettings.setDownloadQuality(quality)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.DOWNLOAD_FALLBACK_POLICY -> {
+                val selected by AppSettings.downloadFallbackPolicy.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = DownloadFallbackPolicy.entries,
+                    selected = selected,
+                    label = { it.label },
+                    detail = { it.detail },
+                    footer = "Only one song is resolved and saved at a time.",
+                ) { policy ->
+                    AppSettings.setDownloadFallbackPolicy(policy)
                     onChosen()
                 }
             }
