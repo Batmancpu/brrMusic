@@ -6856,9 +6856,10 @@ Spacer(Modifier.width(12.dp))
                                             val swap = paneSwap.floatValue
                                             val travel = 18.dp.toPx()
                                             if (lyricsPanelVisible) {
+                                                val rise = 1f - panelFade.value
                                                 alpha = panelFade.value * swap
-                                                translationY = (1f - swap) * travel
-                                                val s = 0.97f + 0.03f * swap
+                                                translationY = (1f - swap) * travel + rise * travel
+                                                val s = (0.97f + 0.03f * swap) - 0.03f * rise
                                                 scaleX = s
                                                 scaleY = s
                                             } else if (lyricsPanelShown) {
