@@ -15,6 +15,10 @@ import com.music.zenith.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -116,6 +120,7 @@ class DownloadService : Service() {
     private suspend fun work() {
         var idleFor = 0L
         while (true) {
+            if (!Downloads.canDrain(this@DownloadService)) return
             val song = Downloads.takeNext()
             if (song == null) {
                 // Nothing to take, but something may still be arriving — or
@@ -132,13 +137,16 @@ class DownloadService : Service() {
 
             // Its own job, so one track can be cancelled out from under the
             // loop without taking the rest of the queue with it.
-            val job = scope.launch { Downloads.run(this@DownloadService, song) }
+            val job = scope.launch(start = CoroutineStart.LAZY) { Downloads.run(this@DownloadService, song) }
             Downloads.onRunning(song.videoId, job)
+            job.start()
             try {
                 job.join()
             } finally {
-                job.cancel()
-                Downloads.onIdle(song.videoId)
+                withContext(NonCancellable) {
+                    job.cancelAndJoin()
+                    Downloads.onIdle(song.videoId, job)
+                }
             }
         }
     }

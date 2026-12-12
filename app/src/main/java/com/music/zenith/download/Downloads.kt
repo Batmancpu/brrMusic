@@ -82,6 +82,11 @@ object Downloads {
     private const val KEY_SAVED_COLLECTIONS = "downloaded_collections"
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var queuePrefs: SharedPreferences
+    private val journal = LinkedHashMap<String, PendingSong>()
+    private var nextSequence = 0L
+    private val _paused = MutableStateFlow(false)
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), String.serializer())
     private val metadataSerializer = MapSerializer(String.serializer(), SavedSongMetadata.serializer())
@@ -153,6 +158,7 @@ object Downloads {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        queuePrefs = context.getSharedPreferences("brr_pending_downloads_v1", Context.MODE_PRIVATE)
         _saved.value = runCatching {
             json.decodeFromString(serializer, prefs.getString(KEY_SAVED, null) ?: "{}")
         }.getOrDefault(emptyMap())
@@ -162,6 +168,57 @@ object Downloads {
         _collections.value = runCatching {
             json.decodeFromString(collectionSerializer, prefs.getString(KEY_SAVED_COLLECTIONS, null) ?: "{}")
         }.getOrDefault(emptyMap())
+        synchronized(lock) {
+            _paused.value = queuePrefs.getBoolean("paused", false)
+            queuePrefs.all.entries.asSequence()
+                .filter { it.key.startsWith("song:") }
+                .mapNotNull { (_, value) ->
+                    runCatching { json.decodeFromString(PendingSong.serializer(), value as String) }.getOrNull()
+                }.sortedBy { it.sequence }.forEach { item ->
+                    nextSequence = maxOf(nextSequence, item.sequence)
+                    journal[item.videoId] = item
+                    pending[item.videoId] = item.song()
+                    if (item.cacheOnly) fromCache.add(item.videoId)
+                    _active.update { it + (item.videoId to DownloadState.Queued) }
+                    DownloadSession.queued(item.song(), item.from)
+                }
+        }
+    }
+
+    /** Caller owns the lock. Individual entries avoid encoding the whole queue on every tap. */
+    private fun savePending(song: Song, from: String?) {
+        val item = PendingSong.of(++nextSequence, song, from, song.videoId in fromCache)
+        journal[song.videoId] = item
+        if (::queuePrefs.isInitialized) queuePrefs.edit()
+            .putString("song:" + song.videoId, json.encodeToString(PendingSong.serializer(), item)).apply()
+    }
+
+    private fun removePendingRecord(id: String, expectedSequence: Long? = null) {
+        synchronized(lock) {
+            if (expectedSequence != null && journal[id]?.sequence != expectedSequence) return
+            journal.remove(id)
+            if (::queuePrefs.isInitialized) queuePrefs.edit().remove("song:" + id).apply()
+        }
+    }
+
+    /** Pause after the current song; no new resolution starts until resumed. */
+    fun setPaused(context: Context, value: Boolean) {
+        _paused.value = value
+        if (::queuePrefs.isInitialized) queuePrefs.edit().putBoolean("paused", value).apply()
+        if (!value) resumePending(context)
+    }
+
+    /** Only called from visible UI; Android restrictions remain authoritative. */
+    fun resumePending(context: Context) {
+        if (_paused.value || synchronized(lock) { pending.isEmpty() }) return
+        val app = context.applicationContext
+        runCatching { ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java)) }
+    }
+
+    internal suspend fun canDrain(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (_paused.value || DownloadStore.destination(context) == null) return@withContext false
+        AppSettings.downloadsAllowedNow || synchronized(lock) { pending.keys.firstOrNull() }
+            ?.let(::servableFromCache) == true
     }
 
     // ---- Asking -------------------------------------------------------------
@@ -211,10 +268,12 @@ object Downloads {
         synchronized(lock) {
             if (id in pending || id in running) return
             pending[id] = song
+            savePending(song, from)
         }
         _active.update { it + (id to DownloadState.Queued) }
         DownloadSession.queued(song, from)
 
+        if (_paused.value) return
         val app = context.applicationContext
         runCatching {
             ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
@@ -223,8 +282,8 @@ object Downloads {
             // means the queue has nothing to drain it and would sit there
             // looking accepted forever.
             Log.w(TAG, "could not start the download service: ${it.message}")
-            synchronized(lock) { pending.remove(id) }
-            fail(id, "Downloads can't start right now")
+            // Preserve the request; the next visible app session can resume it.
+            Log.w(TAG, "Download request retained for next foreground session")
         }
     }
 
@@ -271,6 +330,7 @@ object Downloads {
         }
         val job = synchronized(lock) {
             pending.remove(videoId)
+            removePendingRecord(videoId)
             if (videoId !in running) return@synchronized null
             running.remove(videoId)
         }
@@ -325,7 +385,7 @@ object Downloads {
                             if (synchronized(lock) { id !in running }) {
                                 return@withPermit
                             }
-                            if (!AppSettings.downloadsAllowedNow) return@withPermit
+                            if (_paused.value || !AppSettings.downloadsAllowedNow) return@withPermit
                             val job = launch { run(context, song) }
                             onRunning(id, job)
                             job.join()
@@ -970,6 +1030,7 @@ object Downloads {
      * [cancel] for it would quietly do nothing.
      */
     internal fun takeNext(): Song? = synchronized(lock) {
+        if (_paused.value) return null
         val entry = pending.entries.firstOrNull() ?: return null
         pending.remove(entry.key)
         running[entry.key] = null
@@ -987,8 +1048,19 @@ object Downloads {
     }
 
     /** [videoId] is finished, one way or another, and no longer holds a worker. */
-    internal fun onIdle(videoId: String) {
-        synchronized(lock) { running.remove(videoId) }
+    internal fun onIdle(videoId: String, expectedJob: Job? = null) {
+        synchronized(lock) {
+            if (expectedJob != null && running[videoId] !== expectedJob) return
+            running.remove(videoId)
+            journal[videoId]?.let { item ->
+                if (videoId !in pending) {
+                    pending[videoId] = item.song()
+                    if (item.cacheOnly) fromCache.add(videoId)
+                    _active.update { it + (videoId to DownloadState.Queued) }
+                    DownloadSession.queued(item.song(), item.from)
+                }
+            }
+        }
     }
 
     /** Whether anything is still queued or in flight — see [DownloadService]'s workers. */
@@ -1036,6 +1108,7 @@ object Downloads {
 
     private suspend fun runSingle(context: Context, song: Song) = withContext(Dispatchers.IO) {
         val id = song.videoId
+        val sequence = synchronized(lock) { journal[id]?.sequence }
         // Set before the lookup, not after it. Resolving where a lossless track
         // comes from is the long part of a download, and leaving the row on
         // "Queued" for all of it reads as a queue that has stopped rather than
@@ -1052,12 +1125,14 @@ object Downloads {
             // the notification and with the Downloads page afterwards.
             DownloadSession.retitle(id, plan.track)
             transfer(context, song, plan)
+            sequence?.let { removePendingRecord(id, it) }
             com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_DONE)
         } catch (e: CancellationException) {
             com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_CANCELLED)
             clear(id)
             throw e
         } catch (e: Exception) {
+            sequence?.let { removePendingRecord(id, it) }
             com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_FAILED)
             Log.w(TAG, "download failed for $id: ${e.message}", e)
             fail(id, e.friendly())
