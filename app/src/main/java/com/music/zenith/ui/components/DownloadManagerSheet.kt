@@ -241,7 +241,7 @@ fun DownloadManagerPage(
         contentPadding = contentPadding,
     ) {
         item(key = "folder-access") {
-            DownloadFolderAccessRow(folderReady, !session.busy || paused, onChooseFolder)
+            DownloadFolderAccessRow(folderReady, session.items.none { it.progress is com.music.zenith.download.DownloadProgress.Running }, onChooseFolder)
         }
         item(key = "header") {
             Column(Modifier.fillMaxWidth()) {

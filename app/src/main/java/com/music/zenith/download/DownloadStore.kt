@@ -275,7 +275,7 @@ object DownloadStore {
             android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val previous = listOf(AppSettings.downloadFolderUri.value, AppSettings.localMusicFolderUri.value)
             .filter { it.isNotBlank() }.map(Uri::parse).distinct()
-        if (DownloadSession.state.value.busy) return false
+        if (Downloads.isSongRunning()) return false
         val alreadyGranted = hasGrant(context, tree)
         val success = runCatching {
             resolver.takePersistableUriPermission(tree, flags)
@@ -296,6 +296,7 @@ object DownloadStore {
                 runCatching { resolver.releasePersistableUriPermission(old, oldFlags) }
             }
         }
+        Downloads.resumePending(context)
         return true
     }
 

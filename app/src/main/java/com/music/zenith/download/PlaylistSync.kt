@@ -344,7 +344,10 @@ object PlaylistSync {
         val fetch = missing.map { song ->
             if (song.thumbnailUrl.isNullOrBlank() && cover != null) song.copy(thumbnailUrl = cover) else song
         }
-        val handled = onDevice.mapTo(HashSet()) { it.videoId } + Downloads.downloadNow(context, fetch, record.title)
+        val handled = onDevice.mapTo(HashSet()) { it.videoId } + Downloads.downloadNow(context, fetch, record.title) {
+            Downloads.collectionGeneration(record.id) == generation &&
+                (record.id != YtMusicRepository.LIKED_MUSIC || AppSettings.downloadLikedSongs.value)
+        }
 
         // Read again: the listener may have deleted this download meanwhile, and
         // writing the record back would bring it back from the dead.

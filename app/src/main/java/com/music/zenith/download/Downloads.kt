@@ -155,6 +155,9 @@ object Downloads {
      * Guarded by [lock].
      */
     private val running = LinkedHashMap<String, Job?>()
+    private val batchOwners = HashMap<String, Any>()
+
+    fun isSongRunning(): Boolean = _active.value.values.any { it is DownloadState.Running }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
@@ -330,6 +333,7 @@ object Downloads {
         }
         val job = synchronized(lock) {
             pending.remove(videoId)
+            batchOwners.remove(videoId)
             removePendingRecord(videoId)
             if (videoId !in running) return@synchronized null
             running.remove(videoId)
@@ -358,52 +362,72 @@ object Downloads {
      *   listener, or already in flight from a tap. A track that failed, or was
      *   never reached, is not among them.
      */
-    internal suspend fun downloadNow(context: Context, songs: List<Song>, from: String?): Set<String> {
-        val handled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    internal suspend fun downloadNow(
+        context: Context,
+        songs: List<Song>,
+        from: String?,
+        shouldContinue: () -> Boolean = { true },
+    ): Set<String> {
+        val handled = HashSet<String>()
+        val owner = Any()
         val claimed = synchronized(lock) {
-            songs.filter { song ->
+            songs.distinctBy { it.videoId }.filter { song ->
                 val id = song.videoId
-                if (id in pending || id in running) {
-                    false
-                } else {
+                if (id in pending || id in running) false else {
                     running[id] = null
+                    batchOwners[id] = owner
+                    _active.update { it + (id to DownloadState.Queued) }
+                    DownloadSession.queued(song, from)
                     true
                 }
             }
         }
-        claimed.forEach { song ->
-            _active.update { it + (song.videoId to DownloadState.Queued) }
-            DownloadSession.queued(song, from)
-        }
-        val slots = Semaphore(BATCH_WORKERS)
         try {
             coroutineScope {
-                claimed.forEach { song ->
-                    launch {
-                        slots.withPermit {
-                            val id = song.videoId
-                            if (synchronized(lock) { id !in running }) {
-                                return@withPermit
+                for (song in claimed) {
+                    if (!shouldContinue() || _paused.value || !AppSettings.downloadsAllowedNow) break
+                    val id = song.videoId
+                    val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                        run(context, song) {
+                            shouldContinue() && !_paused.value && AppSettings.downloadsAllowedNow &&
+                                synchronized(lock) { batchOwners[id] === owner }
+                        }
+                    }
+                    val attached = synchronized(lock) {
+                        if (batchOwners[id] !== owner) false else {
+                            running[id] = job
+                            true
+                        }
+                    }
+                    if (!attached) { job.cancel(); continue }
+                    job.start()
+                    job.join()
+                    if (synchronized(lock) { batchOwners[id] === owner } && savedUri(context, id) != null) handled += id
+                    synchronized(lock) {
+                        if (batchOwners[id] === owner) {
+                            batchOwners.remove(id)
+                            running.remove(id)
+                            if (_active.value[id] is DownloadState.Queued) {
+                                clear(id)
+                                DownloadSession.forget(id)
                             }
-                            if (_paused.value || !AppSettings.downloadsAllowedNow) return@withPermit
-                            val job = launch { run(context, song) }
-                            onRunning(id, job)
-                            job.join()
-                            if (savedUri(context, id) != null) handled += id
                         }
                     }
                 }
             }
         } finally {
-            claimed.forEach { song ->
-                val id = song.videoId
-                onIdle(id)
-                // A failure stays up to be read; a track this batch never got
-                // to the end of has nothing to report.
-                val state = _active.value[id]
-                if (state is DownloadState.Queued || state is DownloadState.Running) {
-                    clear(id)
-                    DownloadSession.forget(id)
+            synchronized(lock) {
+                claimed.forEach { song ->
+                    val id = song.videoId
+                    if (batchOwners[id] === owner) {
+                        batchOwners.remove(id)
+                        running.remove(id)
+                        val state = _active.value[id]
+                        if (state is DownloadState.Queued || state is DownloadState.Running) {
+                            clear(id)
+                            DownloadSession.forget(id)
+                        }
+                    }
                 }
             }
         }
@@ -499,7 +523,10 @@ object Downloads {
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
         val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
         val deleted = DownloadStore.delete(context, uri)
-        if (deleted || DownloadStore.confirmedMissing(uri)) forget(videoId)
+        if (deleted || DownloadStore.confirmedMissing(uri)) {
+            val aliases = _saved.value.filterValues { it == uri.toString() }.keys
+            record(saved = { it - aliases }, meta = { it - aliases })
+        }
         deleted
     }
 
@@ -849,10 +876,10 @@ object Downloads {
         saved: (Map<String, String>) -> Map<String, String>,
         meta: (Map<String, SavedSongMetadata>) -> Map<String, SavedSongMetadata>,
     ) {
-        val savedMap = _saved.updateAndGet(saved)
-        val metaMap = _savedMetadata.updateAndGet(meta)
-        if (!::prefs.isInitialized) return
         synchronized(recordLock) {
+            val savedMap = _saved.updateAndGet(saved)
+            val metaMap = _savedMetadata.updateAndGet(meta)
+            if (!::prefs.isInitialized) return
             prefs.edit()
                 .putString(KEY_SAVED, json.encodeToString(serializer, savedMap))
                 .putString(KEY_SAVED_METADATA, json.encodeToString(metadataSerializer, metaMap))
@@ -1102,8 +1129,8 @@ object Downloads {
      * shared between them but the two state flows, and both are written through
      * atomic updates for exactly that reason.
      */
-    internal suspend fun run(context: Context, song: Song) = songSlot.run {
-        runSingle(context, song)
+    internal suspend fun run(context: Context, song: Song, shouldContinue: () -> Boolean = { true }) = songSlot.run {
+        if (shouldContinue()) runSingle(context, song)
     }
 
     private suspend fun runSingle(context: Context, song: Song) = withContext(Dispatchers.IO) {
