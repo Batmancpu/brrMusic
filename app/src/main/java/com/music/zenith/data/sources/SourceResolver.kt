@@ -40,6 +40,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 object SourceResolver {
 
     private const val TAG = "Zenith"
+    // Group nearly simultaneous replies without waiting for a slow provider.
+    private const val FAST_RACE_GRACE_MS = 50L
 
     /**
      * What to ask a source for, right now, from the connection's ceiling alone
@@ -985,6 +987,7 @@ object SourceResolver {
             }
             .toMutableList()
         var best: Pair<MusicSource, SourceStream>? = null
+        var graceUntil: Long? = null
         try {
             while (running.isNotEmpty()) {
                 val awaiting = suspend {
@@ -992,12 +995,14 @@ object SourceResolver {
                         running.forEach { candidate -> candidate.onAwait { candidate } }
                     }
                 }
-                val first = if (until == null) {
+                val deadline = listOfNotNull(until, graceUntil).minOrNull()
+                val first = if (deadline == null) {
                     awaiting()
                 } else {
-                    val next = withTimeoutOrNull(remainingMs(until)) { awaiting() }
+                    val next = withTimeoutOrNull(remainingMs(deadline)) { awaiting() }
                     if (next == null) {
-                        onTimeout()
+                        // A completed fast race is not a provider-budget failure.
+                        if (until != null && deadline == until) onTimeout()
                         break
                     }
                     next
@@ -1022,7 +1027,9 @@ object SourceResolver {
                 // playing, and its caller explicitly requested every source's
                 // patient result. Let every source finish so a fast lower tier
                 // cannot cancel a later, better rendition.
-                if (best != null && !waitForAll) break
+                if (best != null && !waitForAll && graceUntil == null) {
+                    graceUntil = System.nanoTime() + FAST_RACE_GRACE_MS * 1_000_000
+                }
             }
         } finally {
             running.forEach { it.cancel() }

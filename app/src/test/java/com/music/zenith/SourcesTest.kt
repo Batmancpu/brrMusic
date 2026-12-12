@@ -1352,6 +1352,17 @@ class SourcesTest {
         assertEquals(320, stream.format.kbps)
     }
 
+    @Test
+    fun `a slightly later better answer wins inside the fast race grace`() = runBlocking {
+        val first = FakeSource("First", answerAfterMs = 5, format = StreamFormat("mp3", kbps = 128))
+        val better = FakeSource("Better", answerAfterMs = 20, format = StreamFormat("mp4", kbps = 320))
+        val (source, stream) = SourceResolver.bestAcross(
+            listOf(first, better), raceTarget(), StreamRequest.Lossless,
+        )!!
+        assertEquals("Better", source.displayName)
+        assertEquals(320, stream.format.kbps)
+    }
+
     /**
      * A source that simply doesn't have the track must not end the race. This
      * is the difference between "nobody has it" and "the first one to answer
