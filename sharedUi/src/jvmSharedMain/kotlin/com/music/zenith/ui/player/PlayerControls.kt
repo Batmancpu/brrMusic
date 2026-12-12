@@ -1154,7 +1154,7 @@ private fun OutputPartyPill(
     if (!shown && !badge.inParty) {
         BottomGlyph(
             icon = output.icon,
-            iconSize = output.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE),
+            iconSize = output.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE) * output.standaloneScale,
             fluidPress = true,
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
@@ -1214,7 +1214,10 @@ private fun rememberOutputGlyph(): OutputGlyph {
             // No active row is the phone too — the caption under the pill
             // says "This phone" in the same case. Cast rather than a phone:
             // on the phone itself the button's job is to send it elsewhere.
-            null, AudioOutputKind.PHONE -> OutputGlyph(vectorResource(Res.drawable.ic_output_flamingo_airplay))
+            null, AudioOutputKind.PHONE -> OutputGlyph(
+                vectorResource(Res.drawable.ic_output_flamingo_airplay),
+                standaloneScale = PILL_OUTPUT_AIRPLAY_STANDALONE_SCALE,
+            )
             AudioOutputKind.BLUETOOTH -> when (active.form) {
                 BluetoothForm.BUDS -> OutputGlyph(vectorResource(Res.drawable.ic_output_flamingo_earphone), PILL_OUTPUT_EARPHONE_SIZE)
                 BluetoothForm.SPEAKER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
@@ -1231,7 +1234,15 @@ private fun rememberOutputGlyph(): OutputGlyph {
 }
 
 /** An output glyph and the size that makes it match the others — see [PILL_OUTPUT_SIZE]. */
-private data class OutputGlyph(val icon: ImageVector, val size: Dp = PILL_OUTPUT_SIZE)
+private data class OutputGlyph(
+    val icon: ImageVector,
+    val size: Dp = PILL_OUTPUT_SIZE,
+    /** Pengecil optik saat glyph berdiri sendiri di baris bawah (sejajar ikon lirik dan antrean). */
+    val standaloneScale: Float = 1f,
+)
+
+/** Glyph AirPlay mengisi hampir seluruh kotaknya; berdiri sendiri ia tampak lebih besar dari lirik/antrean. */
+private const val PILL_OUTPUT_AIRPLAY_STANDALONE_SCALE = 0.8f
 
 /**
  * One control inside a [Pill] — [BottomGlyph]'s twin, squared off.
