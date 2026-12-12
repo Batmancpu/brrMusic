@@ -2043,16 +2043,18 @@ fun NowPlayingScreen(
     // read here, [collapseDone] recomposed this whole screen on the first frame
     // of every close — a sleeve already moving, and the heaviest pass this
     // player has, landing on its second frame.
+    // Flamingo-style: the panel fades up together with the sleeve flight
+    // (same start, ~same length) instead of waiting for [collapseDone].
     val panelFade = remember {
-        // Already up for a player opened onto a panel, as the animated value
-        // this replaces started at its first target.
-        Animatable(if (Snapshot.withoutReadObservation { collapseDone }) 1f else 0f)
+        Animatable(
+            if (Snapshot.withoutReadObservation { lyricsOpen || queueOpen || queueDragging }) 1f else 0f,
+        )
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { collapseDone }.collectLatest { settled ->
+        snapshotFlow { lyricsOpen || queueOpen || queueDragging }.collectLatest { wanted ->
             panelFade.animateTo(
-                if (settled) 1f else 0f,
-                tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                if (wanted) 1f else 0f,
+                tween(durationMillis = 320, easing = FastOutSlowInEasing),
             )
         }
     }
@@ -6829,9 +6831,10 @@ Spacer(Modifier.width(12.dp))
                         // [lyricsOpen] asked first: a close has already hidden the
                         // panel, and doesn't then listen for the sleeve leaving the
                         // header — which is its first frame of moving.
-                        val lyricsPanelVisible = lyricsOpen && collapseDone
+                        val lyricsPanelVisible = lyricsOpen
                         val lyricsPanelShown = lyricsPanelVisible || (leavingLyrics && !lyricsOpen)
-                        if (lyricsPanelShown) {
+                        // Prewarmed offscreen (stage 2) so opening costs no composition.
+                        if (lyricsPanelShown || playerPrewarmStage >= 2) {
                                 LyricsTranslationMotion(
                                     trigger = lyricsTranslation.transition,
                                     reduceMotion = lyricsTranslation.reduceMotion,
@@ -6923,7 +6926,7 @@ Spacer(Modifier.width(12.dp))
                             // for reading, and a control parked over the words when
                             // nobody asked for the controls is one more thing between
                             // the reader and them.
-                            val translateShown = lyricsPanelVisible && lyricsControlsOpen
+                            val translateShown = lyricsPanelVisible && collapseDone && lyricsControlsOpen
                             val translateFade by animateFloatAsState(
                                 targetValue = if (translateShown) 1f else 0f,
                                 animationSpec = tween(if (translateShown) 220 else 160),
@@ -7006,9 +7009,10 @@ Spacer(Modifier.width(12.dp))
                         // than a frame later when the sleeve first moves: listening
                         // for that frame was a recomposition on it.
                         val queuePanelVisible = !lyricsOpen &&
-                            (queueDragging || (queueOpen && queueShowing && collapseDone))
+                            (queueDragging || (queueOpen && queueShowing))
                         val queuePanelShown = queuePanelVisible || (leavingQueue && lyricsOpen)
-                        if (queuePanelShown) {
+                        // Prewarmed offscreen (stage 3) so opening costs no composition.
+                        if (queuePanelShown || playerPrewarmStage >= 3) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
