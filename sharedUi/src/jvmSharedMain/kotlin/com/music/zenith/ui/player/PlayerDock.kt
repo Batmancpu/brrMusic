@@ -247,10 +247,9 @@ class PlayerDock {
             return Rect(0f, offset, window.width, window.height + offset)
         }
         val progress = (1f - offset / pill.top).coerceIn(0f, 1f)
-        // Lebar panel menyusul lebih cepat dari naiknya, seperti Apple Music:
-        // sudut layar sudah tertutup sebelum setengah jalan.
-        val wideX = (progress / PANEL_WIDE_AT).coerceIn(0f, 1f)
-        val wide = 1f - (1f - wideX) * (1f - wideX)
+        // Lebar mengikuti [panelWideEase]: bawaan menyusul lebih cepat dari naiknya,
+        // mesin privat membuatnya sejalan dengan tinggi.
+        val wide = panelWideEase(progress)
         val left = pill.left * (1f - wide)
         val right = window.width - (window.width - pill.right) * (1f - wide)
         val bottom = pill.bottom + (window.height - pill.bottom) * progress
@@ -355,10 +354,11 @@ private const val PANEL_WIDE_AT = 0.8f
  * Dipakai juga oleh cover yang terbang ke/dari mini player, supaya cover turun
  * dan naik selaras dengan panel, tidak mendahului atau tertinggal darinya.
  */
-internal fun panelWideEase(t: Float): Float {
-    val x = (t / PANEL_WIDE_AT).coerceIn(0f, 1f)
-    return 1f - (1f - x) * (1f - x)
-}
+internal fun panelWideEase(t: Float): Float =
+    AppleMotionEngines.current?.dockPanelWide(t) ?: run {
+        val x = (t / PANEL_WIDE_AT).coerceIn(0f, 1f)
+        1f - (1f - x) * (1f - x)
+    }
 
 internal class PlayerMorph(val rect: Rect, val corner: Float, val progress: Float)
 

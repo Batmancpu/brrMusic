@@ -89,6 +89,15 @@ interface AppleMotionEngine {
     /** Alpha sambungan blur canvas saat dock: memudar halus menuju mini player. */
     fun dockExtensionFade(t: Float): Float
 
+    /**
+     * Lebar panel yang tumbuh dari pill (0 di pill, 1 selebar layar) untuk jarak buka [t].
+     * Bawaan: menyusul lebih cepat dari naiknya, penuh di 80% jalan.
+     */
+    fun dockPanelWide(t: Float): Float {
+        val x = (t / 0.8f).coerceIn(0f, 1f)
+        return 1f - (1f - x) * (1f - x)
+    }
+
     /** Kaki blur 40% bawah frame klip untuk halaman album (sejajar dengan klip, tidak digelapkan). */
     fun buildAlbumStrip(source: ImageBitmap): MotionStrip?
 
