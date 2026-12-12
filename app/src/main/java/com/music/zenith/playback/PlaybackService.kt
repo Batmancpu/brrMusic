@@ -4084,7 +4084,10 @@ class PlaybackService : MediaLibraryService() {
         // stream, and dropping the record is what stops the next play walking
         // into the same hole. Deliberately ahead of the verdict and the attempt
         // budget below: this is not an attempt spent, it is a different source.
-        if (error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
+        if ((error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) &&
             restreamMissingLocalFile(player, item, uri, position)
         ) {
             return
@@ -4328,14 +4331,12 @@ class PlaybackService : MediaLibraryService() {
         if (scheme != "file" && scheme != "content") return false
         val mediaId = item.mediaId
 
-        // A revoked tree grant is not proof that the download was deleted.
-        if (uri != null && com.music.zenith.download.DownloadStore.hasLostFolderGrant(this, uri)) {
-            TrackLog.w("Zenith", "Download folder permission required; retaining the saved record", about = mediaId)
-            return false
-        }
-        Downloads.forgetMissing(mediaId)
-        val restreamed = item.toSong().copy(localUri = null, localPath = null).toMediaItem()
-        if (restreamed.localConfiguration?.uri == uri) {
+        // An inaccessible document may still exist. Never erase its record on a player error.
+        // Strip local metadata and use an explicit online request, not the ordinary
+        // media-item builder which would select the same saved URI again.
+        val online = item.toSong().copy(localUri = null, localPath = null)
+        val restreamed = if (online.hasYouTubeOriginal()) online.toDirectYouTubeMediaItem() else return false
+        if (restreamed.localConfiguration?.uri?.scheme != "zenith") {
             TrackLog.w(
                 "Zenith",
                 "$mediaId is a local file that is gone and has no stream behind it",
@@ -4346,7 +4347,7 @@ class PlaybackService : MediaLibraryService() {
 
         TrackLog.w(
             "Zenith",
-            "$mediaId was downloaded but $uri is gone; streaming it instead",
+            "Local audio unavailable; attempting online playback while retaining download record",
             about = mediaId,
         )
         // Not claimed as [retryingMediaId], unlike the seek-and-prepare retry
