@@ -340,6 +340,8 @@ fun FloatingTabBar(
     // Saat mengecil, bar ditarik sedikit ke atas seolah terseret halaman, lalu
     // mengendap ke bentuk inline dengan pegas. Dibaca di graphicsLayer saja.
     val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Swift animation: seluruh bar mengecil sebentar, tanpa tarikan karet.
+    val squeeze = remember { androidx.compose.animation.core.Animatable(1f) }
     val pullPx = with(LocalDensity.current) { 28.dp.toPx() }
     // Bentuk yang ditampilkan menyusul scrollConnection: mini player ditarik dulu,
     // baru saat dilepas bentuknya berganti dan memantul masuk ke pil tengah.
@@ -357,6 +359,30 @@ fun FloatingTabBar(
                     0f,
                     androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 300f),
                 )
+                return@collect
+            }
+            val swift = com.music.zenith.ui.player.SwiftAnimationState.barMotion
+            if (swift != null) {
+                pull.snapTo(0f)
+                loopScope.launch {
+                    squeeze.animateTo(
+                        swift.squeezeScale,
+                        androidx.compose.animation.core.tween(swift.squeezeMillis),
+                    )
+                }
+                delay(swift.switchDelayMillis)
+                shownInline = target
+                loopScope.launch {
+                    squeeze.animateTo(
+                        1f,
+                        androidx.compose.animation.core.spring(
+                            dampingRatio = swift.dampingRatio,
+                            stiffness = swift.stiffness,
+                            visibilityThreshold = 0.001f,
+                        ),
+                    )
+                }
+                delay(swift.settleMillis)
                 return@collect
             }
             // Mengecil: player penuh ditarik ke atas. Membesar: pil ditarik ke bawah.
@@ -399,7 +425,13 @@ fun FloatingTabBar(
             }
         }
 
-    SharedTransitionLayout(modifier = modifier) {
+    SharedTransitionLayout(
+        modifier = modifier.graphicsLayer {
+            scaleX = squeeze.value
+            scaleY = squeeze.value
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+        },
+    ) {
         AnimatedContent(
             targetState = shownInline,
             transitionSpec = {
@@ -407,9 +439,10 @@ fun FloatingTabBar(
                 // grows and shrinks with the pieces inside it.
                 (fadeIn() togetherWith fadeOut()).using(
                     androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                        val swift = com.music.zenith.ui.player.SwiftAnimationState.barMotion
                         androidx.compose.animation.core.spring(
-                            dampingRatio = 0.62f,
-                            stiffness = 320f,
+                            dampingRatio = swift?.dampingRatio ?: 0.62f,
+                            stiffness = swift?.stiffness ?: 320f,
                             visibilityThreshold = IntSize(1, 1),
                         )
                     },
@@ -461,9 +494,10 @@ fun FloatingTabBar(
  * overshoots a little and settles, so the glass reads as liquid.
  */
 private val LiquidBounds = androidx.compose.animation.BoundsTransform { _, _ ->
+    val swift = com.music.zenith.ui.player.SwiftAnimationState.barMotion
     androidx.compose.animation.core.spring(
-        dampingRatio = 0.62f,
-        stiffness = 320f,
+        dampingRatio = swift?.dampingRatio ?: 0.62f,
+        stiffness = swift?.stiffness ?: 320f,
         visibilityThreshold = androidx.compose.ui.geometry.Rect(0.5f, 0.5f, 0.5f, 0.5f),
     )
 }

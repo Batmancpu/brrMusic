@@ -142,6 +142,9 @@ interface AppleMotionEngine {
     /** True: cover, isi, dan kontrol bergerak linear seperti morph SwiftUI, dengan atau tanpa canvas. */
     val dockSwiftMorph: Boolean get() = false
 
+    /** Gerak bar saat mini player pindah ke inline dan sebaliknya; null memakai bawaan. */
+    fun barMotion(): SwiftBarMotion? = null
+
     /** Progres (0..1) lebar canvas menuju tepi panel untuk jarak buka [t]; null memakai bawaan. */
     fun dockCanvasWide(t: Float): Float? = null
 
