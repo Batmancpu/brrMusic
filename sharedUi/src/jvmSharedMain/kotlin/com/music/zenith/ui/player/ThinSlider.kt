@@ -109,8 +109,22 @@ fun ThinSlider(
     additive: Boolean = false,
     /** Warna isi saat jari menekan (Apple Music: #F0FFFFFF). Null = tetap [activeColor]. */
     pressedActiveColor: Color? = null,
+    /** Tinggi area sentuh; null = [activeHeight] + 22dp. Dipakai agar slot layout tetap walau bar lebih tebal. */
+    touchHeight: Dp? = null,
+    /** Nilai mengikuti jari lewat spring dan bar melebar sedikit dengan pantulan saat ditekan. */
+    fluid: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val fluidValue by animateFloatAsState(
+        targetValue = value,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "sliderFluidValue",
+    )
+    val pressStretch by animateFloatAsState(
+        targetValue = if (fluid && dragging) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "sliderPressStretch",
+    )
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         // Stiff enough to answer the touch at once; a slow spring made a quick
@@ -164,7 +178,7 @@ fun ThinSlider(
         modifier = modifier
             .fillMaxWidth()
             // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(activeHeight + 22.dp)
+            .height(touchHeight ?: (activeHeight + 22.dp))
             .then(if (additive) Modifier.plusLighter() else Modifier)
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
@@ -197,7 +211,13 @@ fun ThinSlider(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(height),
+                .height(height)
+                .graphicsLayer {
+                    // Bar melebar sedikit saat ditekan, lalu mengendap dengan pantulan spring.
+                    val stretch = 1f + 0.03f * pressStretch
+                    scaleX = stretch
+                    scaleY = 1f + 0.06f * pressStretch
+                },
         ) {
             val radius = CornerRadius(size.height / 2f)
             drawRoundRect(color = inactiveColor, cornerRadius = radius)
@@ -245,7 +265,7 @@ fun ThinSlider(
             // brightest on each beat, easing down between them over the unplayed
             // track colour. A drag in progress always shows the finger.
             val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
+            val base = (if (fluid) fluidValue else value).coerceIn(0f, 1f)
             val fraction = base + (1f - base) * cover
             // Scaled by [fillFactor]: retracted to nothing while the sheen
             // runs (two white signals on one bar would read as progress

@@ -654,24 +654,32 @@ internal fun VolumeRow(
         Icon(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
+            tint = Color.White.copy(alpha = 0.33f),
+            modifier = Modifier.size(24.dp).plusLighter(),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         ThinSlider(
             value = value(),
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
-            idleHeight = 3.dp,
-            activeHeight = 6.dp,
+            idleHeight = 7.dp,
+            activeHeight = 12.dp,
+            touchHeight = VOLUME_ROW_HEIGHT,
+            fluid = true,
+            // Nilai sama dengan seekbar: putih transparan, blend ADD di atas warna cover.
+            additive = true,
+            activeColor = Color.White.copy(alpha = 0.33f),
+            inactiveColor = Color.White.copy(alpha = 0.18f),
+            markerColor = Color.White.copy(alpha = 0.26f),
+            pressedActiveColor = Color.White.copy(alpha = 0.94f),
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Icon(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
+            tint = Color.White.copy(alpha = 0.33f),
+            modifier = Modifier.size(24.dp).plusLighter(),
         )
     }
 }
