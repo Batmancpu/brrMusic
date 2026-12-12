@@ -748,6 +748,7 @@ private fun PillTinted(
 ) {
     val geometry = LocalTabPillGeometry.current
     val mask = LocalTabPillMask.current
+    val coverage = com.music.zenith.ui.components.floatingtabbar.LocalTabPillCoverage.current
     val hasPill by remember(geometry) { derivedStateOf { !geometry().isUnspecified } }
     if (!hasPill) {
         content(if (isSelected) selected else unselected)
@@ -765,6 +766,13 @@ private fun PillTinted(
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
+                    // Pil diam di tab ini: warnai penuh tanpa hitung koordinat. Ikon yang
+                    // baru kembali dari bar inline (shared element) koordinatnya belum
+                    // mengendap, dan tidak digambar ulang sesudahnya, jadi tinggal putih.
+                    if (coverage() >= 0.99f) {
+                        drawContent()
+                        return@drawWithContent
+                    }
                     // Mask mengikuti bentuk pil asli (rounded rect, ikut stretch/squash/lift),
                     // dikonversi ke koordinat kotak ini tiap frame.
                     val rowCoords = mask?.rowCoordinates
