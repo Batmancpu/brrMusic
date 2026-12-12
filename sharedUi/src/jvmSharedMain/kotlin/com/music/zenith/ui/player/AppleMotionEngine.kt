@@ -139,6 +139,21 @@ interface AppleMotionEngine {
         isDarkTheme: Boolean,
     ): Boolean = false
 
+    /** True: cover, isi, dan kontrol bergerak linear seperti morph SwiftUI, dengan atau tanpa canvas. */
+    val dockSwiftMorph: Boolean get() = false
+
+    /** Kekakuan pegas buka/tutup player; null memakai bawaan. */
+    fun dockSpringStiffness(): Float? = null
+
+    /** Alpha baris mini di atas panel untuk jarak buka [t]; null memakai bawaan. */
+    fun dockRowAlpha(t: Float): Float? = null
+
+    /** Sudut panel (px) untuk jarak buka [t]; null memakai bawaan. */
+    fun dockPanelCornerPx(t: Float, pillCornerPx: Float, sheetCornerPx: Float): Float? = null
+
+    /** Setelah ditarik turun: true tetap terbuka, false ditutup, null memakai bawaan. */
+    fun dockKeepsOpen(pulled: Float, velocity: Float, travel: Float): Boolean? = null
+
     /** Skala halaman di belakang player; [t] 0 = mini player, 1 = terbuka penuh. 1 = tanpa zoom-out. */
     fun stackScale(t: Float): Float = 1f
 

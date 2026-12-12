@@ -259,11 +259,25 @@ class PlayerDock {
     /** 0 on the pill (all glass), 1 once the plain panel has fully covered the glass. */
     fun panelFill(until: Float = PANEL_FILL_UNTIL): Float = (openFraction() / until).coerceIn(0f, 1f)
 
+    fun slideStiffness(): Float? = AppleMotionEngines.current?.dockSpringStiffness()
+
+    fun miniRowAlpha(): Float? = AppleMotionEngines.current?.dockRowAlpha(openFraction())
+
+    /** Batas jarak buka tempat baris mini masih ada di komposisi. */
+    fun miniRowUntil(fallback: Float): Float =
+        if (AppleMotionEngines.current?.dockSwiftMorph == true) 1f else fallback
+
+    fun keepsOpenAfterPull(pulled: Float, velocity: Float, travel: Float): Boolean? =
+        AppleMotionEngines.current?.dockKeepsOpen(pulled, velocity, travel)
+
     /** The panel's corner radius this frame: the pill's, rounding off to square. */
     fun panelCornerPx(sheetCornerPx: Float = 0f): Float {
         val pill = miniPillInWindow() ?: return 0f
         if (pill.top <= 1f) return 0f
         val progress = (1f - (offset() ?: 0f) / pill.top).coerceIn(0f, 1f)
+        AppleMotionEngines.current
+            ?.dockPanelCornerPx(progress, pill.height / 2f, sheetCornerPx)
+            ?.let { return it }
         val pillCorner = pill.height / 2f * (1f - progress)
         // Seperti sheet Apple Music: sudut atas tetap membulat selagi panel
         // naik, baru rata di ujung ketika panel menutupi seluruh layar.

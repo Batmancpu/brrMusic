@@ -296,7 +296,13 @@ class PlayerSheetMotion(
         val flick = abs(speed) >= flingVelocity
         // A flick decides on its own, either way; otherwise it is where the
         // finger left it.
-        val open = if (flick) speed < 0f else held < travel / 2f
+        // Tarikan turun dari player terbuka boleh punya ambang sendiri.
+        val pulledDown = if (pullStartAt < travel / 2f) {
+            dock.keepsOpenAfterPull(held, velocity, travel)
+        } else {
+            null
+        }
+        val open = pulledDown ?: if (flick) speed < 0f else held < travel / 2f
         if (!open) {
             closing = true
             quietWindow()
@@ -368,7 +374,7 @@ class PlayerSheetMotion(
             initialVelocity = velocity,
             animationSpec = spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = SLIDE_STIFFNESS,
+                stiffness = dock.slideStiffness() ?: SLIDE_STIFFNESS,
                 visibilityThreshold = SLIDE_SETTLED_PX,
             ),
         ) { value, _ ->

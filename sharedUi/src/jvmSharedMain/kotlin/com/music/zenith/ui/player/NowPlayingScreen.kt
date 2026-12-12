@@ -1553,6 +1553,7 @@ fun NowPlayingScreen(
     // Tanpa modul, semua lagu memakai gerakan legacy mesh.
     val dockMotion = AppleMotionEngines.current
     val appleFlight = appleDock && canvas != null && dockMotion != null
+    val swiftMorph = dockMotion?.dockSwiftMorph == true
     // Default: blur cover penuh dan animasi drag lama.
     val defaultBackdrop = backdropStyle == PlayerBackdropStyle.DEFAULT
     // How often a playing clip's colours are re-read for the legacy mesh — see
@@ -2989,7 +2990,7 @@ fun NowPlayingScreen(
     // Apple Music blur: kurva log. Default dan legacy mesh: fade linear lama.
     val dockFade: () -> Float = {
         val t = dockT()
-        if (!appleFlight) {
+        if (!appleFlight && !swiftMorph) {
             ((t - DOCK_FADE_LEAD) / (DOCK_FADE_FULL - DOCK_FADE_LEAD)).coerceIn(0f, 1f)
         } else {
             dockMotion?.dockFade(t) ?: 0f
@@ -3211,10 +3212,12 @@ fun NowPlayingScreen(
                     translate(at.x, at.y) { drawLayer(stripLayer) }
                 }
                 val controlsAt = dockFrame.controls?.takeIf { it.isAttached }
-                if (appleFlight && controlsAt != null && titleHost != null && controlsLayer.size.width > 0) {
+                if ((appleFlight || swiftMorph) && controlsAt != null && titleHost != null && controlsLayer.size.width > 0) {
                     val at = titleHost.localPositionOf(controlsAt, Offset.Zero)
                     controlsLayer.alpha = dockFade().coerceAtLeast(DOCK_FADE_FLOOR)
-                    translate(at.x, at.y) { drawLayer(controlsLayer) }
+                    // Kontrol masuk dari bawah, seperti transition .move(edge: .bottom).
+                    val slide = if (swiftMorph) controlsLayer.size.height * (1f - dockT()) else 0f
+                    translate(at.x, at.y + slide) { drawLayer(controlsLayer) }
                 }
 
             }
@@ -5639,6 +5642,8 @@ fun NowPlayingScreen(
                             val base = if (appleFlight) {
                                 dockMotion?.dockFlightEase(open, fullBleedFlight, canvas != null, dockCardEase(open))
                                     ?: dockCardEase(open)
+                            } else if (swiftMorph) {
+                                open
                             } else if (heroMode) {
                                 dockFlyEaseClassic(open)
                             } else {
@@ -5648,18 +5653,18 @@ fun NowPlayingScreen(
                             // Both card and canvas move in panel-local coordinates from mini to
                             // target, rising together with the sheet so the bottom backdrop stays
                             // directly connected below the cover.
-                            val target = if (appleFlight) rect else rect.translate(0f, if (heroMode) -unridden else 0f)
+                            val target = if (appleFlight || swiftMorph) rect else rect.translate(0f, if (heroMode) -unridden else 0f)
                             val pillTravel = dock?.travel() ?: 0f
                             // Titik awal dihitung relatif terhadap panel:
                             // jarak cover ke tepi atas panel menyusut lurus dari posisinya
                             // di mini player sampai 0, tanpa melorot di tengah drag.
-                            val riding = if ((!appleFlight && heroMode) || pillTravel <= 0f) 0f else
+                            val riding = if ((!appleFlight && !swiftMorph && heroMode) || pillTravel <= 0f) 0f else
                                 (dockFrame.offset - pillTravel).coerceAtMost(0f) * (1f - p())
                             val start = mini.translate(0f, riding)
                             // Vertical position leads the size a little, so the cover climbs
                             // toward the panel's top-left instead of hanging low in it. The
                             // lead is zero at both ends, so it still leaves and lands exactly.
-                            val lift = if (!appleFlight && heroMode) 0.25f else 0f
+                            val lift = if (!appleFlight && !swiftMorph && heroMode) 0.25f else 0f
                             val lifted = ease + (1f - ease) * ease * lift * (1f - p())
                             val left = start.left + (target.left - start.left) * ease
                             val right = start.right + (target.right - start.right) * ease
@@ -5667,7 +5672,7 @@ fun NowPlayingScreen(
                             // A gentle bow downwards through the middle of the flight, zero at both
                             // ends, so the card cover is not hugging the panel's top edge on its way
                             // yet still lands exactly. Same curve as size and slide, so it stays in step.
-                            val bow = if (appleFlight || heroMode) 0f else {
+                            val bow = if (appleFlight || swiftMorph || heroMode) 0f else {
                                 target.height * 0.10f * 4f * ease * (1f - ease) * (1f - p())
                             }
                             val top = start.top + (target.top - start.top) * lifted + bow
@@ -5695,7 +5700,7 @@ fun NowPlayingScreen(
                             // opens; zero at both ends, so it still leaves and lands exactly.
                             // Cover statis: relatif terhadap panel dan linear sepanjang drag,
                             // seperti kartu yang menempel pada panel.
-                            if (appleFlight) {
+                            if (appleFlight || swiftMorph) {
                                 val u = dockMotion?.dockCardProgress(dockT()) ?: dockT().coerceIn(0f, 1f)
                                 val from = mini.translate(0f, (dockFrame.offset - dock.travel()).coerceAtMost(0f))
                                 return Rect(
@@ -7214,7 +7219,7 @@ Spacer(Modifier.width(12.dp))
                             .graphicsLayer { alpha = deckDockFade() }
                             .onGloballyPositioned { dockFrame.controls = it }
                             .drawWithContent {
-                                if (appleFlight && docking()) {
+                                if ((appleFlight || swiftMorph) && docking()) {
                                     controlsLayer.record { this@drawWithContent.drawContent() }
                                 } else {
                                     drawContent()

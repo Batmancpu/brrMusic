@@ -157,7 +157,7 @@ fun PlayerPanel(
     val rowUntil = if (lightTheme) MINI_ROW_UNTIL_LIGHT else MINI_ROW_UNTIL
     val fillUntil = if (lightTheme) PANEL_FILL_UNTIL_LIGHT else PANEL_FILL_UNTIL_DARK
     val miniVisible by remember(dock, rowUntil) {
-        derivedStateOf { dock != null && dock.openFraction() < rowUntil }
+        derivedStateOf { dock != null && dock.openFraction() < dock.miniRowUntil(rowUntil) }
     }
     val glassOn = com.music.zenith.ui.components.LocalNavBarGlass.current && isGlassSupported()
     // The pill's own liquid glass is the container, so pill and panel are one
@@ -296,7 +296,7 @@ fun PlayerPanel(
                             .fillMaxWidth()
                             .height(rowHeight)
                             .graphicsLayer {
-                                alpha = if (dock.panelBlurApple) {
+                                alpha = dock.miniRowAlpha() ?: if (dock.panelBlurApple) {
                                     kotlin.math.exp(-300.0 * dock.openFraction().toDouble()).toFloat().coerceIn(0f, 1f)
                                 } else {
                                     (1f - dock.openFraction() / rowUntil).coerceIn(0f, 1f)
