@@ -2058,15 +2058,19 @@ fun NowPlayingScreen(
             )
         }
     }
-    // Lyrics rise ~100dp into place on open (critically damped spring), in
-    // step with the sleeve flight. Skipped when crossing over from the queue,
-    // which already has its own slide.
-    val panelRise = remember { Animatable(0f) }
+    val lyricAnim = remember { Animatable(0f) }
+    val queueAnim = remember { Animatable(0f) }
     LaunchedEffect(lyricsOpen) {
-        if (lyricsOpen && !leavingQueue) {
-            panelRise.snapTo(1f)
-            panelRise.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-        }
+        lyricAnim.animateTo(
+            if (lyricsOpen) 1f else 0f,
+            spring(dampingRatio = 1.2f, stiffness = 800f, visibilityThreshold = 0.001f),
+        )
+    }
+    LaunchedEffect(queueOpen) {
+        queueAnim.animateTo(
+            if (queueOpen) 1f else 0f,
+            spring(dampingRatio = 1.2f, stiffness = 800f, visibilityThreshold = 0.001f),
+        )
     }
     val fullBleedSetting by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     // Full-bleed hanya diblokir saat klip video benar-benar tampil di tempat
@@ -6854,7 +6858,7 @@ Spacer(Modifier.width(12.dp))
                                         // Keep the prepared list measured but completely
                                         // outside hit-testing/drawing until it is needed.
                                         .offset {
-                                            if (lyricsPanelShown) IntOffset.Zero else IntOffset(100_000, 0)
+                                            if (lyricsPanelShown || lyricAnim.value > 0.001f) IntOffset.Zero else IntOffset(100_000, 0)
                                         }
                                         // Arrives after the sleeve has finished collapsing
                                         // into the header rather than during — see
@@ -6865,19 +6869,25 @@ Spacer(Modifier.width(12.dp))
                                         .graphicsLayer {
                                             val swap = paneSwap.floatValue
                                             val travel = 18.dp.toPx()
+                                            val a = lyricAnim.value
                                             if (lyricsPanelVisible) {
-                                                val rise = 1f - panelFade.value
-                                                alpha = panelFade.value * swap
-                                                translationY = (1f - swap) * travel + panelRise.value * 100.dp.toPx() + rise * travel
-                                                val s = (0.97f + 0.03f * swap) - 0.03f * rise
-                                                scaleX = s
-                                                scaleY = s
+                                                alpha = (a - 0.3f).coerceAtLeast(0f) / 0.7f
+                                                if (leavingQueue) {
+                                                    val s = 0.9f + 0.1f * a
+                                                    scaleX = s
+                                                    scaleY = s
+                                                } else {
+                                                    translationY = (1f - a) * 800f
+                                                }
                                             } else if (lyricsPanelShown) {
                                                 alpha = panelFade.value * (1f - swap)
                                                 translationY = -swap * travel * 0.5f
                                                 val s = 1f - 0.03f * swap
                                                 scaleX = s
                                                 scaleY = s
+                                            } else if (a > 0.001f) {
+                                                alpha = (a - 0.3f).coerceAtLeast(0f) / 0.7f
+                                                translationY = (1f - a) * 800f
                                             } else {
                                                 alpha = 0f
                                             }
@@ -7059,10 +7069,18 @@ Spacer(Modifier.width(12.dp))
                                             alpha = if (queueDragging) {
                                                 ((queueSlide.floatValue - 0.45f) / 0.55f).coerceIn(0f, 1f)
                                             } else {
-                                                panelFade.value * swap
+                                                maxOf(
+                                                    queueAnim.value,
+                                                    ((queueSlide.floatValue - 0.45f) / 0.55f).coerceIn(0f, 1f),
+                                                ) * swap
                                             }
-                                            translationY = (1f - queueSlide.floatValue) * 26.dp.toPx() +
-                                                (1f - swap) * travel
+                                            translationY = (
+                                                if (queueDragging) {
+                                                    (1f - queueSlide.floatValue) * 26.dp.toPx()
+                                                } else {
+                                                    (1f - queueAnim.value) * 200f
+                                                }
+                                            ) + (1f - swap) * travel
                                             val s = 0.97f + 0.03f * swap
                                             scaleX = s
                                             scaleY = s
