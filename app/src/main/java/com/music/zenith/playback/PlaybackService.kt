@@ -4335,7 +4335,12 @@ class PlaybackService : MediaLibraryService() {
         // Strip local metadata and use an explicit online request, not the ordinary
         // media-item builder which would select the same saved URI again.
         val online = item.toSong().copy(localUri = null, localPath = null)
-        val restreamed = if (online.hasYouTubeOriginal()) online.toDirectYouTubeMediaItem() else return false
+        uri?.toString()?.let(Downloads::markUnavailable)
+        // Local-only files have no legitimate remote counterpart. Source-backed
+        // tracks retain their source identity, and YouTube videos retain theirs.
+        if (SourceRegistry.parseTrackKey(online.videoId) == null &&
+            !online.videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return false
+        val restreamed = online.toMediaItem(preferDownload = false)
         if (restreamed.localConfiguration?.uri?.scheme != "zenith") {
             TrackLog.w(
                 "Zenith",
