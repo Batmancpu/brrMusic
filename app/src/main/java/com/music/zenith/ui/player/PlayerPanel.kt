@@ -296,7 +296,10 @@ fun PlayerPanel(
                             .fillMaxWidth()
                             .height(rowHeight)
                             .graphicsLayer {
-                                alpha = dock.miniRowAlpha() ?: if (dock.panelBlurApple) {
+                                // Swift animation memakai kurva pudar yang sama dengan mode default
+                                // (cepat), bukan linear 1 - t, supaya teks dan ikon mini player
+                                // tidak tertinggal di atas panel yang sedang membesar.
+                                alpha = if (dock.panelBlurApple) {
                                     kotlin.math.exp(-300.0 * dock.openFraction().toDouble()).toFloat().coerceIn(0f, 1f)
                                 } else {
                                     (1f - dock.openFraction() / rowUntil).coerceIn(0f, 1f)
