@@ -3224,6 +3224,12 @@ fun NowPlayingScreen(
         }
     val dockUiFadeModifier = Modifier.graphicsLayer {
         alpha = if (docking()) dockFade().coerceAtLeast(DOCK_FADE_FLOOR) else 1f
+        // Tanpa buffer offscreen selayar selagi fade berjalan tiap frame.
+        compositingStrategy = if (docking() && swiftMorph) {
+            CompositingStrategy.ModulateAlpha
+        } else {
+            CompositingStrategy.Auto
+        }
     }
     val dockHost: Modifier = dockHostBase.then(dockUiFadeModifier)
 
@@ -4135,18 +4141,22 @@ fun NowPlayingScreen(
                                 // player_motion_barrier_margin = -150dp
                                 val overlap = minOf(150.dp.toPx(), (coverBottom - top) * 0.5f)
                                 val start = coverBottom - overlap
-                                extDbg(
-                                    "draw aHero=$appleCanvasHero leaving=${extensionLeaving.value} " +
-                                        "alpha=${dbgF(extensionReveal * extensionLeaveAlpha.floatValue)} " +
-                                        "collapse=${dbgF(maxOf(p(), queueSlide.floatValue))} " +
-                                        "still=${stillBaseHeight.roundToInt()} clip=${clipBaseHeight.roundToInt()} " +
-                                        "live=${liveBaseHeight.roundToInt()} hold=${extensionBaseHold[0].roundToInt()} " +
-                                        "base=${baseHeight.roundToInt()} coverBottom=${coverBottom.roundToInt()} " +
-                                        "start=${start.roundToInt()} bottom=${bottom.roundToInt()} " +
-                                        "docked=$docked collapsing=$collapsing",
-                                )
-                                if (bottom - start < 1f || width < 1f) {
-                                    extDbg("draw SKIP bottom-start=${(bottom - start).roundToInt()} width=${width.roundToInt()}")
+                                if (bottom - start < 1f || width < 1f) return@drawBehind
+
+                                // Selagi morph cukup satu gradien warna: blur penuh butuh
+                                // layer offscreen baru tiap frame.
+                                if (docked && swiftMorph && dockT() < 0.97f) {
+                                    val edge = coverBottom.coerceIn(start, bottom)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            1f to extensionTint,
+                                            startY = start,
+                                            endY = edge + 1f,
+                                        ),
+                                        topLeft = Offset(left, start),
+                                        size = Size(width, bottom - start),
+                                    )
                                     return@drawBehind
                                 }
 
