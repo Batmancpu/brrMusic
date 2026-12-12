@@ -1159,6 +1159,7 @@ object AppSettings {
 
     /** Apple Music-style smooth, deeper artwork blur backdrop behind player controls. */
     val appleMusicBlur = MutableStateFlow(false)
+    val swiftAnimation = MutableStateFlow(true)
 
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
@@ -1866,6 +1867,8 @@ object AppSettings {
         legacyMeshGradient.value = prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)
         // Data lama bisa menyimpan keduanya ON: legacy mesh menang, Apple Music blur dimatikan.
         appleMusicBlur.value = !legacyMeshGradient.value && prefs.getBoolean(KEY_APPLE_MUSIC_BLUR, false)
+        swiftAnimation.value = prefs.getBoolean(KEY_SWIFT_ANIMATION, true)
+        com.music.zenith.ui.player.SwiftAnimationState.enabled = swiftAnimation.value
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
@@ -3292,6 +3295,12 @@ object AppSettings {
         editor.apply()
     }
 
+    fun setSwiftAnimation(value: Boolean) {
+        swiftAnimation.value = value
+        com.music.zenith.ui.player.SwiftAnimationState.enabled = value
+        prefs.edit().putBoolean(KEY_SWIFT_ANIMATION, value).apply()
+    }
+
     /** Menyalakan Apple Music blur otomatis mematikan legacy mesh (keduanya saling eksklusif). */
     fun setAppleMusicBlur(value: Boolean) {
         appleMusicBlur.value = value
@@ -4065,6 +4074,7 @@ object AppSettings {
     private const val KEY_CANVAS_PANEL_DEFAULT_BACKDROP = "canvas_panel_default_backdrop"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_APPLE_MUSIC_BLUR = "apple_music_blur"
+    private const val KEY_SWIFT_ANIMATION = "swift_animation"
     private const val KEY_ROCKLY_STAR_GATE_DONE = "rockly_flow_star_gate_done"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"

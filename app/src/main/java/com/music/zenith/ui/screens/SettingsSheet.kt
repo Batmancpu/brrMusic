@@ -285,6 +285,7 @@ fun SettingsScreen(
     val canvasPanelDefaultBackdrop by AppSettings.canvasPanelDefaultBackdrop.collectAsStateWithLifecycle()
     val legacyMeshGradient by AppSettings.legacyMeshGradient.collectAsStateWithLifecycle()
     val appleMusicBlur by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val swiftAnimation by AppSettings.swiftAnimation.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricStrip by AppSettings.lyricStrip.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
@@ -2105,6 +2106,23 @@ fun SettingsScreen(
                     },
                     onClick = { AppSettings.setLegacyMeshGradient(!legacyMeshGradient) },
                 )
+            }
+            if (com.music.zenith.ui.player.SwiftAnimationState.available) {
+                val swiftAnimationTitle = "Swift animation"
+                row(swiftAnimationTitle, "player", "animation", "swift", "morph") {
+                    SettingsRow(
+                        icon = SfIcons.Gradient,
+                        title = swiftAnimationTitle,
+                        subtitle = "SwiftUI-style morph between the mini player and the player",
+                        trailing = {
+                            IosSwitch(
+                                checked = swiftAnimation,
+                                onCheckedChange = AppSettings::setSwiftAnimation,
+                            )
+                        },
+                        onClick = { AppSettings.setSwiftAnimation(!swiftAnimation) },
+                    )
+                }
             }
             val appleMusicBlurTitle = "Rockly Flow (Beta)"
             row(appleMusicBlurTitle, "background", "player", "blur", "flow", "rockly", "beta") {
