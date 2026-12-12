@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -606,14 +607,15 @@ private fun VolumeRow(routeKey: Any) {
     }
 }
 
+@Composable
 private fun iconFor(device: AudioOutputDevice): ImageVector = when (device.kind) {
-    AudioOutputKind.PHONE -> Icons.Rounded.PhoneAndroid
-    AudioOutputKind.WIRED -> Icons.Rounded.Headphones
+    AudioOutputKind.PHONE -> vectorResource(Res.drawable.ic_output_flamingo_airplay)
+    AudioOutputKind.WIRED -> vectorResource(Res.drawable.ic_output_flamingo_earphone)
     AudioOutputKind.USB -> Icons.Rounded.Usb
     // The same reading the output pill draws — see AudioOutputDevice.form.
     AudioOutputKind.BLUETOOTH -> when (device.form) {
-        BluetoothForm.BUDS -> Icons.Rounded.Earbuds
-        BluetoothForm.HEADPHONES -> Icons.Rounded.Headphones
+        BluetoothForm.BUDS -> vectorResource(Res.drawable.ic_output_flamingo_earphone)
+        BluetoothForm.HEADPHONES -> vectorResource(Res.drawable.ic_output_flamingo_earphone)
         BluetoothForm.SPEAKER -> Icons.Rounded.Speaker
         BluetoothForm.CAR -> Icons.Rounded.DirectionsCar
         BluetoothForm.UNKNOWN -> Icons.Rounded.Bluetooth
