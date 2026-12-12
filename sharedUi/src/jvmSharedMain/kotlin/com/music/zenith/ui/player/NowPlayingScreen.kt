@@ -2058,6 +2058,16 @@ fun NowPlayingScreen(
             )
         }
     }
+    // Lyrics rise ~100dp into place on open (critically damped spring), in
+    // step with the sleeve flight. Skipped when crossing over from the queue,
+    // which already has its own slide.
+    val panelRise = remember { Animatable(0f) }
+    LaunchedEffect(lyricsOpen) {
+        if (lyricsOpen && !leavingQueue) {
+            panelRise.snapTo(1f)
+            panelRise.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+        }
+    }
     val fullBleedSetting by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     // Full-bleed hanya diblokir saat klip video benar-benar tampil di tempat
     // cover (videoMode). Lagu video dengan cover diam (still video covers) atau
@@ -6858,7 +6868,7 @@ Spacer(Modifier.width(12.dp))
                                             if (lyricsPanelVisible) {
                                                 val rise = 1f - panelFade.value
                                                 alpha = panelFade.value * swap
-                                                translationY = (1f - swap) * travel + rise * travel
+                                                translationY = (1f - swap) * travel + panelRise.value * 100.dp.toPx() + rise * travel
                                                 val s = (0.97f + 0.03f * swap) - 0.03f * rise
                                                 scaleX = s
                                                 scaleY = s
