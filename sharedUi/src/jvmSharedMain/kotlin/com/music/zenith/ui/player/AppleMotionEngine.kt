@@ -129,6 +129,15 @@ interface AppleMotionEngine {
         seamY: Float,
         isDarkTheme: Boolean,
     ): Boolean = false
+
+    /** Skala halaman di belakang player; [t] 0 = mini player, 1 = terbuka penuh. 1 = tanpa zoom-out. */
+    fun stackScale(t: Float): Float = 1f
+
+    /** Geser ke bawah halaman di belakang player, dalam dp, untuk [t]. */
+    fun stackShiftDp(t: Float): Float = 0f
+
+    /** Sudut halaman di belakang player, dalam dp, untuk [t]. 0 = tidak dibulatkan. */
+    fun stackCornerDp(t: Float): Float = 0f
 }
 
 /**

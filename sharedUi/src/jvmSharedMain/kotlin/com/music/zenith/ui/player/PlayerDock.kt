@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
 /**
  * The mini player the expanded player docks into, for a host that has one.
  *
@@ -379,9 +381,27 @@ fun Modifier.skipDrawWhenPlayerCovers(dock: PlayerDock?): Modifier {
 }
 
 /**
- * The page behind the player stays at full size while the player comes up over
- * it; there is no zoom-out. Kept as a no-op so the call site in MainActivity
- * does not have to change.
+ * The page behind the player steps back as the player comes up over it, the way
+ * iOS stacks a sheet: a little smaller, a little lower, corners rounded. The
+ * curves live in the private motion engine; without it (or with Reduce animation,
+ * which passes no dock) this stays a no-op. Read in the layer block from the
+ * dock's open fraction, so a pull follows the finger and nothing recomposes.
  */
-@Suppress("UNUSED_PARAMETER")
-fun Modifier.recedeBehindPlayer(dock: PlayerDock?): Modifier = this
+fun Modifier.recedeBehindPlayer(dock: PlayerDock?): Modifier {
+    val engine = AppleMotionEngines.current ?: return this
+    if (dock == null) return this
+    return graphicsLayer {
+        if (!dock.attached) return@graphicsLayer
+        val t = dock.openFraction()
+        if (t <= 0f) return@graphicsLayer
+        val scale = engine.stackScale(t)
+        scaleX = scale
+        scaleY = scale
+        translationY = engine.stackShiftDp(t) * density
+        val corner = engine.stackCornerDp(t) * density
+        if (corner > 0f) {
+            shape = RoundedCornerShape(corner)
+            clip = true
+        }
+    }
+}
