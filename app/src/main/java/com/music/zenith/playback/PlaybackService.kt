@@ -4060,6 +4060,7 @@ class PlaybackService : MediaLibraryService() {
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
         val position = player.currentPosition.coerceAtLeast(0L)
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.PLAYBACK_ERROR, error.errorCode)
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
@@ -4336,6 +4337,7 @@ class PlaybackService : MediaLibraryService() {
         // media-item builder which would select the same saved URI again.
         val online = item.toSong().copy(localUri = null, localPath = null)
         uri?.toString()?.let(Downloads::markUnavailable)
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.LOCAL_FALLBACK)
         // Local-only files have no legitimate remote counterpart. Source-backed
         // tracks retain their source identity, and YouTube videos retain theirs.
         if (SourceRegistry.parseTrackKey(online.videoId) == null &&
@@ -4491,9 +4493,9 @@ class PlaybackService : MediaLibraryService() {
         neverStarted: Boolean,
         attempts: Int,
     ): String? {
-        if (verdict != null) return verdict
-        if (!neverStarted) return null
+        if (!neverStarted && verdict == null) return null
         if (consecutiveErrorSkips >= MAX_CONSECUTIVE_SKIPS) {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.PLAYBACK_STOPPED, error.errorCode)
             TrackLog.w(
                 "Zenith",
                 "$MAX_CONSECUTIVE_SKIPS tracks in a row failed to start; " +
@@ -4502,6 +4504,7 @@ class PlaybackService : MediaLibraryService() {
             return null
         }
         consecutiveErrorSkips++
+        if (verdict != null) return verdict
         return "failed to start after $attempts attempts (${error.errorCodeName})"
     }
 
@@ -10287,7 +10290,7 @@ class PlaybackService : MediaLibraryService() {
          * short run of broken tracks without walking an entire queue that is
          * only failing because there is no connection behind it.
          */
-        const val MAX_CONSECUTIVE_SKIPS = 4
+        const val MAX_CONSECUTIVE_SKIPS = 3
 
         /**
          * How far into an exception's causes a resolver verdict is looked for.
