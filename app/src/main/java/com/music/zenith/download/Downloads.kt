@@ -358,9 +358,13 @@ object Downloads {
     suspend fun savedUri(context: Context, videoId: String): Uri? = withContext(Dispatchers.IO) {
         val recorded = _saved.value[videoId] ?: return@withContext null
         val uri = recorded.toUri()
-        if (DownloadStore.exists(context, uri)) return@withContext uri
-        Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        if (!DownloadStore.hasLostFolderGrant(context, uri)) forget(videoId)
+        if (DownloadStore.exists(context, uri)) {
+            unavailableUntil.remove(recorded)
+            return@withContext uri
+        }
+        markUnavailable(recorded)
+        // A failed provider read is not authoritative evidence of deletion.
+        if (DownloadStore.confirmedMissing(uri)) forget(videoId)
         null
     }
 
@@ -404,19 +408,35 @@ object Downloads {
      * has just been shown to be false is not worth keeping to be shown false
      * again on the next play.
      */
+    private val unavailableUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Avoid choosing the same unreadable document again while allowing recovery after a grant changes. */
+    fun markUnavailable(uri: String) {
+        if (unavailableUntil.size >= 4096) unavailableUntil.clear()
+        unavailableUntil[uri] = android.os.SystemClock.elapsedRealtime() + 60_000L
+    }
+
+    fun clearUnavailable() = unavailableUntil.clear()
+
+    fun isUnavailableLocalFile(uri: String): Boolean {
+        val until = unavailableUntil[uri]
+        if (until != null) {
+            if (android.os.SystemClock.elapsedRealtime() < until) return true
+            unavailableUntil.remove(uri, until)
+        }
+        return isMissingLocalFile(uri)
+    }
+
     fun verifiedSavedUri(videoId: String): String? {
         val recorded = _saved.value[videoId] ?: return null
-        if (!isMissingLocalFile(recorded)) return recorded
-        Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        forget(videoId)
-        return null
+        return recorded.takeUnless(::isUnavailableLocalFile)
     }
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
         val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
         val deleted = DownloadStore.delete(context, uri)
-        if (deleted || !DownloadStore.hasLostFolderGrant(context, uri)) forget(videoId)
+        if (deleted || DownloadStore.confirmedMissing(uri)) forget(videoId)
         deleted
     }
 
@@ -819,7 +839,7 @@ object Downloads {
                         localDateModifiedSeconds = dateModifiedSeconds,
                     )
                 )
-            } else if (!DownloadStore.hasLostFolderGrant(context, uri)) {
+            } else if (DownloadStore.confirmedMissing(uri)) {
                 // Clear every id for the shared file. Leaving its second alias
                 // behind would make a later menu claim the missing download
                 // still exists.
