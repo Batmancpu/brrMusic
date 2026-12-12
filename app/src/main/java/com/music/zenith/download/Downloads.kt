@@ -1022,6 +1022,7 @@ object Downloads {
         // one that is working.
         _active.update { it + (id to DownloadState.Running(0f)) }
         DownloadSession.running(id, 0f)
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_START)
 
         try {
             val plan = prepare(context, song)
@@ -1031,10 +1032,13 @@ object Downloads {
             // the notification and with the Downloads page afterwards.
             DownloadSession.retitle(id, plan.track)
             transfer(context, song, plan)
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_DONE)
         } catch (e: CancellationException) {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_CANCELLED)
             clear(id)
             throw e
         } catch (e: Exception) {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_FAILED)
             Log.w(TAG, "download failed for $id: ${e.message}", e)
             fail(id, e.friendly())
         }
