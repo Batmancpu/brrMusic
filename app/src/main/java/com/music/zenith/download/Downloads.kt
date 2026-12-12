@@ -1028,7 +1028,7 @@ object Downloads {
      * shared between them but the two state flows, and both are written through
      * atomic updates for exactly that reason.
      */
-    internal suspend fun run(context: Context, song: Song) = songSlot.withPermit {
+    internal suspend fun run(context: Context, song: Song) = songSlot.run {
         runSingle(context, song)
     }
 
@@ -1731,7 +1731,7 @@ object Downloads {
     private const val BATCH_WORKERS = 1
 
     // Shared by foreground service and every background batch. Held through finalization.
-    private val songSlot = Semaphore(1)
+    private val songSlot = SequentialDownloadGate()
 
     /** Dropped when the sheet is reopened; a failure is worth showing once. */
     fun dismissFailure(videoId: String) {
