@@ -4052,17 +4052,16 @@ fun NowPlayingScreen(
                                 // tepi bawah tetap layar penuh seperti saat diam, jadi tidak ada tepi
                                 // bawah tajam dan tidak ada lonjakan ketika p mencapai 0.
                                 val dragging = docked
-                                // Selagi morph, sambungan blur mengisi panel sampai tepi bawah dan
-                                // kedua sisinya, supaya bagian bawah tidak kosong.
+                                // Selagi morph, sambungan blur selebar cover dan turun sampai tepi
+                                // bawah panel, supaya bagian bawah tidak kosong.
                                 val fillPanel = if (docked && swiftMorph && dock != null) {
                                     dock.panelBounds(Size(playerBounds.width.toFloat(), playerBounds.height.toFloat()))
                                 } else {
                                     null
                                 }
-                                val left = fillPanel?.left ?: if (docked) dockFrame.portalLeft else 0f
+                                val left = if (docked) dockFrame.portalLeft else 0f
                                 val top = if (docked || collapsing) dockFrame.portalTop else 0f
-                                val coverWidth = if (docked) dockFrame.sleeve.width else size.width
-                                val width = fillPanel?.width ?: coverWidth
+                                val width = if (docked) dockFrame.sleeve.width else size.width
                                 // Selagi docking, bagian di bawah cover tumbuh bertahap ke tinggi layar
                                 // (sama dengan saat diam), bukan muncul/hilang sekaligus di batas docking.
                                 val dockExtend = if (docked) {
@@ -4131,7 +4130,7 @@ fun NowPlayingScreen(
                                 val coverBottom = if (collapsing) {
                                     dockFrame.portalTop + dockFrame.sleeve.height
                                 } else {
-                                    top + restHeight * coverWidth / playerBounds.width
+                                    top + restHeight * width / playerBounds.width
                                 }
                                 // player_motion_barrier_margin = -150dp
                                 val overlap = minOf(150.dp.toPx(), (coverBottom - top) * 0.5f)
