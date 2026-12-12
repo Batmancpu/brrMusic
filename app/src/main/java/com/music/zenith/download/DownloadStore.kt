@@ -118,6 +118,15 @@ object DownloadStore {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
     }.getOrDefault(false)
 
+    // Content providers may report an absent file for a revoked grant, offline
+    // volume or transient provider failure. Do not prune those records on a read error.
+    fun confirmedMissing(uri: Uri): Boolean = runCatching {
+        if (uri.scheme != "file") return@runCatching false
+        val file = uri.path?.let(::File) ?: return@runCatching false
+        val parent = file.parentFile ?: return@runCatching false
+        parent.isDirectory && parent.canRead() && !file.exists()
+    }.getOrDefault(false)
+
     fun delete(context: Context, uri: Uri): Boolean = runCatching {
         if (uri.scheme == "content" && DocumentsContract.isDocumentUri(context, uri)) {
             DocumentsContract.deleteDocument(context.contentResolver, uri)
@@ -241,6 +250,7 @@ object DownloadStore {
         }
         AppSettings.setDownloadFolderUri(tree.toString())
         AppSettings.setLocalMusicFolderUri("")
+        Downloads.clearUnavailable()
         previous.filter { it != tree }.forEach { old ->
             resolver.persistedUriPermissions.firstOrNull { it.uri == old }?.let { grant ->
                 val oldFlags = (if (grant.isReadPermission) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
