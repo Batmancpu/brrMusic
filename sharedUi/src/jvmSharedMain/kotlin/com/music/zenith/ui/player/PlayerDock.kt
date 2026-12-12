@@ -56,6 +56,20 @@ class PlayerDock {
     /** How far the sheet travels from fully open to gone, in pixels. */
     var sheetTravel by mutableFloatStateOf(0f)
 
+    /** Geseran utuh player ke bawah (px) selagi ditarik, tanpa morph. */
+    var slideShift by mutableFloatStateOf(0f)
+
+    /** True: tarikan turun hanya menggeser player; morph baru jalan setelah dilepas. */
+    val slidesWhilePulled: Boolean
+        get() = attached && AppleMotionEngines.current?.dockSwiftMorph == true
+
+    /** Seberapa jauh halaman belakang ikut mundur, termasuk selagi player digeser. */
+    fun stackFraction(): Float {
+        val open = openFraction()
+        if (slideShift <= 0f || originH <= 0) return open
+        return open * (1f - slideShift / originH).coerceIn(0f, 1f)
+    }
+
     /**
      * Whether the player on screen takes part. Only its portrait shape does —
      * a landscape player has no sleeve that could become a cover, and keeps
@@ -276,7 +290,12 @@ class PlayerDock {
         if (pill.top <= 1f) return 0f
         val progress = (1f - (offset() ?: 0f) / pill.top).coerceIn(0f, 1f)
         AppleMotionEngines.current
-            ?.dockPanelCornerPx(progress, pill.height / 2f, sheetCornerPx)
+            ?.dockPanelCornerPx(
+                // Selagi digeser utuh, sudut layar tetap membulat.
+                if (slideShift > 0f) progress.coerceAtMost(0.997f) else progress,
+                pill.height / 2f,
+                sheetCornerPx,
+            )
             ?.let { return it }
         val pillCorner = pill.height / 2f * (1f - progress)
         // Seperti sheet Apple Music: sudut atas tetap membulat selagi panel
@@ -389,7 +408,9 @@ internal class PlayerMorph(val rect: Rect, val corner: Float, val progress: Floa
 @Composable
 fun Modifier.skipDrawWhenPlayerCovers(dock: PlayerDock?): Modifier {
     val covered by remember(dock) {
-        derivedStateOf { dock != null && dock.attached && dock.openFraction() >= 1f }
+        derivedStateOf {
+            dock != null && dock.attached && dock.openFraction() >= 1f && dock.slideShift <= 0f
+        }
     }
     return drawWithContent { if (!covered) drawContent() }
 }
@@ -406,7 +427,7 @@ fun Modifier.recedeBehindPlayer(dock: PlayerDock?): Modifier {
     if (dock == null) return this
     return graphicsLayer {
         if (!dock.attached) return@graphicsLayer
-        val t = dock.openFraction()
+        val t = dock.stackFraction()
         if (t <= 0f) return@graphicsLayer
         val scale = engine.stackScale(t)
         scaleX = scale

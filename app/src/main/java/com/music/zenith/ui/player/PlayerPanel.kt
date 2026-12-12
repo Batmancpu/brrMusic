@@ -192,8 +192,8 @@ fun PlayerPanel(
                 // Not under a portrait player that is fully up: its own
                 // background is opaque, and a full-screen blend behind it
                 // would be paid on every frame for nothing anyone can see.
-                if (open > 0f && !(open >= 1f && dock.attached)) {
-                    drawRect(Color.Black.copy(alpha = scrimAlpha * open))
+                if (open > 0f && !(open >= 1f && dock.attached && dock.slideShift <= 0f)) {
+                    drawRect(Color.Black.copy(alpha = scrimAlpha * dock.stackFraction()))
                 }
             },
     ) {
@@ -318,7 +318,7 @@ private fun Modifier.panelBounds(dock: PlayerDock): Modifier = layout { measurab
     val height = rect.height.roundToInt().coerceAtLeast(1)
     val placeable = measurable.measure(Constraints.fixed(width, height))
     layout(constraints.maxWidth, constraints.maxHeight) {
-        placeable.place(rect.left.roundToInt(), rect.top.roundToInt())
+        placeable.place(rect.left.roundToInt(), rect.top.roundToInt() + dock.slideShift.roundToInt())
     }
 }
 

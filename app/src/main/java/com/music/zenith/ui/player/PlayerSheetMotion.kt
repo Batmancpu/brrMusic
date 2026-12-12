@@ -175,6 +175,7 @@ class PlayerSheetMotion(
                 reopening()
                 val from = held
                 settle = scope.launch {
+                    launch { animate(dock.slideShift, 0f) { value, _ -> dock.slideShift = value } }
                     slide(from = from, to = 0f)
                     held = Float.NaN
                 }
@@ -257,6 +258,10 @@ class PlayerSheetMotion(
         quietWindow()
         passTouchesThrough(true)
         settle?.cancel()
+        if (dock.slideShift > 0f) {
+            collapseFromSlide()
+            return
+        }
         val from = position().takeUnless { it.isNaN() } ?: run {
             dismissQuietly()
             return
@@ -276,6 +281,7 @@ class PlayerSheetMotion(
             if (delta >= 0f || shown()) return
             settle?.cancel()
             closing = false
+            dock.slideShift = 0f
             held = travel()
             pullStartAt = held
             pullStartNanos = System.nanoTime()
@@ -341,6 +347,11 @@ class PlayerSheetMotion(
             pullStartAt = held
             pullStartNanos = System.nanoTime()
         }
+        if (dock.slidesWhilePulled && held <= 0f) {
+            val shift = dock.slideShift
+            dock.slideShift = (shift + delta).coerceIn(0f, travel())
+            return dock.slideShift - shift
+        }
         val before = held
         held = (held + delta).coerceIn(0f, travel())
         return held - before
@@ -350,8 +361,55 @@ class PlayerSheetMotion(
     fun releasePull(velocity: Float) {
         if (!dismissPull) return
         dismissPull = false
-        release(velocity)
+        if (dock.slideShift > 0f) releaseSlide(velocity) else release(velocity)
     }
+
+    /** Lepas dari geseran utuh: kembali ke atas, atau morph ke pill dari posisi sekarang. */
+    private fun releaseSlide(velocity: Float) {
+        val pulled = dock.slideShift
+        val travel = travel()
+        val open = dock.keepsOpenAfterPull(pulled, velocity, travel) ?: (pulled < travel / 2f)
+        if (open) {
+            settle = scope.launch {
+                animate(
+                    initialValue = pulled,
+                    targetValue = 0f,
+                    animationSpec = slideSpring(SLIDE_SETTLED_PX),
+                ) { value, _ -> dock.slideShift = value }
+                held = Float.NaN
+            }
+        } else {
+            closing = true
+            quietWindow()
+            passTouchesThrough(true)
+            collapseFromSlide()
+        }
+    }
+
+    /** Morph ke pill dan geserannya habis bersamaan, dalam satu progres. */
+    private fun collapseFromSlide() {
+        val shift = dock.slideShift
+        val travel = travel()
+        held = 0f
+        settle = scope.launch {
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = slideSpring(SLIDE_SETTLED_PX / travel.coerceAtLeast(1f)),
+            ) { value, _ ->
+                val s = value.coerceIn(0f, 1f)
+                held = travel * s
+                dock.slideShift = shift * (1f - s)
+            }
+            dismissQuietly()
+        }
+    }
+
+    private fun slideSpring(threshold: Float) = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = dock.slideStiffness() ?: SLIDE_STIFFNESS,
+        visibilityThreshold = threshold,
+    )
 
     /** From the host, once the sheet has left composition. */
     fun onSheetGone() {
@@ -363,6 +421,7 @@ class PlayerSheetMotion(
         held = Float.NaN
         laidOut = false
         dismissPull = false
+        dock.slideShift = 0f
         window = null
     }
 
