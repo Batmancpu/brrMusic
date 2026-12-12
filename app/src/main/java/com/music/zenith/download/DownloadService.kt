@@ -134,8 +134,12 @@ class DownloadService : Service() {
             // loop without taking the rest of the queue with it.
             val job = scope.launch { Downloads.run(this@DownloadService, song) }
             Downloads.onRunning(song.videoId, job)
-            job.join()
-            Downloads.onIdle(song.videoId)
+            try {
+                job.join()
+            } finally {
+                job.cancel()
+                Downloads.onIdle(song.videoId)
+            }
         }
     }
 
@@ -158,7 +162,6 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        Downloads.onStopped()
         super.onDestroy()
     }
 
@@ -270,7 +273,7 @@ class DownloadService : Service() {
          * also the point past which a failure gets hard to read: eight rows
          * moving at once is a wall of text, not a download.
          */
-        const val WORKERS = 4
+        const val WORKERS = 1
 
         /**
          * How long a worker keeps looking at an empty queue before it accepts
