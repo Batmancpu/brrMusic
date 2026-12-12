@@ -356,6 +356,12 @@ private const val APPLE_MOTION_BLEND_MS = 45f
 private const val APPLE_EXTENSION_SWITCH_MS = 1_200
 
 /**
+ * Lama sambungan blur naik kembali saat lagu berikut punya canvas (prev/next dari cover ke canvas).
+ * Lebih singkat dari [APPLE_EXTENSION_SWITCH_MS] supaya tepi bawah klip tidak lama tanpa sambungan.
+ */
+private const val APPLE_EXTENSION_RETURN_MS = 450
+
+/**
  * Jeda sebelum sambungan blur mulai memudar setelah lagu berganti dan canvas-nya sementara null.
  * Canvas lagu baru biasanya datang dari cache dalam beberapa frame; selama jeda itu sambungan
  * tetap tampil, jadi tidak hilang lalu muncul lagi saat next/prev manual.
@@ -2828,7 +2834,7 @@ fun NowPlayingScreen(
         animate(
             initialValue = extensionLeaveAlpha.floatValue,
             targetValue = 1f,
-            animationSpec = tween(APPLE_EXTENSION_SWITCH_MS, easing = FastOutSlowInEasing),
+            animationSpec = tween(APPLE_EXTENSION_RETURN_MS, easing = FastOutSlowInEasing),
         ) { value, _ -> extensionLeaveAlpha.floatValue = value }
     }
     // DEBUG sementara: jejak sambungan blur saat next/prev, masuk ke Salin log (TrackLog).
@@ -6049,19 +6055,20 @@ fun NowPlayingScreen(
                                         // sementara sambungan masih tampil memudar: tetap digambar di atas
                                         // sleeve, kalau tidak sleeve menutupinya dengan tepi bawah tajam.
                                         if (appleCanvasHero || extensionLeaving.value) {
-                                            // Sambungan sedang memudar (canvas lagu baru belum ada / tidak ada):
-                                            // pudar bawah sleeve naik seimbang dengan turunnya alpha sambungan,
-                                            // supaya tepi bawah cover tidak terbuka tajam lalu baru dipudarkan
-                                            // mendadak setelah sambungan habis.
-                                            if (!appleCanvasHero) {
-                                                val leaveMask = (1f - extensionLeaveAlpha.floatValue).coerceIn(0f, 1f)
-                                                if (leaveMask > 0.001f) {
-                                                    drawTunedFadeMask(
-                                                        endY = dockCoverHeight(size.width, size.height),
-                                                        fadeFraction = stillFadeFraction(),
-                                                        shown = shown * leaveMask,
-                                                    )
-                                                }
+                                            // Sambungan belum/tidak tampil penuh: sedang memudar (canvas lagu
+                                            // baru belum ada), atau baru naik (cover -> canvas saat prev/next,
+                                            // strip belum jadi atau alpha masih naik). Pudar bawah sleeve
+                                            // mengisi selisihnya, supaya tepi bawah cover tidak terbuka flat
+                                            // sebelum sambungan blur menutupinya.
+                                            val extensionVisible =
+                                                (extensionReveal * extensionLeaveAlpha.floatValue).coerceIn(0f, 1f)
+                                            val leaveMask = 1f - extensionVisible
+                                            if (leaveMask > 0.001f) {
+                                                drawTunedFadeMask(
+                                                    endY = dockCoverHeight(size.width, size.height),
+                                                    fadeFraction = stillFadeFraction(),
+                                                    shown = shown * leaveMask,
+                                                )
                                             }
                                             extDbg("sleeve redrawExt layerW=${extensionLayer.size.width} docking=${docking()}")
                                             // Selagi docking, portal sudah menggambarnya di atas sleeve.
