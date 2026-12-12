@@ -490,10 +490,11 @@ object Downloads {
      * tracks is actually on disk is answered where it is read — see
      * [collectionsAmong].
      */
-    fun rememberCollection(target: DownloadTarget, songs: List<Song>) {
+    fun rememberCollection(target: DownloadTarget, songs: List<Song>, expectedGeneration: Long? = null) {
         if (songs.isEmpty()) return
         val ids = songs.map { it.videoId }.distinct()
         recordCollections { current ->
+            if (expectedGeneration != null && collectionGeneration(target.id) != expectedGeneration) return@recordCollections current
             val existing = current[target.id]
             val record = SavedCollection(
                 id = target.id,
@@ -528,9 +529,17 @@ object Downloads {
         url.startsWith("file:") || url.startsWith("content:")
 
     /** Drop a release from the record without touching the files under it. */
+    private val collectionGenerations = HashMap<String, Long>()
+
+    internal fun collectionGeneration(id: String): Long = synchronized(collectionLock) {
+        collectionGenerations[id] ?: 0L
+    }
+
     fun forgetCollection(id: String) {
-        if (id !in _collections.value) return
-        recordCollections { it - id }
+        recordCollections {
+            collectionGenerations[id] = collectionGeneration(id) + 1L
+            it - id
+        }
     }
 
     /**
@@ -549,10 +558,18 @@ object Downloads {
         // the next check fetch every one of them again. Taking them off the
         // device says the listener no longer wants that, so it ends here.
         if (id == com.music.zenith.data.YtMusicRepository.LIKED_MUSIC) AppSettings.setDownloadLikedSongs(false)
+        val tracks = synchronized(collectionLock) {
+            val exclusive = tracksOnlyIn(id, _collections.value, _saved.value)
+            forgetCollection(id)
+            exclusive
+        }
         var any = false
-        tracksOnlyIn(id, _collections.value, _saved.value)
-            .forEach { videoId -> if (delete(context, videoId)) any = true }
-        forgetCollection(id)
+        tracks.forEach { videoId ->
+            if (_collections.value.values.none { videoId in it.videoIds }) {
+                cancel(videoId)
+                if (delete(context, videoId)) any = true
+            }
+        }
         return any
     }
 
