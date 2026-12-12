@@ -14,6 +14,8 @@ def plan(synced, tip, published, mode):
     for base in (synced, published):
         subprocess.run(["git", "merge-base", "--is-ancestor", base, tip], check=True)
     subprocess.run(["git", "merge-base", "--is-ancestor", published, synced], check=True)
+    if mode == "corrective":
+        return []  # Publish the validated fork fix without merging unrelated upstream work.
     chain = git("rev-list", "--first-parent", "--reverse", f"{synced}..{tip}").splitlines()
     if chain and git("rev-parse", chain[0]+"^1") != synced:
         raise ValueError("Upstream first-parent history changed; review before syncing")
