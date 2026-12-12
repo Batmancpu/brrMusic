@@ -5666,8 +5666,28 @@ fun NowPlayingScreen(
                             // lead is zero at both ends, so it still leaves and lands exactly.
                             val lift = if (!appleFlight && !swiftMorph && heroMode) 0.25f else 0f
                             val lifted = ease + (1f - ease) * ease * lift * (1f - p())
-                            val left = start.left + (target.left - start.left) * ease
-                            val right = start.right + (target.right - start.right) * ease
+                            // Canvas: tepi kiri dan kanan menempel ke tepi panel lebih awal
+                            // daripada tingginya.
+                            val wide = if (canvas != null && fullBleedFlight && p() <= 0f) {
+                                dockMotion?.dockCanvasWide(open)
+                            } else {
+                                null
+                            }
+                            val panel = if (wide != null && dock != null) {
+                                dock.panelBounds(Size(playerBounds.width.toFloat(), playerBounds.height.toFloat()))
+                            } else {
+                                null
+                            }
+                            val left = if (wide != null && panel != null) {
+                                start.left + (panel.left - boxLeftPx - start.left) * wide
+                            } else {
+                                start.left + (target.left - start.left) * ease
+                            }
+                            val right = if (wide != null && panel != null) {
+                                start.right + (panel.right - boxLeftPx - start.right) * wide
+                            } else {
+                                start.right + (target.right - start.right) * ease
+                            }
                             val height = start.height + (target.height - start.height) * ease
                             // A gentle bow downwards through the middle of the flight, zero at both
                             // ends, so the card cover is not hugging the panel's top edge on its way
@@ -5702,7 +5722,15 @@ fun NowPlayingScreen(
                             // seperti kartu yang menempel pada panel.
                             if (appleFlight || swiftMorph) {
                                 val u = dockMotion?.dockCardProgress(dockT()) ?: dockT().coerceIn(0f, 1f)
-                                val from = mini.translate(0f, (dockFrame.offset - dock.travel()).coerceAtMost(0f))
+                                // Posisi awal diukur dari tepi atas panel (bannerTopPx), sama
+                                // seperti di pill, supaya cover tidak naik melewati panel.
+                                val inset = dock.miniArtInset() ?: 0f
+                                val from = Rect(
+                                    mini.left,
+                                    bannerTopPx + inset,
+                                    mini.right,
+                                    bannerTopPx + inset + mini.height,
+                                )
                                 return Rect(
                                     from.left + (rect.left - from.left) * u,
                                     from.top + (rect.top - from.top) * u,

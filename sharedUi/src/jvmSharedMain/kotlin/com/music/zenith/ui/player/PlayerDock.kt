@@ -107,6 +107,13 @@ class PlayerDock {
 
     internal fun miniArtCorner(): Dp = miniArtCorner
 
+    /** Jarak tepi atas cover mini dari tepi atas pill (px), atau null kalau belum terukur. */
+    internal fun miniArtInset(): Float? {
+        val art = miniArtOnScreen() ?: return null
+        val pill = miniPillInWindow() ?: return null
+        return (art.top - windowOrigin.y - pill.top).coerceAtLeast(0f)
+    }
+
     // ---- Morph: the mini player's pill and the full player are ONE surface ----
     // The pill's rect (at rest, without the pull lift) is where the player
     // starts and ends; the player is clipped to a rounded rect that grows from

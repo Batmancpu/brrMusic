@@ -142,6 +142,9 @@ interface AppleMotionEngine {
     /** True: cover, isi, dan kontrol bergerak linear seperti morph SwiftUI, dengan atau tanpa canvas. */
     val dockSwiftMorph: Boolean get() = false
 
+    /** Progres (0..1) lebar canvas menuju tepi panel untuk jarak buka [t]; null memakai bawaan. */
+    fun dockCanvasWide(t: Float): Float? = null
+
     /** Kekakuan pegas buka/tutup player; null memakai bawaan. */
     fun dockSpringStiffness(): Float? = null
 
