@@ -228,6 +228,7 @@ fun DownloadManagerPage(
 ) {
     val context = LocalContext.current
     val session by DownloadSession.state.collectAsStateWithLifecycle()
+    val paused by Downloads.paused.collectAsStateWithLifecycle()
     // Newest ask last, the order the queue will actually reach them in.
     val items = remember(session.items) { session.items.sortedBy { it.sequence } }
 
@@ -240,7 +241,7 @@ fun DownloadManagerPage(
         contentPadding = contentPadding,
     ) {
         item(key = "folder-access") {
-            DownloadFolderAccessRow(folderReady, !session.busy, onChooseFolder)
+            DownloadFolderAccessRow(folderReady, session.items.none { it.progress is com.music.zenith.download.DownloadProgress.Running }, onChooseFolder)
         }
         item(key = "header") {
             Column(Modifier.fillMaxWidth()) {
@@ -263,6 +264,9 @@ fun DownloadManagerPage(
                         modifier = Modifier.weight(1f),
                     )
                     if (session.busy) {
+                        TextButton(onClick = { Downloads.setPaused(context, !paused) }) {
+                            Text(if (paused) "Resume" else "Pause")
+                        }
                         TextButton(
                             onClick = {
                                 // Only what is still going. Cancelling a finished

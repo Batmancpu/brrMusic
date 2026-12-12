@@ -10,7 +10,9 @@ import androidx.core.content.ContextCompat
 import com.music.zenith.data.innertube.StreamResolver
 import com.music.zenith.data.model.Song
 import com.music.zenith.data.settings.AppSettings
+import com.music.zenith.data.settings.DownloadFallbackPolicy
 import com.music.zenith.data.settings.DownloadQuality
+import com.music.zenith.data.sources.DownloadLookupTrace
 import com.music.zenith.data.sources.SourceRegistry
 import com.music.zenith.data.sources.SourceResolver
 import com.music.zenith.data.sources.SourceStream
@@ -24,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,6 +82,11 @@ object Downloads {
     private const val KEY_SAVED_COLLECTIONS = "downloaded_collections"
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var queuePrefs: SharedPreferences
+    private val journal = LinkedHashMap<String, PendingSong>()
+    private var nextSequence = 0L
+    private val _paused = MutableStateFlow(false)
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), String.serializer())
     private val metadataSerializer = MapSerializer(String.serializer(), SavedSongMetadata.serializer())
@@ -147,9 +155,13 @@ object Downloads {
      * Guarded by [lock].
      */
     private val running = LinkedHashMap<String, Job?>()
+    private val batchOwners = HashMap<String, Any>()
+
+    fun isSongRunning(): Boolean = _active.value.values.any { it is DownloadState.Running }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        queuePrefs = context.getSharedPreferences("brr_pending_downloads_v1", Context.MODE_PRIVATE)
         _saved.value = runCatching {
             json.decodeFromString(serializer, prefs.getString(KEY_SAVED, null) ?: "{}")
         }.getOrDefault(emptyMap())
@@ -159,6 +171,57 @@ object Downloads {
         _collections.value = runCatching {
             json.decodeFromString(collectionSerializer, prefs.getString(KEY_SAVED_COLLECTIONS, null) ?: "{}")
         }.getOrDefault(emptyMap())
+        synchronized(lock) {
+            _paused.value = queuePrefs.getBoolean("paused", false)
+            queuePrefs.all.entries.asSequence()
+                .filter { it.key.startsWith("song:") }
+                .mapNotNull { (_, value) ->
+                    runCatching { json.decodeFromString(PendingSong.serializer(), value as String) }.getOrNull()
+                }.sortedBy { it.sequence }.forEach { item ->
+                    nextSequence = maxOf(nextSequence, item.sequence)
+                    journal[item.videoId] = item
+                    pending[item.videoId] = item.song()
+                    if (item.cacheOnly) fromCache.add(item.videoId)
+                    _active.update { it + (item.videoId to DownloadState.Queued) }
+                    DownloadSession.queued(item.song(), item.from)
+                }
+        }
+    }
+
+    /** Caller owns the lock. Individual entries avoid encoding the whole queue on every tap. */
+    private fun savePending(song: Song, from: String?) {
+        val item = PendingSong.of(++nextSequence, song, from, song.videoId in fromCache)
+        journal[song.videoId] = item
+        if (::queuePrefs.isInitialized) queuePrefs.edit()
+            .putString("song:" + song.videoId, json.encodeToString(PendingSong.serializer(), item)).apply()
+    }
+
+    private fun removePendingRecord(id: String, expectedSequence: Long? = null) {
+        synchronized(lock) {
+            if (expectedSequence != null && journal[id]?.sequence != expectedSequence) return
+            journal.remove(id)
+            if (::queuePrefs.isInitialized) queuePrefs.edit().remove("song:" + id).apply()
+        }
+    }
+
+    /** Pause after the current song; no new resolution starts until resumed. */
+    fun setPaused(context: Context, value: Boolean) {
+        _paused.value = value
+        if (::queuePrefs.isInitialized) queuePrefs.edit().putBoolean("paused", value).apply()
+        if (!value) resumePending(context)
+    }
+
+    /** Only called from visible UI; Android restrictions remain authoritative. */
+    fun resumePending(context: Context) {
+        if (_paused.value || synchronized(lock) { pending.isEmpty() }) return
+        val app = context.applicationContext
+        runCatching { ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java)) }
+    }
+
+    internal suspend fun canDrain(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (_paused.value || DownloadStore.destination(context) == null) return@withContext false
+        AppSettings.downloadsAllowedNow || synchronized(lock) { pending.keys.firstOrNull() }
+            ?.let(::servableFromCache) == true
     }
 
     // ---- Asking -------------------------------------------------------------
@@ -208,10 +271,12 @@ object Downloads {
         synchronized(lock) {
             if (id in pending || id in running) return
             pending[id] = song
+            savePending(song, from)
         }
         _active.update { it + (id to DownloadState.Queued) }
         DownloadSession.queued(song, from)
 
+        if (_paused.value) return
         val app = context.applicationContext
         runCatching {
             ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
@@ -220,8 +285,8 @@ object Downloads {
             // means the queue has nothing to drain it and would sit there
             // looking accepted forever.
             Log.w(TAG, "could not start the download service: ${it.message}")
-            synchronized(lock) { pending.remove(id) }
-            fail(id, "Downloads can't start right now")
+            // Preserve the request; the next visible app session can resume it.
+            Log.w(TAG, "Download request retained for next foreground session")
         }
     }
 
@@ -268,6 +333,8 @@ object Downloads {
         }
         val job = synchronized(lock) {
             pending.remove(videoId)
+            batchOwners.remove(videoId)
+            removePendingRecord(videoId)
             if (videoId !in running) return@synchronized null
             running.remove(videoId)
         }
@@ -295,55 +362,72 @@ object Downloads {
      *   listener, or already in flight from a tap. A track that failed, or was
      *   never reached, is not among them.
      */
-    internal suspend fun downloadNow(context: Context, songs: List<Song>, from: String?): Set<String> {
-        val handled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    internal suspend fun downloadNow(
+        context: Context,
+        songs: List<Song>,
+        from: String?,
+        shouldContinue: () -> Boolean = { true },
+    ): Set<String> {
+        val handled = HashSet<String>()
+        val owner = Any()
         val claimed = synchronized(lock) {
-            songs.filter { song ->
+            songs.distinctBy { it.videoId }.filter { song ->
                 val id = song.videoId
-                if (id in pending || id in running) {
-                    handled += id
-                    false
-                } else {
+                if (id in pending || id in running) false else {
                     running[id] = null
+                    batchOwners[id] = owner
+                    _active.update { it + (id to DownloadState.Queued) }
+                    DownloadSession.queued(song, from)
                     true
                 }
             }
         }
-        claimed.forEach { song ->
-            _active.update { it + (song.videoId to DownloadState.Queued) }
-            DownloadSession.queued(song, from)
-        }
-        val slots = Semaphore(BATCH_WORKERS)
         try {
             coroutineScope {
-                claimed.forEach { song ->
-                    launch {
-                        slots.withPermit {
-                            val id = song.videoId
-                            if (synchronized(lock) { id !in running }) {
-                                handled += id
-                                return@withPermit
+                for (song in claimed) {
+                    if (!shouldContinue() || _paused.value || !AppSettings.downloadsAllowedNow) break
+                    val id = song.videoId
+                    val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                        run(context, song) {
+                            shouldContinue() && !_paused.value && AppSettings.downloadsAllowedNow &&
+                                synchronized(lock) { batchOwners[id] === owner }
+                        }
+                    }
+                    val attached = synchronized(lock) {
+                        if (batchOwners[id] !== owner) false else {
+                            running[id] = job
+                            true
+                        }
+                    }
+                    if (!attached) { job.cancel(); continue }
+                    job.start()
+                    job.join()
+                    if (synchronized(lock) { batchOwners[id] === owner } && savedUri(context, id) != null) handled += id
+                    synchronized(lock) {
+                        if (batchOwners[id] === owner) {
+                            batchOwners.remove(id)
+                            running.remove(id)
+                            if (_active.value[id] is DownloadState.Queued) {
+                                clear(id)
+                                DownloadSession.forget(id)
                             }
-                            if (!AppSettings.downloadsAllowedNow) return@withPermit
-                            val job = launch { run(context, song) }
-                            onRunning(id, job)
-                            job.join()
-                            val calledOff = synchronized(lock) { id !in running }
-                            if (calledOff || id in _saved.value) handled += id
                         }
                     }
                 }
             }
         } finally {
-            claimed.forEach { song ->
-                val id = song.videoId
-                onIdle(id)
-                // A failure stays up to be read; a track this batch never got
-                // to the end of has nothing to report.
-                val state = _active.value[id]
-                if (state is DownloadState.Queued || state is DownloadState.Running) {
-                    clear(id)
-                    DownloadSession.forget(id)
+            synchronized(lock) {
+                claimed.forEach { song ->
+                    val id = song.videoId
+                    if (batchOwners[id] === owner) {
+                        batchOwners.remove(id)
+                        running.remove(id)
+                        val state = _active.value[id]
+                        if (state is DownloadState.Queued || state is DownloadState.Running) {
+                            clear(id)
+                            DownloadSession.forget(id)
+                        }
+                    }
                 }
             }
         }
@@ -361,9 +445,13 @@ object Downloads {
     suspend fun savedUri(context: Context, videoId: String): Uri? = withContext(Dispatchers.IO) {
         val recorded = _saved.value[videoId] ?: return@withContext null
         val uri = recorded.toUri()
-        if (DownloadStore.exists(context, uri)) return@withContext uri
-        Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        if (!DownloadStore.hasLostFolderGrant(context, uri)) forget(videoId)
+        if (DownloadStore.exists(context, uri)) {
+            unavailableUntil.remove(recorded)
+            return@withContext uri
+        }
+        markUnavailable(recorded)
+        // A failed provider read is not authoritative evidence of deletion.
+        if (DownloadStore.confirmedMissing(uri)) forget(videoId)
         null
     }
 
@@ -407,19 +495,38 @@ object Downloads {
      * has just been shown to be false is not worth keeping to be shown false
      * again on the next play.
      */
+    private val unavailableUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Avoid choosing the same unreadable document again while allowing recovery after a grant changes. */
+    fun markUnavailable(uri: String) {
+        if (unavailableUntil.size >= 4096) unavailableUntil.clear()
+        unavailableUntil[uri] = android.os.SystemClock.elapsedRealtime() + 60_000L
+    }
+
+    fun clearUnavailable() = unavailableUntil.clear()
+
+    fun isUnavailableLocalFile(uri: String): Boolean {
+        val until = unavailableUntil[uri]
+        if (until != null) {
+            if (android.os.SystemClock.elapsedRealtime() < until) return true
+            unavailableUntil.remove(uri, until)
+        }
+        return isMissingLocalFile(uri)
+    }
+
     fun verifiedSavedUri(videoId: String): String? {
         val recorded = _saved.value[videoId] ?: return null
-        if (!isMissingLocalFile(recorded)) return recorded
-        Log.d(TAG, "$videoId was downloaded but the file is gone; forgetting it")
-        forget(videoId)
-        return null
+        return recorded.takeUnless(::isUnavailableLocalFile)
     }
 
     /** Delete the file saved for [videoId] and forget it. */
     suspend fun delete(context: Context, videoId: String): Boolean = withContext(Dispatchers.IO) {
         val uri = _saved.value[videoId]?.toUri() ?: return@withContext false
         val deleted = DownloadStore.delete(context, uri)
-        if (deleted || !DownloadStore.hasLostFolderGrant(context, uri)) forget(videoId)
+        if (deleted || DownloadStore.confirmedMissing(uri)) {
+            val aliases = _saved.value.filterValues { it == uri.toString() }.keys
+            record(saved = { it - aliases }, meta = { it - aliases })
+        }
         deleted
     }
 
@@ -473,10 +580,11 @@ object Downloads {
      * tracks is actually on disk is answered where it is read — see
      * [collectionsAmong].
      */
-    fun rememberCollection(target: DownloadTarget, songs: List<Song>) {
+    fun rememberCollection(target: DownloadTarget, songs: List<Song>, expectedGeneration: Long? = null) {
         if (songs.isEmpty()) return
         val ids = songs.map { it.videoId }.distinct()
         recordCollections { current ->
+            if (expectedGeneration != null && collectionGeneration(target.id) != expectedGeneration) return@recordCollections current
             val existing = current[target.id]
             val record = SavedCollection(
                 id = target.id,
@@ -511,9 +619,17 @@ object Downloads {
         url.startsWith("file:") || url.startsWith("content:")
 
     /** Drop a release from the record without touching the files under it. */
+    private val collectionGenerations = HashMap<String, Long>()
+
+    internal fun collectionGeneration(id: String): Long = synchronized(collectionLock) {
+        collectionGenerations[id] ?: 0L
+    }
+
     fun forgetCollection(id: String) {
-        if (id !in _collections.value) return
-        recordCollections { it - id }
+        recordCollections {
+            collectionGenerations[id] = collectionGeneration(id) + 1L
+            it - id
+        }
     }
 
     /**
@@ -532,10 +648,18 @@ object Downloads {
         // the next check fetch every one of them again. Taking them off the
         // device says the listener no longer wants that, so it ends here.
         if (id == com.music.zenith.data.YtMusicRepository.LIKED_MUSIC) AppSettings.setDownloadLikedSongs(false)
+        val tracks = synchronized(collectionLock) {
+            val exclusive = tracksOnlyIn(id, _collections.value, _saved.value)
+            forgetCollection(id)
+            exclusive
+        }
         var any = false
-        tracksOnlyIn(id, _collections.value, _saved.value)
-            .forEach { videoId -> if (delete(context, videoId)) any = true }
-        forgetCollection(id)
+        tracks.forEach { videoId ->
+            if (_collections.value.values.none { videoId in it.videoIds }) {
+                cancel(videoId)
+                if (delete(context, videoId)) any = true
+            }
+        }
         return any
     }
 
@@ -752,10 +876,10 @@ object Downloads {
         saved: (Map<String, String>) -> Map<String, String>,
         meta: (Map<String, SavedSongMetadata>) -> Map<String, SavedSongMetadata>,
     ) {
-        val savedMap = _saved.updateAndGet(saved)
-        val metaMap = _savedMetadata.updateAndGet(meta)
-        if (!::prefs.isInitialized) return
         synchronized(recordLock) {
+            val savedMap = _saved.updateAndGet(saved)
+            val metaMap = _savedMetadata.updateAndGet(meta)
+            if (!::prefs.isInitialized) return
             prefs.edit()
                 .putString(KEY_SAVED, json.encodeToString(serializer, savedMap))
                 .putString(KEY_SAVED_METADATA, json.encodeToString(metadataSerializer, metaMap))
@@ -822,7 +946,7 @@ object Downloads {
                         localDateModifiedSeconds = dateModifiedSeconds,
                     )
                 )
-            } else if (!DownloadStore.hasLostFolderGrant(context, uri)) {
+            } else if (DownloadStore.confirmedMissing(uri)) {
                 // Clear every id for the shared file. Leaving its second alias
                 // behind would make a later menu claim the missing download
                 // still exists.
@@ -933,6 +1057,7 @@ object Downloads {
      * [cancel] for it would quietly do nothing.
      */
     internal fun takeNext(): Song? = synchronized(lock) {
+        if (_paused.value) return null
         val entry = pending.entries.firstOrNull() ?: return null
         pending.remove(entry.key)
         running[entry.key] = null
@@ -950,8 +1075,19 @@ object Downloads {
     }
 
     /** [videoId] is finished, one way or another, and no longer holds a worker. */
-    internal fun onIdle(videoId: String) {
-        synchronized(lock) { running.remove(videoId) }
+    internal fun onIdle(videoId: String, expectedJob: Job? = null) {
+        synchronized(lock) {
+            if (expectedJob != null && running[videoId] !== expectedJob) return
+            running.remove(videoId)
+            journal[videoId]?.let { item ->
+                if (videoId !in pending) {
+                    pending[videoId] = item.song()
+                    if (item.cacheOnly) fromCache.add(videoId)
+                    _active.update { it + (videoId to DownloadState.Queued) }
+                    DownloadSession.queued(item.song(), item.from)
+                }
+            }
+        }
     }
 
     /** Whether anything is still queued or in flight — see [DownloadService]'s workers. */
@@ -993,14 +1129,20 @@ object Downloads {
      * shared between them but the two state flows, and both are written through
      * atomic updates for exactly that reason.
      */
-    internal suspend fun run(context: Context, song: Song) = withContext(Dispatchers.IO) {
+    internal suspend fun run(context: Context, song: Song, shouldContinue: () -> Boolean = { true }) = songSlot.run {
+        if (shouldContinue()) runSingle(context, song)
+    }
+
+    private suspend fun runSingle(context: Context, song: Song) = withContext(Dispatchers.IO) {
         val id = song.videoId
+        val sequence = synchronized(lock) { journal[id]?.sequence }
         // Set before the lookup, not after it. Resolving where a lossless track
         // comes from is the long part of a download, and leaving the row on
         // "Queued" for all of it reads as a queue that has stopped rather than
         // one that is working.
         _active.update { it + (id to DownloadState.Running(0f)) }
         DownloadSession.running(id, 0f)
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_START)
 
         try {
             val plan = prepare(context, song)
@@ -1010,10 +1152,15 @@ object Downloads {
             // the notification and with the Downloads page afterwards.
             DownloadSession.retitle(id, plan.track)
             transfer(context, song, plan)
+            sequence?.let { removePendingRecord(id, it) }
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_DONE)
         } catch (e: CancellationException) {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_CANCELLED)
             clear(id)
             throw e
         } catch (e: Exception) {
+            sequence?.let { removePendingRecord(id, it) }
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.DOWNLOAD_FAILED)
             Log.w(TAG, "download failed for $id: ${e.message}", e)
             fail(id, e.friendly())
         }
@@ -1051,6 +1198,7 @@ object Downloads {
         // would let a change made mid-download splice two renditions into
         // one file.
         val quality = AppSettings.downloadQuality.value
+        val policy = AppSettings.downloadFallbackPolicy.value
 
         // Asked before the lookup rather than after it, unlike the check on the
         // route's own filename below. A file already sitting in Music under a
@@ -1067,6 +1215,7 @@ object Downloads {
         // and a FLAC already on disk is the song whatever the setting.
         LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
             DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
+                ?.takeIf { DownloadStore.verifiedLossless(context, it) }
         }?.let { uri ->
             return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
         }
@@ -1080,16 +1229,19 @@ object Downloads {
             }
         }
         val route = try {
-            routeFor(context, track, quality)
+            routeFor(context, track, quality, policy)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e is IncompleteSourceLookup || e is PremiumUnavailable) throw e
             // No connection, or nothing would resolve. A complete copy in the
             // song cache is still the song, and better saved than refused.
             AudioCache.completeCopyOf(song.videoId)?.let(::cachedRoute)
+                ?.takeIf { policy != DownloadFallbackPolicy.STRICT || !quality.keepsLossless || it.premium }
                 ?.also { Log.w(TAG, "${song.videoId} could not be fetched (${e.message}); saving the cached copy") }
                 ?: throw e
         }
+        if (policy == DownloadFallbackPolicy.STRICT && quality.keepsLossless && !route.premium) throw PremiumUnavailable()
         Log.d(TAG, "downloading ${song.videoId} as .${route.extension} (${route.describe}, ${quality.label})")
         Prepared(song.videoId, track, route = route, alreadyAt = null)
     }
@@ -1160,7 +1312,8 @@ object Downloads {
 
                 val name = DownloadStore.fileNameFor(track, route.extension)
                 val alreadyThere = DownloadStore.existing(context, name)
-                if (alreadyThere != null) {
+                if (alreadyThere != null && DownloadStore.exists(context, alreadyThere) &&
+                    (!route.premium || route.downloadFormat == "DOLBY" || DownloadStore.verifiedLossless(context, alreadyThere))) {
                     Log.d(TAG, "$name is already in Music; adopting it")
                     remember(song, track, alreadyThere)
                     DownloadSession.done(id)
@@ -1218,6 +1371,7 @@ object Downloads {
                 // concurrent album workers from exposing untagged tracks.
                 MediaTagger.embed(context, destination.tagUri, track, route.extension, words, cover)
                 val artworkUri = MediaTagger.persistArtwork(context, track.thumbnailUrl, cover)
+                destination.validate(route.extension)
                 val savedUri = destination.commit()
                 pending = null
                 remember(song, track, savedUri, route.downloadFormat, artworkUri)
@@ -1256,6 +1410,7 @@ object Downloads {
         val describe: String,
         /** Short premium-rendition badge shown only in Zenith's Downloads list. */
         val downloadFormat: String? = null,
+        val premium: Boolean = false,
         val taggable: Boolean = true,
         val offlineHls: Manifest? = null,
         val write: suspend (OutputStream, (written: Long, total: Long) -> Unit) -> Unit,
@@ -1291,24 +1446,26 @@ object Downloads {
      *   than to the middle of this one. [Downloader.fetch] resolves again after
      *   a mid-download refusal and has to ask for the same rung it started on.
      */
-    private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality): Route {
+    private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality, policy: DownloadFallbackPolicy): Route {
         val row = SourceRegistry.parseTrackKey(track.videoId)
         row?.let { (configId, trackId) ->
             fromRow(track, configId, trackId, quality)?.let { kept ->
                 sourceRoute(context, track, kept)?.let { return it }
             }
         }
-        fromSources(track, quality)?.let { kept ->
+        fromSources(track, quality, policy)?.let { kept ->
             sourceRoute(context, track, kept)?.let { return it }
         }
         if (row != null) {
             val name = SourceRegistry.config(row.first)?.displayName ?: "its source"
             error("Couldn't download this song from $name — check that it's still connected")
         }
+        if (policy == DownloadFallbackPolicy.STRICT && quality.keepsLossless) throw PremiumUnavailable()
         // MediaStore.Audio refuses audio/webm on affected Android versions.
         // Keep Opus for app-private downloads, but pin exported downloads to
         // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
         val requireM4a = AppSettings.exportDownloads.value
+        com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_FALLBACK)
         val stream = StreamResolver.resolveForDownload(track.videoId, quality.maxKbps, requireM4a)
         return Route(
             extension = stream.downloadExtension,
@@ -1340,6 +1497,7 @@ object Downloads {
                 mimeType = probe.container.mimeType,
                 describe = stream.format.summary,
                 downloadFormat = stream.format.downloadBadge(),
+                premium = stream.format.isLossless == true || stream.format.isDolbyAtmos,
                 write = { sink, onProgress ->
                     Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
                 },
@@ -1360,6 +1518,7 @@ object Downloads {
                         mimeType = assembled.mimeType,
                         describe = "${stream.format.summary} (assembled from ${if (dash) "DASH" else "HLS"})",
                         downloadFormat = stream.format.downloadBadge(),
+                        premium = stream.format.isLossless == true || stream.format.isDolbyAtmos,
                         write = { sink, onProgress ->
                             ManifestFile.write(
                                 context.cacheDir, stream.url, stream.headers, dash,
@@ -1381,6 +1540,7 @@ object Downloads {
                         mimeType = "application/vnd.apple.mpegurl",
                         describe = stream.format.summary,
                         downloadFormat = stream.format.downloadBadge(),
+                        premium = stream.format.isLossless == true || stream.format.isDolbyAtmos,
                         offlineHls = Manifest(stream.url, stream.headers, dash = dash),
                         write = { sink, onProgress ->
                             Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
@@ -1404,6 +1564,7 @@ object Downloads {
             mimeType = copy.mimeType,
             describe = "song cache, ${copy.length} bytes",
             downloadFormat = if (copy.extension == "flac") "FLAC" else null,
+            premium = copy.extension in LOSSLESS_EXTENSIONS,
             write = { sink, onProgress -> AudioCache.copyOut(copy, sink, onProgress) },
         )
     }
@@ -1434,7 +1595,37 @@ object Downloads {
      *   spend searching cannot be a window in which the setting changes and the
      *   two halves of one decision disagree.
      */
-    private suspend fun fromSources(track: Song, quality: DownloadQuality): Kept? {
+    private suspend fun fromSources(track: Song, quality: DownloadQuality, policy: DownloadFallbackPolicy): Kept? {
+        var best: Kept? = null
+        val attempts = if (policy == DownloadFallbackPolicy.BEST_AVAILABLE) 1 else 3
+        repeat(attempts) { attempt ->
+            val result = sourceLookup(track, quality)
+            val candidate = result.first
+            if (candidate != null && (best == null ||
+                    candidate.stream.format.isLossless == true ||
+                    candidate.stream.format.isDolbyAtmos ||
+                    (best?.stream?.format?.isLossless != true &&
+                        best?.stream?.format?.isDolbyAtmos != true &&
+                        (candidate.stream.format.kbps ?: 0) > (best?.stream?.format?.kbps ?: 0)))) {
+                best = candidate
+            }
+            if (best?.stream?.format?.isLossless == true || best?.stream?.format?.isDolbyAtmos == true) return best
+            if (!result.second || policy == DownloadFallbackPolicy.BEST_AVAILABLE) return best
+            if (attempt < attempts - 1) {
+                com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_RETRY, attempt + 1)
+                delay(if (attempt == 0) 2_000L else 5_000L)
+            }
+        }
+        // A failed lookup is not evidence that the premium recording is absent.
+        // Leave this track retryable instead of silently saving a lower tier.
+        throw IncompleteSourceLookup()
+    }
+
+    private class PremiumUnavailable : IllegalStateException("Requested premium quality is not available")
+
+    private class IncompleteSourceLookup : IllegalStateException("Preferred sources did not finish responding; retry download")
+
+    private suspend fun sourceLookup(track: Song, quality: DownloadQuality): Pair<Kept?, Boolean> {
         val target = TrackMatcher.targetOf(track)
         val probes = java.util.concurrent.ConcurrentHashMap<String, Downloader.Probe>()
         // The resolver keeps to [SOURCE_LOOKUP_MS] on its own. This outer bound
@@ -1442,9 +1633,11 @@ object Downloads {
         // landing on it is worth a line in the log, because it means the
         // inner one didn't hold.
         var timedOut = true
+        val trace = DownloadLookupTrace()
+        val incomplete = java.util.concurrent.atomic.AtomicBoolean(false)
         val stream = withTimeoutOrNull(SOURCE_LOOKUP_MS + LOOKUP_BACKSTOP_MS) {
             try {
-                SourceResolver.forDownload(
+                withContext(trace) { SourceResolver.forDownload(
                     target,
                     SourceResolver.requestForDownload(quality),
                     keep = { candidate ->
@@ -1453,19 +1646,21 @@ object Downloads {
                             ?.stream
                     },
                     budgetMs = SOURCE_LOOKUP_MS,
-                )
+                    onIncomplete = { incomplete.set(true) },
+                ) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                incomplete.set(true)
                 Log.w(TAG, "source lookup failed for ${track.videoId}: ${e.message}")
                 null
             }.also { timedOut = false }
         }
-        if (timedOut) {
-            Log.w(TAG, "source lookup for ${track.videoId} overran its own budget; downloading it from YouTube")
+        if (timedOut || incomplete.get() || trace.wasIncomplete()) {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_LOOKUP_TIMEOUT)
         }
-        stream ?: return null
-        return probes[stream.url]?.let { Kept(stream, it) }
+        val kept = stream?.let { found -> probes[found.url]?.let { Kept(found, it) } }
+        return kept to (timedOut || incomplete.get() || trace.wasIncomplete())
     }
 
     /**
@@ -1653,7 +1848,10 @@ object Downloads {
     internal const val WIFI_ONLY_REFUSAL = "Downloads are set to Wi-Fi only"
 
     /** As `DownloadService.WORKERS`, whose reasoning is the same here. */
-    private const val BATCH_WORKERS = 4
+    private const val BATCH_WORKERS = 1
+
+    // Shared by foreground service and every background batch. Held through finalization.
+    private val songSlot = SequentialDownloadGate()
 
     /** Dropped when the sheet is reopened; a failure is worth showing once. */
     fun dismissFailure(videoId: String) {

@@ -57,6 +57,8 @@ object CrashReporter {
             var shown = false
             if (handling.compareAndSet(false, true)) {
                 try {
+                    com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.CRASH)
+                    runCatching { com.music.zenith.data.AppDiagnostics.flush() }
                     val file = save(app, thread, error)
                     // Crash beruntun (misalnya service yang dihidupkan ulang sistem lalu
                     // langsung crash) tidak membuka halaman ini berulang kali.

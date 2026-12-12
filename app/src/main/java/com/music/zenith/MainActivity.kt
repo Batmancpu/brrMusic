@@ -434,6 +434,11 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 
 
 class MainActivity : AppCompatActivity() {
+    override fun onResume() {
+        super.onResume()
+        Downloads.resumePending(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The default style leaves a translucent scrim behind the three-button
@@ -2582,7 +2587,7 @@ private fun ZenithApp(
         }
     }
     val chooseDownloadFolder: () -> Unit = {
-        if (!folderPickerOpen && !DownloadSession.state.value.busy) {
+        if (!folderPickerOpen && !Downloads.isSongRunning()) {
             folderPickerOpen = true
             storagePermission.launch(AppSettings.downloadFolderUri.value.takeIf { it.isNotBlank() }?.let(Uri::parse))
         }
@@ -2590,7 +2595,7 @@ private fun ZenithApp(
     val retryDownload: (Song, String?) -> Unit = { song, from ->
         if (DownloadStore.destination(context) != null) {
             Downloads.enqueue(context, song, from)
-        } else if (!folderPickerOpen && !DownloadSession.state.value.busy) {
+        } else if (!folderPickerOpen && !Downloads.isSongRunning()) {
             downloadPending = listOf(song)
             retryPendingFrom = from
             chooseDownloadFolder()
@@ -2698,7 +2703,7 @@ private fun ZenithApp(
             }
 
             if (needsStorage) {
-                if (!folderPickerOpen && !DownloadSession.state.value.busy) {
+                if (!folderPickerOpen && !Downloads.isSongRunning()) {
                     downloadPending = songs
                     downloadPendingFrom = from
                     chooseDownloadFolder()
@@ -3626,7 +3631,7 @@ private fun ZenithApp(
                                 section = (pageRoute as? AppRoute.SettingsSection)?.category,
                                 onOpenSection = { navigator.push(AppRoute.SettingsSection(it)) },
                                 downloadFolderReady = downloadFolderReady,
-                                folderChangeEnabled = !downloadSession.busy && !folderPickerOpen,
+                                folderChangeEnabled = downloadSession.items.none { it.progress is com.music.zenith.download.DownloadProgress.Running } && !folderPickerOpen,
                                 onChooseDownloadFolder = chooseDownloadFolder,
                                 onOpenChoice = { navigator.push(AppRoute.SettingsChoice(it)) },
                                 windowWidth = windowWidth,
@@ -3719,7 +3724,7 @@ private fun ZenithApp(
                                     playlists = if (isDevice) offlinePlaylistGroups else emptyList(),
                                     onCreatePlaylist = if (isDevice) ({ creatingOfflinePlaylist = true }) else null,
                                     folderReady = downloadFolderReady,
-                                    folderChangeEnabled = !downloadSession.busy && !folderPickerOpen,
+                                    folderChangeEnabled = downloadSession.items.none { it.progress is com.music.zenith.download.DownloadProgress.Running } && !folderPickerOpen,
                                     onChooseFolder = if (isDownloads || isDevice) chooseDownloadFolder else null,
                                 )
                             } else {

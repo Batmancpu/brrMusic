@@ -1,5 +1,7 @@
 package com.music.zenith.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -47,6 +49,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,9 @@ import com.music.zenith.BuildConfig
 import com.music.zenith.R
 import com.music.zenith.data.Http
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import com.music.zenith.data.AppDiagnostics
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -120,6 +127,8 @@ private val conventionalTypes = setOf(
 @Composable
 internal fun AboutContent(version: String) {
     val context = LocalContext.current
+    val reportScope = rememberCoroutineScope()
+    var copyingReport by remember { mutableStateOf(false) }
     val repo = remember { BuildConfig.UPDATE_REPO.ifBlank { FALLBACK_REPO } }
     val tag = remember(version) { "v" + version.substringBefore('-') }
     val repoUrl = "https://github.com/$repo"
@@ -178,8 +187,30 @@ internal fun AboutContent(version: String) {
             ActionTile(Icons.Rounded.NewReleases, "Releases", Modifier.weight(1f)) {
                 context.openAboutLink("$repoUrl/releases")
             }
-            ActionTile(Icons.Rounded.BugReport, "Issues", Modifier.weight(1f)) {
-                context.openAboutLink("$repoUrl/issues")
+            ActionTile(Icons.Rounded.BugReport, if (copyingReport) "Preparing…" else "Report", Modifier.weight(1f)) {
+                if (!copyingReport) {
+                    copyingReport = true
+                    reportScope.launch {
+                        try {
+                            val report = AppDiagnostics.report(context)
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newPlainText("brrMusic diagnostics", report)
+                            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                                clip.description.extras = android.os.PersistableBundle().apply {
+                                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                }
+                            }
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, "Diagnostic report copied", Toast.LENGTH_SHORT).show()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Could not copy diagnostic report", Toast.LENGTH_SHORT).show()
+                        } finally {
+                            copyingReport = false
+                        }
+                    }
+                }
             }
         }
     }

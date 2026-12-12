@@ -1669,4 +1669,5 @@
     <string name="spatial_audio_mode_on">Nyala</string>
     <string name="spatial_audio_phone_speaker">Izinkan di speaker ponsel</string>
     <string name="spatial_audio_phone_speaker_subtitle">Nonaktif secara bawaan. Headphone dan keluaran audio eksternal tetap dapat digunakan.</string>
+    <string name="brr_download_fallback_policy">Kebijakan kualitas cadangan unduhan</string>
 </resources>

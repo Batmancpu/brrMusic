@@ -644,7 +644,10 @@ private fun Song.pickedMixQuery(configId: String): String {
     return "&${SourceResolver.MIX_PARAM}=${SourceResolver.mixOf(sourceQuality)}"
 }
 
-fun Song.toMediaItem(): MediaItem {
+fun Song.toMediaItem(): MediaItem = toMediaItem(preferDownload = true)
+
+/** Rebuild a remote item without consulting any failed download record. */
+internal fun Song.toMediaItem(preferDownload: Boolean): MediaItem {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     // A row from search or a playlist carries no file of its own, but the track
     // may still be on disk from a download — see [Downloads.saved].
@@ -670,8 +673,10 @@ fun Song.toMediaItem(): MediaItem {
     // [MediaItem.toSong], so an item waiting in the live queue can carry a URI
     // that has become stale since it was created. Checking only the lookup
     // leaves that path unguarded.
-    val offlineUri = localUri?.takeUnless(Downloads::isMissingLocalFile)
-        ?: Downloads.verifiedSavedUri(videoId)
+    val offlineUri = if (preferDownload) {
+        localUri?.takeUnless(Downloads::isUnavailableLocalFile)
+            ?: Downloads.verifiedSavedUri(videoId)
+    } else null
     val uriString = offlineUri ?: when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
         // Title, artist and runtime ride along in the URI because they are what
@@ -698,7 +703,7 @@ fun Song.toMediaItem(): MediaItem {
     }
     return MediaItem.Builder()
         .setMediaId(videoId)
-        .setUri(resolvePlaybackUri(uriString, localPath))
+        .setUri(resolvePlaybackUri(uriString, localPath.takeIf { preferDownload }))
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)
@@ -759,7 +764,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_PLAYBACK_SOURCE_TYPE to playbackSourceType?.name,
                             EXTRA_PLAYBACK_SOURCE_ID to playbackSourceId,
                             EXTRA_LOCAL_URI to offlineUri,
-                            EXTRA_LOCAL_PATH to localPath,
+                            EXTRA_LOCAL_PATH to localPath.takeIf { preferDownload },
                             EXTRA_DURATION to durationText,
                             EXTRA_ARTIST_ID to artistId,
                             EXTRA_ALBUM_ID to albumId,
@@ -789,7 +794,7 @@ fun Song.toMediaItem(): MediaItem {
  * that entry as though it were a YouTube WebM corrupts the stream.
  */
 fun Song.toDirectYouTubeMediaItem(): MediaItem =
-    toMediaItem().buildUpon()
+    copy(localUri = null, localPath = null).toMediaItem(preferDownload = false).buildUpon()
         .setUri(directYouTubeUri())
         .build()
 

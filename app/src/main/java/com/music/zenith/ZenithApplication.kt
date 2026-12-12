@@ -64,7 +64,14 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // CrashActivity hidup di proses ":crash" yang sengaja ringan; inisialisasi
         // app tidak boleh dijalankan di sana.
         if (CrashReporter.isCrashProcess()) return
+        com.music.zenith.data.AppDiagnostics.init(this)
         CrashReporter.install(this)
+        com.music.zenith.data.TrackLog.diagnosticObserver = { level ->
+            if (level == 'W' || level == 'E') com.music.zenith.data.AppDiagnostics.record(
+                if (level == 'W') com.music.zenith.data.AppDiagnostics.Event.TRACK_WARNING
+                else com.music.zenith.data.AppDiagnostics.Event.TRACK_ERROR,
+            )
+        }
         AppIcon.repairLauncher(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
@@ -85,6 +92,12 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         } else {
             // R8 strips android.util.Log from a release build (proguard-rules.pro);
             // this stops Media3 composing the lines it would have handed it.
+            DebugLog.sink = DebugLog.Sink { level, _, _, _ ->
+                if (level == 'W' || level == 'E') com.music.zenith.data.AppDiagnostics.record(
+                    if (level == 'W') com.music.zenith.data.AppDiagnostics.Event.SHARED_WARNING
+                    else com.music.zenith.data.AppDiagnostics.Event.SHARED_ERROR,
+                )
+            }
             androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
             // java.util.logging reaches logcat without android.util.Log, through
             // the handler Android installs on its root logger — the Discord

@@ -230,6 +230,7 @@ object PlaylistSync {
         // repeat that check.
         if (approved || likedOnly) running.lock() else if (!running.tryLock()) return
         try {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SYNC_START)
             if (!storageWritable(context)) return
             var whole = true
             if (!likedOnly && AppSettings.syncDownloadedPlaylists.value) {
@@ -238,6 +239,7 @@ object PlaylistSync {
                         whole = false
                         break
                     }
+                    val generation = Downloads.collectionGeneration(id)
                     val record = Downloads.collections.value[id] ?: continue
                     val browseId = syncableBrowseId(record) ?: continue
                     // Liked Music has its own pass below, run only while its own
@@ -249,7 +251,7 @@ object PlaylistSync {
                         more = { YtMusicRepository.moreSongs(it) },
                     )
                     if (!listing.complete) whole = false
-                    update(context, record, listing, approved)
+                    update(context, record, listing, approved, generation = generation)
                     delay(PAUSE_MILLIS)
                 }
             }
@@ -258,6 +260,7 @@ object PlaylistSync {
             }
             if (whole && !likedOnly) prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         } finally {
+            com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SYNC_DONE)
             running.unlock()
         }
     }
@@ -275,6 +278,7 @@ object PlaylistSync {
      * @return whether the list was read to its end.
      */
     private suspend fun checkLiked(context: Context, approved: Boolean, newestOnly: Boolean): Boolean {
+        val generation = Downloads.collectionGeneration(YtMusicRepository.LIKED_MUSIC)
         val existing = Downloads.collections.value[YtMusicRepository.LIKED_MUSIC]
         val listing = if (newestOnly && existing != null) {
             val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()
@@ -301,6 +305,7 @@ object PlaylistSync {
             // The download following each like is answer enough; a
             // notification for every heart would be noise.
             announce = !newestOnly,
+            generation = generation,
         )
         return listing.complete
     }
@@ -318,7 +323,10 @@ object PlaylistSync {
         approved: Boolean,
         create: Boolean = false,
         announce: Boolean = true,
+        generation: Long,
     ) {
+        if (Downloads.collectionGeneration(record.id) != generation) return
+        if (record.id == YtMusicRepository.LIKED_MUSIC && !AppSettings.downloadLikedSongs.value) return
         val fresh = newTracks(listing.songs, record)
         val notification = record.id.hashCode()
         if (fresh.isEmpty()) {
@@ -331,16 +339,20 @@ object PlaylistSync {
         }
         // Already on the device for some other reason: joins the playlist
         // without being fetched again.
-        val saved = Downloads.saved.value
-        val (onDevice, missing) = fresh.partition { it.videoId in saved }
+        val (onDevice, missing) = fresh.partition { Downloads.savedUri(context, it.videoId) != null }
         val cover = listing.cover ?: record.thumbnailUrl?.takeIf { it.startsWith("http") }
         val fetch = missing.map { song ->
             if (song.thumbnailUrl.isNullOrBlank() && cover != null) song.copy(thumbnailUrl = cover) else song
         }
-        val handled = onDevice.mapTo(HashSet()) { it.videoId } + Downloads.downloadNow(context, fetch, record.title)
+        val handled = onDevice.mapTo(HashSet()) { it.videoId } + Downloads.downloadNow(context, fetch, record.title) {
+            Downloads.collectionGeneration(record.id) == generation &&
+                (record.id != YtMusicRepository.LIKED_MUSIC || AppSettings.downloadLikedSongs.value)
+        }
 
         // Read again: the listener may have deleted this download meanwhile, and
         // writing the record back would bring it back from the dead.
+        if (Downloads.collectionGeneration(record.id) != generation) return
+        if (record.id == YtMusicRepository.LIKED_MUSIC && !AppSettings.downloadLikedSongs.value) return
         val current = Downloads.collections.value[record.id] ?: record.takeIf { create } ?: return
         val order = listingToRecord(listing.songs, current, handled)
         Downloads.rememberCollection(
@@ -352,6 +364,7 @@ object PlaylistSync {
                 playlist = true,
             ),
             order,
+            expectedGeneration = generation,
         )
         val arrived = missing.count { it.videoId in handled && it.videoId in Downloads.saved.value }
         if (announce && arrived > 0) post(context, notification, doneNotification(context, record.title, arrived))

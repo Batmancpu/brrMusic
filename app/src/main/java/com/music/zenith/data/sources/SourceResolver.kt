@@ -613,6 +613,7 @@ object SourceResolver {
         request: StreamRequest = requestForDownload(),
         keep: suspend (SourceStream) -> SourceStream? = { it },
         budgetMs: Long? = null,
+        onIncomplete: () -> Unit = {},
     ): SourceStream? = coroutineScope {
         val until = budgetMs?.let { System.nanoTime() + it * 1_000_000 }
         if (target.title.isBlank()) return@coroutineScope null
@@ -676,6 +677,7 @@ object SourceResolver {
                 strictLength = strictLength,
                 refine = { _, stream -> keep(stream) },
                 timeoutMs = budgetMs,
+                onTimeout = onIncomplete,
             ) { source, stream ->
                 val ok = wantsLossless || stream.format.isLossless != true
                 if (!ok) {
@@ -718,6 +720,7 @@ object SourceResolver {
                     run.isCompleted || until == null -> run.await()
                     else -> withTimeoutOrNull(remainingMs(until)) { run.await() }.also {
                         if (it == null && !run.isCompleted) {
+                            onIncomplete()
                             TrackLog.w(TAG, "${source.displayName} ran out of download lookup time")
                         }
                     }
@@ -961,6 +964,7 @@ object SourceResolver {
         driftSec: Int = UPGRADE_DRIFT_SEC,
         refine: suspend (MusicSource, SourceStream) -> SourceStream? = { _, stream -> stream },
         timeoutMs: Long? = null,
+        onTimeout: () -> Unit = {},
         accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
     ): Pair<MusicSource, SourceStream>? = coroutineScope {
         val until = timeoutMs?.let { System.nanoTime() + it * 1_000_000 }
@@ -991,7 +995,12 @@ object SourceResolver {
                 val first = if (until == null) {
                     awaiting()
                 } else {
-                    withTimeoutOrNull(remainingMs(until)) { awaiting() } ?: break
+                    val next = withTimeoutOrNull(remainingMs(until)) { awaiting() }
+                    if (next == null) {
+                        onTimeout()
+                        break
+                    }
+                    next
                 }
                 // Anything that crossed the line while that one was being waited
                 // on is already sitting there. Folding those in costs no time at

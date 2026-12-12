@@ -26,6 +26,7 @@ python3 -m unittest discover -s fc -p 'test_upstream_batch_plan.py'
 python3 fc/upstream_batch_plan.py "$synced" "$tip" "$published" "$mode" > "$out/plan.tsv"
 export FC_VERSION_CODE="$oldcode" FC_VERSION_NAME="$oldname"
 printf 'FC_VERSION_CODE=%s\nFC_VERSION_NAME=%s\n' "$oldcode" "$oldname" >> "$GITHUB_ENV"
+python3 fc/check-materialized-source.py
 python3 -m pip install Pillow
 python3 -m unittest discover -s fc/branding -p 'test_*.py'
 python3 -m unittest discover -s fc/spatial-audio/headphone-force -p 'test_*.py'
@@ -44,7 +45,7 @@ if [[ "$blocked" == true && ( "$mode" == validate || "$batches" == 0 ) ]]; then
 fi
 count="$(git rev-list --count "$published..$synced")"
 release=false
-if [[ "$blocked" == false && ( "$mode" == release || ( "$mode" == auto && "$count" -ge 50 ) ) ]]; then release=true; fi
+if [[ "$blocked" == false && ( "$mode" == release || "$mode" == corrective || ( "$mode" == auto && "$count" -ge 50 ) ) ]]; then release=true; fi
 # sync and validate modes never publish, even above the release threshold.
 if [[ "$mode" == validate ]]; then
   if (( batches == 0 )); then python3 fc/check-materialized-source.py; validate; fi

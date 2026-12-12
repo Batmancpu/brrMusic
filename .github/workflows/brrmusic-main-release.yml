@@ -2,6 +2,8 @@ name: brrMusic — upstream main release
 on:
   schedule:
     - cron: '17 */3 * * *'
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -13,14 +15,48 @@ on:
       mode:
         description: 'Automatic thresholds, sync now, release now, or validate only'
         type: choice
-        options: [auto, sync, release, validate]
+        options: [auto, sync, release, validate, corrective]
         default: auto
 permissions:
   contents: read
 concurrency:
-  group: brrmusic-main-release
+  group: ${{ github.event_name == 'pull_request' && format('brrmusic-pr-{0}', github.event.pull_request.number) || 'brrmusic-main-release' }}
   cancel-in-progress: false
 jobs:
+  repair-validation:
+    if: github.repository == 'Batmancpu/brrMusic' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Ensure native build tools
+        run: |
+          set -euo pipefail
+          sdkm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -d "$ANDROID_HOME/ndk/27.0.12077973" || ! -d "$ANDROID_HOME/cmake/3.22.1" ]]; then
+            yes | "$sdkm" --licenses >/dev/null || true
+            "$sdkm" "ndk;27.0.12077973" "cmake;3.22.1"
+          fi
+      - name: Validate fork source, compile and test production variant
+        run: |
+          set -euo pipefail
+          export FC_VERSION_CODE="$(sed -n 's/^versionCode=//p' fc/version.properties)"
+          export FC_VERSION_NAME="$(sed -n 's/^versionName=//p' fc/version.properties)"
+          python3 fc/check-materialized-source.py
+          python3 -m unittest discover -s fc -p 'test_upstream*.py'
+          bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:processProdReleaseMainManifest --no-daemon --build-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          python3 fc/verify-upgrade-manifest.py
+          git diff --exit-code
   check:
     if: github.repository == 'Batmancpu/brrMusic' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -76,7 +112,17 @@ jobs:
             echo "Upstream pending: $ahead; already synced since release: $since"
             if (( ahead >= 5 || ahead + since >= 50 )); then run=true; fi
           fi
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then MODE=validate; run=true; fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            MODE=validate
+            run=true
+            before="$(jq -r .before "$GITHUB_EVENT_PATH")"
+            after="$(jq -r .after "$GITHUB_EVENT_PATH")"
+            if [[ "$after" == "$head" && "$before" =~ ^[0-9a-f]{40}$ && "$before" != 0000000000000000000000000000000000000000 ]]; then
+              old="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/sync-request.txt?ref=$before" --jq .content | base64 --decode)"
+              new="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/sync-request.txt?ref=$after" --jq .content | base64 --decode)"
+              if [[ "$new" != "$old" ]] && grep -qx 'mode=corrective' <<< "$new"; then MODE=corrective; fi
+            fi
+          fi
           printf 'run=%s\nmode=%s\n' "$run" "$MODE" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: github.event_name == 'push'

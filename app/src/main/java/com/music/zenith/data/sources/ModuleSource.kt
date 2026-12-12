@@ -7,6 +7,8 @@ import com.music.zenith.data.sources.module.ModuleManager
 import com.music.zenith.data.sources.module.ModuleSearchResult
 import com.music.zenith.data.sources.module.SpineModule
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
@@ -108,6 +110,8 @@ class ModuleSource(
             val baseUrl = indexUrl.substringBeforeLast("/")
 
             val modules = manager.fetchIndex(indexUrl).getOrElse { e ->
+                if (e is CancellationException) throw e
+                coroutineContext[DownloadLookupTrace]?.markIncomplete()
                 TrackLog.w(TAG, "${config.displayName}: index fetch failed — ${e.message}")
                 return@withContext emptyList()
             }
@@ -147,6 +151,7 @@ class ModuleSource(
                     withTimeoutOrNull(SEARCH_BUDGET_MS) { first.await() }
                     withTimeoutOrNull(SEARCH_GRACE_MS) { jobs.joinAll() }
                 }
+                if (waitForAll && jobs.any { !it.isCompleted }) coroutineContext[DownloadLookupTrace]?.markIncomplete()
                 jobs.forEach { it.cancel() }
                 answers.filterNotNull()
             }
@@ -161,10 +166,14 @@ class ModuleSource(
         baseUrl: String,
     ): List<Song> {
         val loaded = manager.loadModule(module) { baseUrl }.getOrElse { e ->
+                if (e is CancellationException) throw e
+                coroutineContext[DownloadLookupTrace]?.markIncomplete()
             TrackLog.w(TAG, "${config.displayName}: load failed for ${module.id} — ${e.message}")
             return emptyList()
         }
         val searchResponse = manager.searchTracks(loaded, query, limit).getOrElse { e ->
+                if (e is CancellationException) throw e
+                coroutineContext[DownloadLookupTrace]?.markIncomplete()
             TrackLog.w(TAG, "${config.displayName}: search failed for ${module.id} — ${e.message}")
             return emptyList()
         }
@@ -229,6 +238,8 @@ class ModuleSource(
             // Find the module in the index, load it (cache hit after search),
             // then ask for the stream URL.
             val modules = manager.fetchIndex(config.baseUrl).getOrElse { e ->
+                if (e is CancellationException) throw e
+                coroutineContext[DownloadLookupTrace]?.markIncomplete()
                 TrackLog.w(TAG, "${config.displayName}: index fetch failed — ${e.message}")
                 return@withContext null
             }
@@ -238,6 +249,8 @@ class ModuleSource(
             }
             val baseUrl = config.baseUrl.substringBeforeLast("/")
             val loaded = manager.loadModule(module) { baseUrl }.getOrElse { e ->
+                if (e is CancellationException) throw e
+                coroutineContext[DownloadLookupTrace]?.markIncomplete()
                 TrackLog.w(TAG, "${config.displayName}: load failed for $moduleId — ${e.message}")
                 return@withContext null
             }
@@ -247,6 +260,8 @@ class ModuleSource(
                 quality = request.tier,
                 settings = settingsFor(request),
             ).getOrElse { e ->
+                if (e is CancellationException) throw e
+                coroutineContext[DownloadLookupTrace]?.markIncomplete()
                 TrackLog.w(TAG, "${config.displayName}: getStreamUrl failed for $upstreamId — ${e.message}")
                 return@withContext null
             }
