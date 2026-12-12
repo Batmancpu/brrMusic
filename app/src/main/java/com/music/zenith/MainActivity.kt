@@ -5243,7 +5243,24 @@ private fun ZenithApp(
                             if (query.isNotBlank()) viewModel.submitSearch()
                         },
                         onSourceMenu = { searchSourceMenu = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        // Sama dengan GlassNavBar (chromePushDown): bar turun tepat di bawah tepi
+                        // bawah panel selagi mini player ditarik ke player penuh.
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val d = activeDock
+                                if (d == null) {
+                                    translationY = 0f
+                                } else {
+                                    val drop = d.panelBottomTravel()
+                                    translationY = if (!drop.isNaN()) {
+                                        drop
+                                    } else {
+                                        val t = (d.openFraction() / 0.7f).coerceIn(0f, 1f)
+                                        (size.height + 64.dp.toPx()) * (t * t * (3f - 2f * t))
+                                    }
+                                }
+                            },
                     )
                 } else Column(
                     modifier = Modifier
