@@ -5128,8 +5128,19 @@ private fun ZenithApp(
                 val searchImeOpen by remember {
                     androidx.compose.runtime.derivedStateOf { imeInsets.getBottom(searchDensity) > 0 }
                 }
+                // Menekan lagu di hasil pencarian: mini player kembali muncul di atas search pill
+                // walau keyboard masih terbuka. Mengetik lagi atau fokus hilang menyembunyikannya
+                // seperti semula.
+                var searchMiniReturned by remember { mutableStateOf(false) }
+                val searchPlayingId = player.song?.videoId
+                LaunchedEffect(searchPlayingId) {
+                    if (searchPlayingId != null && searchFieldFocused) searchMiniReturned = true
+                }
+                LaunchedEffect(query, searchFieldFocused) {
+                    searchMiniReturned = false
+                }
                 val miniHide by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (searchFieldFocused && searchImeOpen) 1f else 0f,
+                    targetValue = if (searchFieldFocused && searchImeOpen && !searchMiniReturned) 1f else 0f,
                     animationSpec = androidx.compose.animation.core.spring(
                         dampingRatio = 0.9f,
                         stiffness = 600f,
