@@ -11,6 +11,7 @@ import com.music.zenith.data.innertube.StreamResolver
 import com.music.zenith.data.model.Song
 import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.data.settings.DownloadQuality
+import com.music.zenith.data.sources.DownloadLookupTrace
 import com.music.zenith.data.sources.SourceRegistry
 import com.music.zenith.data.sources.SourceResolver
 import com.music.zenith.data.sources.SourceStream
@@ -1514,10 +1515,11 @@ object Downloads {
         // landing on it is worth a line in the log, because it means the
         // inner one didn't hold.
         var timedOut = true
+        val trace = DownloadLookupTrace()
         val incomplete = java.util.concurrent.atomic.AtomicBoolean(false)
         val stream = withTimeoutOrNull(SOURCE_LOOKUP_MS + LOOKUP_BACKSTOP_MS) {
             try {
-                SourceResolver.forDownload(
+                withContext(trace) { SourceResolver.forDownload(
                     target,
                     SourceResolver.requestForDownload(quality),
                     keep = { candidate ->
@@ -1527,7 +1529,7 @@ object Downloads {
                     },
                     budgetMs = SOURCE_LOOKUP_MS,
                     onIncomplete = { incomplete.set(true) },
-                )
+                ) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1536,11 +1538,11 @@ object Downloads {
                 null
             }.also { timedOut = false }
         }
-        if (timedOut || incomplete.get()) {
+        if (timedOut || incomplete.get() || trace.wasIncomplete()) {
             com.music.zenith.data.AppDiagnostics.record(com.music.zenith.data.AppDiagnostics.Event.SOURCE_LOOKUP_TIMEOUT)
         }
         val kept = stream?.let { found -> probes[found.url]?.let { Kept(found, it) } }
-        return kept to (timedOut || incomplete.get())
+        return kept to (timedOut || incomplete.get() || trace.wasIncomplete())
     }
 
     /**
