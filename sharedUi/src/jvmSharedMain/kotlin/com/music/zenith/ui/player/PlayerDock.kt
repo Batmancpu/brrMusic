@@ -430,6 +430,9 @@ fun Modifier.skipDrawWhenPlayerCovers(dock: PlayerDock?): Modifier {
  * dock's open fraction, so a pull follows the finger and nothing recomposes.
  */
 fun Modifier.recedeBehindPlayer(dock: PlayerDock?): Modifier {
+    // Halaman tidak lagi mengecil/turun/membulat saat player naik (default dan Swift animation).
+    @Suppress("ConstantConditionIf")
+    if (true) return this
     val engine = AppleMotionEngines.current ?: return this
     if (dock == null) return this
     return graphicsLayer {
