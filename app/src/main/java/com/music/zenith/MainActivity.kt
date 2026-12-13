@@ -762,7 +762,10 @@ private fun ZenithApp(
     // and the page is a sibling of the bar rather than a child.
     // Swift animation bereaksi setelah scroll yang lebih pendek.
     val navBarScroll = rememberFloatingTabBarScrollConnection(
-        scrollThreshold = (com.music.zenith.ui.player.SwiftAnimationState.barMotion?.scrollThresholdDp ?: 50f).dp,
+        // Swift: ambang minimal 72dp agar mengecilnya (mengikuti scroll) punya jarak yang terlihat.
+        scrollThreshold = (com.music.zenith.ui.player.SwiftAnimationState.barMotion?.scrollThresholdDp ?: 50f)
+            .let { if (com.music.zenith.ui.player.SwiftAnimationState.barMotion != null) it.coerceAtLeast(72f) else it }
+            .dp,
         expandThreshold = 250.dp,
     )
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }

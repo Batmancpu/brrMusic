@@ -134,6 +134,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** Hoisted so the default is one stable lambda rather than a new one per call. */
@@ -342,6 +343,17 @@ fun FloatingTabBar(
     val pull = remember { androidx.compose.animation.core.Animatable(0f) }
     // Swift animation: seluruh bar mengecil sebentar, tanpa tarikan karet.
     val squeeze = remember { androidx.compose.animation.core.Animatable(1f) }
+    // Swift animation: mengecilnya mengikuti jarak scroll (0..1 menuju ambang inline), dihaluskan
+    // dengan pegas supaya berbalik arah tidak melompat. Lambat saat scroll pelan, cepat saat cepat.
+    val pullAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(scrollConnection) {
+        androidx.compose.runtime.snapshotFlow { scrollConnection.collapseProgress }.collectLatest { target ->
+            pullAnim.animateTo(
+                target,
+                androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 900f),
+            )
+        }
+    }
     val pullPx = with(LocalDensity.current) { 28.dp.toPx() }
     // Bentuk yang ditampilkan menyusul scrollConnection: mini player ditarik dulu,
     // baru saat dilepas bentuknya berganti dan memantul masuk ke pil tengah.
@@ -364,12 +376,19 @@ fun FloatingTabBar(
             val swift = com.music.zenith.ui.player.SwiftAnimationState.barMotion
             if (swift != null) {
                 pull.snapTo(0f)
-                // Bentuk langsung berganti; mengecilnya jalan bersamaan, tanpa jeda.
+                // Sudah mengecil mengikuti scroll: lepas dari ukuran itu (tanpa menyusut dua kali),
+                // lalu bentuk berganti dan memantul kembali.
+                val pulled = pullAnim.value
+                if (pulled > 0.05f) {
+                    squeeze.snapTo(1f - (1f - swift.squeezeScale) * pulled)
+                    pullAnim.snapTo(0f)
+                }
                 shownInline = target
+                scrollConnection.consumeCollapse()
                 loopScope.launch {
                     squeeze.animateTo(
                         swift.squeezeScale,
-                        androidx.compose.animation.core.tween(swift.squeezeMillis),
+                        androidx.compose.animation.core.tween(if (pulled > 0.05f) 0 else swift.squeezeMillis),
                     )
                     squeeze.animateTo(
                         1f,
@@ -383,6 +402,7 @@ fun FloatingTabBar(
                 delay(swift.settleMillis)
                 return@collect
             }
+            scrollConnection.consumeCollapse()
             // Mengecil: player penuh ditarik ke atas. Membesar: pil ditarik ke bawah.
             val amplitude = if (target) 1f else -0.7f
             pull.animateTo(
@@ -425,8 +445,11 @@ fun FloatingTabBar(
 
     SharedTransitionLayout(
         modifier = modifier.graphicsLayer {
-            scaleX = squeeze.value
-            scaleY = squeeze.value
+            val pullScale = com.music.zenith.ui.player.SwiftAnimationState.barMotion
+                ?.let { 1f - (1f - it.squeezeScale) * pullAnim.value } ?: 1f
+            val barScale = squeeze.value * pullScale
+            scaleX = barScale
+            scaleY = barScale
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
         },
     ) {
@@ -526,14 +549,25 @@ class FloatingTabBarScrollConnection(
     /** Dibekukan sementara: scroll dari popup/dropdown di atas halaman tidak boleh melipat bar. */
     var frozen = false
 
+    /** 0..1: sejauh mana scroll ke bawah menuju ambang inline; 1 saat dilepas. Dibaca saat draw. */
+    var collapseProgress by androidx.compose.runtime.mutableFloatStateOf(0f)
+        private set
+
+    /** Dipanggil bar setelah perubahan bentuk ditangani, supaya progres mulai dari nol lagi. */
+    fun consumeCollapse() {
+        collapseProgress = 0f
+    }
+
     fun expand() {
         isInline = false
         accumulatedScroll = 0f
+        collapseProgress = 0f
     }
 
     fun inline() {
         isInline = true
         accumulatedScroll = 0f
+        collapseProgress = 0f
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -559,6 +593,7 @@ class FloatingTabBarScrollConnection(
                 if (accumulatedScroll <= -scrollThresholdPx && !isInline) {
                     // Scrolling down enough - transition to inline mode
                     isInline = true
+                    collapseProgress = 1f
                     accumulatedScroll = 0f // Reset after state change
                 } else if (accumulatedScroll >= expandThresholdPx && isInline && !expandOnlyAtTop) {
                     // Scrolling up enough - transition to expanded mode
@@ -582,6 +617,14 @@ class FloatingTabBarScrollConnection(
 
             FloatingTabBarInlineBehavior.Never -> {
                 // Already handled above, but included for completeness
+            }
+        }
+
+        if (inlineBehavior == FloatingTabBarInlineBehavior.OnScrollDown && !isInline) {
+            collapseProgress = if (accumulatedScroll < 0f) {
+                (-accumulatedScroll / scrollThresholdPx).coerceIn(0f, 1f)
+            } else {
+                0f
             }
         }
 
