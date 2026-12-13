@@ -418,6 +418,7 @@ fun SettingsScreen(
     var showRocklyBeta by remember { mutableStateOf(false) }
     var rocklyGateLocked by remember { mutableStateOf(false) }
     var rocklySwitchSync by remember { mutableStateOf(0) }
+    var showGlassPerf by remember { mutableStateOf(false) }
     val backupScope = rememberCoroutineScope()
 
     val batterySettingsLauncher = rememberLauncherForActivityResult(
@@ -1304,6 +1305,11 @@ fun SettingsScreen(
             }
             val liquidGlassTitle = stringResource(R.string.liquid_glass)
             row(liquidGlassTitle, "glass", "blur") {
+                // Menyalakan Liquid Glass saat Rockly Flow sudah aktif memicu peringatan performa.
+                val onLiquidGlassToggle: (Boolean) -> Unit = { on ->
+                    AppSettings.setLiquidGlass(on)
+                    if (on && appleMusicBlur) showGlassPerf = true
+                }
                 SettingsRow(
                     icon = SfIcons.AutoAwesome,
                     title = liquidGlassTitle,
@@ -1318,11 +1324,11 @@ fun SettingsScreen(
                     trailing = {
                         IosSwitch(
                             checked = liquidGlass,
-                            onCheckedChange = AppSettings::setLiquidGlass,
+                            onCheckedChange = onLiquidGlassToggle,
                             enabled = liquidGlassSupported,
                         )
                     },
-                    onClick = { AppSettings.setLiquidGlass(!liquidGlass) },
+                    onClick = { onLiquidGlassToggle(!liquidGlass) },
                 )
             }
             // Only while Liquid Glass itself is off: glass stays on every surface
@@ -2348,15 +2354,28 @@ fun SettingsScreen(
                 rocklyGateLocked = false
                 showRocklyBeta = false
                 AppSettings.setAppleMusicBlur(true)
+                if (liquidGlass) showGlassPerf = true
             },
             onEnable = {
                 showRocklyBeta = false
                 AppSettings.setAppleMusicBlur(true)
+                if (liquidGlass) showGlassPerf = true
             },
             onDismiss = {
                 showRocklyBeta = false
                 rocklySwitchSync++
             },
+        )
+    }
+
+    if (showGlassPerf) {
+        com.music.zenith.ui.components.GlassPerformanceDialog(
+            onUseRecommended = {
+                showGlassPerf = false
+                AppSettings.setLiquidGlass(false)
+                AppSettings.setGlassOutsideNavBar(true)
+            },
+            onKeepBoth = { showGlassPerf = false },
         )
     }
 
