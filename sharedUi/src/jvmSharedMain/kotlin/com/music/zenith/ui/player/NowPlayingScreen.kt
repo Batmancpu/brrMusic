@@ -103,7 +103,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -189,7 +188,6 @@ import com.music.zenith.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -728,18 +726,6 @@ private fun dockEaseThumb(t: Float): Float {
 
 /** Drag sejauh ini cover masih seukuran cover mini, supaya muat di panel yang baru setinggi pill. */
 private const val DOCK_COVER_START_AT = 0.05f
-
-/**
- * Di awal drag cover kartu ditahan di tengah tinggi panel (jarak atas dan bawah
- * sama). Penuh sejak drag sejauh [DOCK_CENTRE_RISE_AT], bertahan sampai
- * [DOCK_CENTRE_HOLD_TO], lalu lepas bertahap sampai [DOCK_CENTRE_END_AT] ke
- * jalur terbang biasa. Di 0 pengaruhnya 0, jadi cover tidak melompat dari mini.
- */
-private const val DOCK_CENTRE_RISE_AT = 0.06f
-private const val DOCK_CENTRE_HOLD_TO = 0.30f
-private const val DOCK_CENTRE_END_AT = 0.70f
-
-
 
 private fun dockSmooth(x: Float): Float {
     val t = x.coerceIn(0f, 1f)
@@ -5217,15 +5203,13 @@ fun NowPlayingScreen(
                         // centimetre on anything taller, and since the group is centred,
                         // half of it used to land between the credits and the lyric strip
                         // as one wide hole in the middle of the controls.
-                        val slack = (roomy - wantArt - ART_TITLE_GAP - HEADER_HEIGHT)
-                            .coerceAtLeast(0.dp)
                         // Handed to the two gaps around the transport row instead, which
                         // is where a tall screen should be doing its breathing.
                         //
-                        // Assigned, not added to: [slack] is stated in terms the spread
-                        // cannot move, so this is the whole answer in one step, and it
-                        // gives the room back just as readily when the controls grow
-                        // into it again.
+                        // Assigned, not added to: the leftover room is stated in terms
+                        // the spread cannot move, so this is the whole answer in one
+                        // step, and it gives the room back just as readily when the
+                        // controls grow into it again.
                         //
                         // The settled spread is retained while either panel is up. It is
                         // part of the controls' footprint, not part of the artwork, and
@@ -5579,37 +5563,7 @@ fun NowPlayingScreen(
                             // selalu ada di dalam panel, jadi centring, jarak kaki, dan tarikan
                             // "settle" yang membuat cover naik turun dihapus. Tinggal pengaman
                             // supaya cover tidak keluar dari tepi panel.
-                            // Cover (kartu maupun banner full-bleed) diletakkan di tengah tinggi
-                            // panel selagi panel masih tumbuh dari pill, lalu dilepas pelan ke
-                            // garis lurusnya, supaya tidak menempel ke tepi atas panel.
-                            val centred = if (dock == null || playerBounds.height <= 0) {
-                                rawSource
-                            } else {
-                                val open = dock.openFraction()
-                                val rise = dockSmooth(open / DOCK_CENTRE_RISE_AT)
-                                val fall = dockSmooth(
-                                    (open - DOCK_CENTRE_HOLD_TO) / (DOCK_CENTRE_END_AT - DOCK_CENTRE_HOLD_TO),
-                                )
-                                // Hanya banner full-bleed yang masih diletakkan di tengah panel.
-                                // Cover kartu mengikuti jalur sheet-nya sendiri, tanpa dorongan
-                                // ke tengah yang membuatnya naik turun.
-                                // No vertical centring any more: the flight stays inside the
-                                // panel by itself, and centring is what moved the cover up
-                                // and down.
-                                val share = 0f
-                                if (share <= 0f) {
-                                    rawSource
-                                } else {
-                                    val panel = dock.panelBounds(
-                                        Size(playerBounds.width.toFloat(), playerBounds.height.toFloat()),
-                                    )
-                                    val panelTop = bannerTopPx.toFloat()
-                                    val panelHeight = panel.bottom - panel.top
-                                    val centredTop = panelTop + (panelHeight - rawSource.height) / 2f
-                                    rawSource.translate(0f, (centredTop - rawSource.top) * share)
-                                }
-                            }
-                            val rect = centred
+                            val rect = rawSource
                             // Kaki cover tidak boleh terpotong tepi bawah panel selagi panel
                             // masih tumbuh dari pill. Cover hanya diangkat sebesar bagian yang
                             // melewati tepi bawah (0 di mini player dan di posisi akhir), jadi

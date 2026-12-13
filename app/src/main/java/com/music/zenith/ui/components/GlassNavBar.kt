@@ -68,7 +68,6 @@ import com.music.zenith.data.model.artworkAt
 import com.music.zenith.ui.components.floatingtabbar.FloatingTabBar
 import com.music.zenith.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.zenith.ui.components.floatingtabbar.FloatingTabBarScrollConnection
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.draw.drawWithContent
@@ -97,9 +96,8 @@ import androidx.compose.foundation.layout.fillMaxSize
  * [scrollConnection], which the page's scroll has to be dispatched into for any
  * of this to move; see MainActivity's `nestedScroll`.
  *
- * Every surface here samples the app backdrop through [Modifier.liquidGlass], so
- * this is only ever used where that is supported and switched on — off either,
- * MainActivity draws [MiniPlayer] and [FloatingBottomBar] instead.
+ * Every surface here samples the app backdrop through [Modifier.liquidGlass];
+ * with glass off or unsupported only the material differs.
  *
  * [song] null means nothing is playing, and the accessory is simply absent: the
  * bar is then the tab pill and Search alone, and the collapse still works.

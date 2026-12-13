@@ -359,32 +359,6 @@ object ZenithIcons {
         }.build()
     }
 
-    val Explore: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "bc_explore",
-            defaultWidth = 24.dp, defaultHeight = 24.dp,
-            viewportWidth = 24f, viewportHeight = 24f,
-        ).apply {
-            path(
-                stroke = stroke,
-                strokeLineWidth = STROKE,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                // Compass dial
-                moveTo(3.4f, 12f)
-                arcToRelative(8.6f, 8.6f, 0f, isMoreThanHalf = true, isPositiveArc = true, 17.2f, 0f)
-                arcToRelative(8.6f, 8.6f, 0f, isMoreThanHalf = true, isPositiveArc = true, -17.2f, 0f)
-                // Needle
-                moveTo(15.4f, 8.6f)
-                lineTo(13.6f, 13.6f)
-                lineTo(8.6f, 15.4f)
-                lineTo(10.4f, 10.4f)
-                close()
-            }
-        }.build()
-    }
-
     val Shuffle: ImageVector by lazy {
         glyph28(
             name = "bc_shuffle",
@@ -563,43 +537,9 @@ object ZenithIcons {
     }
 
     /**
-     * The player's like control, in two weights.
-     *
-     * Filled rather than merely tinted when set: the player draws every glyph
-     * white on artwork, where a colour change alone is the one signal the
-     * backdrop can swallow. A shape change survives any album cover.
-     */
-    val Heart: ImageVector by lazy { heart("bc_heart", filled = false) }
-
-    val HeartFilled: ImageVector by lazy { heart("bc_heart_filled", filled = true) }
-
-    private fun heart(name: String, filled: Boolean): ImageVector =
-        ImageVector.Builder(
-            name = name,
-            defaultWidth = 24.dp, defaultHeight = 24.dp,
-            viewportWidth = 24f, viewportHeight = 24f,
-        ).apply {
-            path(
-                stroke = stroke,
-                strokeLineWidth = STROKE,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-                fill = if (filled) stroke else null,
-            ) {
-                // Two lobes meeting at the top notch, falling to a single point.
-                moveTo(12f, 20f)
-                curveTo(12f, 20f, 3.2f, 14.6f, 3.2f, 8.9f)
-                arcToRelative(4.5f, 4.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 8.8f, -1.5f)
-                arcToRelative(4.5f, 4.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, 8.8f, 1.5f)
-                curveTo(20.8f, 14.6f, 12f, 20f, 12f, 20f)
-                close()
-            }
-        }.build()
-
-    /**
      * Favorite, the way Apple Music draws it: a five-point star whose tips
      * are softened by the round stroke join rather than cut to a point.
-     * Filled when set, for the reason [Heart] gives.
+     * Filled when set rather than merely tinted, so the state survives any artwork.
      */
     val Star: ImageVector by lazy { star("bc_star", filled = false) }
 
@@ -822,27 +762,6 @@ object ZenithIcons {
                 moveTo(9.7f, 18.5f); lineTo(9.7f, 5.5f)
                 moveTo(14.3f, 16.5f); lineTo(14.3f, 7.5f)
                 moveTo(19f, 14.5f); lineTo(19f, 9.5f)
-            }
-        }.build()
-    }
-
-    val Library: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "bc_library",
-            defaultWidth = 24.dp, defaultHeight = 24.dp,
-            viewportWidth = 24f, viewportHeight = 24f,
-        ).apply {
-            path(
-                stroke = stroke,
-                strokeLineWidth = STROKE,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                // Three upright spines + one leaning — Apple Music's library glyph, thickened
-                moveTo(4.6f, 4.8f); lineTo(4.6f, 19.2f)
-                moveTo(9.2f, 4.8f); lineTo(9.2f, 19.2f)
-                moveTo(13.8f, 4.8f); lineTo(13.8f, 19.2f)
-                moveTo(17.2f, 5.6f); lineTo(20.6f, 18.9f)
             }
         }.build()
     }

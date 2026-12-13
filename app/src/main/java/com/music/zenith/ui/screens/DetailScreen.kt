@@ -4585,9 +4585,6 @@ fun MostPlayedArt(covers: List<String>, motion: Boolean, modifier: Modifier = Mo
     }
 }
 
-private fun Color.lighter(f: Float): Color =
-    Color(red + (1f - red) * f, green + (1f - green) * f, blue + (1f - blue) * f)
-
 /** Warna latar per kombinasi tiga cover teratas, supaya kartu, cover terbang, sleeve, dan hero langsung sama. */
 private val MostPlayedTints = java.util.concurrent.ConcurrentHashMap<String, List<Color>>()
 

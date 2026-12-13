@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -291,7 +290,6 @@ import com.music.zenith.ui.components.backdrop.Backdrop
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.zenith.ui.components.backdrop.backdrops.snapshotBackdropSource
 
-import com.music.zenith.ui.components.backdrop.effects.blur
 import com.music.zenith.ui.components.isGlassSupported
 import com.music.zenith.data.sources.SourceConfig
 import com.music.zenith.data.sources.SourceKind
@@ -307,7 +305,6 @@ import com.music.zenith.ui.components.lyricsGlassDiscSurface
 import com.music.zenith.ui.components.lyricsGlassSource
 import com.music.zenith.ui.player.LocalLyricsGlassSource
 import com.music.zenith.ui.player.LocalLyricsMenuPopover
-import androidx.compose.material.icons.rounded.Check
 import com.music.zenith.ui.player.LocalQueueInfoPopover
 import com.motion.lyrics.MotionLyricLine
 import com.motion.lyrics.toMotionWords

@@ -124,7 +124,6 @@ import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.ui.components.GlassSpring
 import com.music.zenith.ui.components.JellyPush
 import com.music.zenith.ui.components.LocalGlassExport
-import com.music.zenith.ui.components.PILL_INSET
 import com.music.zenith.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.zenith.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.zenith.ui.components.isGlassSupported
@@ -973,9 +972,6 @@ private fun SharedTransitionScope.StandaloneTabBody(
     sharedIconKey: Any? = null,
 ) {
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val glassPill = isGlassSupported() && !reduceDynamicBlur &&
-        com.music.zenith.ui.components.LocalNavBarGlass.current
     val coroutineScope = rememberCoroutineScope()
     // Slower and softer than the tab pill: a Search tap lifts, holds and settles
     // over a longer, rounder spring rather than a quick pop.
@@ -1001,15 +997,6 @@ private fun SharedTransitionScope.StandaloneTabBody(
         }
     }
 
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    val density = LocalDensity.current
-    val insetPx = with(density) { PILL_INSET.toPx() }
-    val growPx = with(density) { PILL_GROW_HEIGHT.toPx() } * glassIndicator.lift
-    val w = boxSize.width.toFloat()
-    val h = boxSize.height.toFloat()
-    val restSize = Size((w - 2f * insetPx).coerceAtLeast(1f), (h - 2f * insetPx).coerceAtLeast(1f))
-    val liftedSize = Size(w + growPx, h + growPx)
-
     Box(
         modifier = modifier
             .sharedElement(
@@ -1023,7 +1010,6 @@ private fun SharedTransitionScope.StandaloneTabBody(
                 scaleX = 1f + STANDALONE_SWELL * swell
                 scaleY = 1f + STANDALONE_SWELL * swell
             }
-            .onSizeChanged { boxSize = it }
     ) {
         CompositionLocalProvider(LocalGlassExport provides barGlass) {
             Tab(

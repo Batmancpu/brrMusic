@@ -4709,12 +4709,6 @@ class CrossfadeController(
          */
         const val ARM_LEAD_MS = 4_000L
 
-        /** Setelah blend pratinjau selesai, lagu masuk dibiarkan terdengar sebentar sebelum dijeda. */
-        const val MIX_PREVIEW_TAIL_MS = 4_000L
-
-        /** Pratinjau yang blend-nya tak pernah mulai dihentikan setelah ini. */
-        const val MIX_PREVIEW_TIMEOUT_MS = 90_000L
-
         /** Jeda arm Automix saat stream berikutnya belum siap; harus di bawah [ARM_TIMEOUT_MS]. */
         const val SLOW_STREAM_ARM_LEAD_MS = 8_000L
 

@@ -31,10 +31,6 @@ import androidx.compose.ui.graphics.lerp
 import com.music.zenith.data.settings.AccentColor
 import com.music.zenith.data.settings.AppFont
 
-// Apple Music's signature red. No longer the primary accent, but kept for the
-// spots (Replay's rank badge) that want that specific red regardless of theme.
-val AccentRed = Color(0xFFFA2D48)
-
 // Apple Music's accent: tab bar, active glyphs, sliders, links, selected states.
 val AppleRed = Color(0xFFFA243C)
 

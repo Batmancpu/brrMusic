@@ -83,7 +83,6 @@ import com.music.zenith.ui.haptics.Haptic
 import com.music.zenith.ui.haptics.rememberHaptics
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -96,7 +95,6 @@ import androidx.compose.ui.semantics.semantics
 import com.music.zenith.data.model.QueueTier
 import com.music.zenith.data.model.Song
 import com.music.zenith.playback.autoplaySectionStart
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**

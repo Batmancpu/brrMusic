@@ -2179,21 +2179,11 @@ object AppSettings {
         )
     }
 
-    /** Menghapus kedua titik mix [trackId], kembali ke pilihan Automix. */
-    fun clearMixPoints(trackId: String) = writeMixPoints(trackId, null)
-
     /** Menandai playlist [playlistId] sebagai Mix, sehingga edit transisi custom berlaku di dalamnya. */
     fun addMixPlaylist(playlistId: String) {
         val id = playlistId.removePrefix("VL")
         if (id.isBlank()) return
         val next = mixPlaylistIds.value + id
-        mixPlaylistIds.value = next
-        prefs.edit().putStringSet(KEY_MIX_PLAYLIST_IDS, next).apply()
-    }
-
-    /** Mencabut tanda Mix dari playlist [playlistId]. */
-    fun removeMixPlaylist(playlistId: String) {
-        val next = mixPlaylistIds.value - playlistId.removePrefix("VL")
         mixPlaylistIds.value = next
         prefs.edit().putStringSet(KEY_MIX_PLAYLIST_IDS, next).apply()
     }

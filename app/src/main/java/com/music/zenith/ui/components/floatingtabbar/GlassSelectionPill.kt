@@ -155,9 +155,6 @@ internal class GlassPillMotion(
     /** How much of the frosted flat pill shows through, `1` at rest. */
     val blurMix: Float get() = 1f - material
 
-    /** Current speed stretch: width scales by `1 + this`, height by `1 - this / 3`. */
-    val deviation: Float get() = stretch()
-
     /** True when nothing is left but the flat pill at rest size. */
     var isFlat by mutableStateOf(true)
         private set

@@ -167,41 +167,6 @@ class PlayerDock {
         return if (top != null && top > 1f) top else sheetTravel
     }
 
-    internal fun measureWindow(coordinates: LayoutCoordinates) {
-        if (originW == coordinates.size.width && originH == coordinates.size.height) return
-        val offset = offset() ?: return
-        originW = coordinates.size.width
-        originH = coordinates.size.height
-        windowOrigin = coordinates.localToScreen(Offset.Zero) - Offset(0f, offset.toInt().toFloat())
-    }
-
-    /**
-     * The player's visible rect this frame, in the player box's own pixels, or
-     * null when it is fully open (no clip at all) or there is no pill to grow
-     * from. Left and right close in on the pill, the bottom rises to meet it,
-     * and the corners round off to the pill's: one shape changing size.
-     */
-    internal fun morph(size: Size): PlayerMorph? {
-        val pill = miniPillInWindow() ?: return null
-        val offset = offset() ?: return null
-        val travel = pill.top
-        if (travel <= 1f) return null
-        val progress = (1f - offset / travel).coerceIn(0f, 1f)
-        if (progress >= 1f) return null
-        // Sama dengan [panelBounds]: lebar menyusul lebih cepat dari naiknya,
-        // jadi tidak ada celah di kiri dan kanan layar selagi di-drag.
-        val wideX = (progress / PANEL_WIDE_AT).coerceIn(0f, 1f)
-        val wide = 1f - (1f - wideX) * (1f - wideX)
-        val left = pill.left * (1f - wide)
-        val right = size.width - (size.width - pill.right) * (1f - wide)
-        val bottom = (pill.bottom + (size.height - pill.bottom) * progress - offset).coerceAtLeast(1f)
-        return PlayerMorph(
-            rect = Rect(left, 0f, right.coerceAtLeast(left + 1f), bottom),
-            corner = pill.height / 2f * (1f - progress),
-            progress = progress,
-        )
-    }
-
     // ---- The one panel: pill and player as a single container ----
 
     /**
@@ -399,8 +364,6 @@ internal fun panelWideEase(t: Float): Float =
         val x = (t / PANEL_WIDE_AT).coerceIn(0f, 1f)
         1f - (1f - x) * (1f - x)
     }
-
-internal class PlayerMorph(val rect: Rect, val corner: Float, val progress: Float)
 
 /**
  * Leaves the page undrawn while the portrait player fully covers it: its own

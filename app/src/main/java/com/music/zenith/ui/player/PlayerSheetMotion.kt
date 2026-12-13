@@ -1,7 +1,5 @@
 package com.music.zenith.ui.player
 
-import android.view.Window
-import android.view.WindowManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -16,7 +14,6 @@ import androidx.compose.ui.platform.WindowInfo
 import com.music.zenith.ui.components.MiniPlayerPull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,18 +34,8 @@ private const val SLIDE_STIFFNESS = 150f
 /** Close enough to stop, in pixels — rather than a spring's whole long tail. */
 private const val SLIDE_SETTLED_PX = 0.5f
 
-/** How old the sheet's last movement can be and still count as its speed. */
-private const val SHEET_VELOCITY_FRESH_MS = 80f
-
 /** How long a sheet waits to be laid out before an open starts regardless. */
 private const val LAYOUT_WAIT_MS = 300L
-
-/**
- * How long after the sheet appears its window gets its exit animation back —
- * long enough that the enter animation it was taken away from has had its
- * chance to start, and not, then, play.
- */
-private const val WINDOW_ENTER_MS = 600L
 
 /**
  * Where the player sheet stands while the app moves it, rather than M3.
@@ -58,8 +45,7 @@ private const val WINDOW_ENTER_MS = 600L
  * mini player, which has to follow the finger, nor an open and close slow
  * enough to watch the artwork travel. So for all three the sheet is left open
  * and [held] says where its content really is: how far below fully open, in
- * pixels. The content makes up the difference itself ([contentOffsetPx]), and
- * the [PlayerDock] reads [position], so the artwork flies the same way however
+ * pixels. The [PlayerDock] reads [position], so the artwork flies the same way however
  * the player is being moved.
  *
  * Opened with [open] from a tap, pulled with [drag] / [release], closed with
@@ -80,25 +66,11 @@ class PlayerSheetMotion(
     /** Whether the app, not the sheet, is placing the player. */
     val holding: Boolean get() = !held.isNaN()
 
-
-
-    /** The sheet's window, while it is up — see [attachWindow]. */
-    private var window: Window? = null
-    private var windowAnimations = 0
-    private var windowRestore: Job? = null
-
     // When the current pull started and how far the finger has taken it — for
     // a flick whose own release speed came through as nothing: a short, fast
     // swipe can lift with no speed on its last event at all.
     private var pullStartNanos = 0L
     private var pullStartAt = 0f
-
-    // How fast the sheet itself was moving under the finger, for a drag on the
-    // player released low: M3 asks to hide without saying how fast, and a close
-    // from rest hung for a moment before it got going.
-    private var sheetSampleAt = Float.NaN
-    private var sheetSampleNanos = 0L
-    private var sheetVelocity = 0f
 
     /** Set by the host once the sheet has been laid out at all. */
     var laidOut by mutableStateOf(false)
@@ -132,40 +104,6 @@ class PlayerSheetMotion(
     /** How far below fully open the player is: what [PlayerDock] is told. */
     fun position(): Float = if (holding) held else sheetOffset()
 
-    /**
-     * What the sheet's content adds to the sheet's own offset to stand at
-     * [held]. In whole pixels on both sides, so the two land exactly where
-     * [position] says — and nothing at all when the sheet is in charge.
-     */
-    fun contentOffsetPx(): Int {
-        val target = held
-        val sheetAt = sheetOffset().takeUnless { it.isNaN() } ?: 0f
-        if (target.isNaN()) {
-            // Read every frame the sheet moves, which is what this is placed
-            // on — so the sheet's speed comes for the price of a subtraction.
-            sampleSheet(sheetAt)
-            return 0
-        }
-        return target.toInt() - sheetAt.toInt()
-    }
-
-    private fun sampleSheet(at: Float) {
-        val now = System.nanoTime()
-        if (!sheetSampleAt.isNaN()) {
-            val seconds = (now - sheetSampleNanos) / 1e9f
-            if (seconds > 0f) {
-                val instant = (at - sheetSampleAt) / seconds
-                sheetVelocity = sheetVelocity * 0.4f + instant * 0.6f
-            }
-        }
-        sheetSampleAt = at
-        sheetSampleNanos = now
-    }
-
-    /** The sheet's speed, if it was still moving a moment ago. */
-    private fun recentSheetVelocity(): Float =
-        if ((System.nanoTime() - sheetSampleNanos) / 1e6f < SHEET_VELOCITY_FRESH_MS) sheetVelocity else 0f
-
     /** A tap on the mini player. */
     fun open() {
         if (shown()) {
@@ -197,66 +135,15 @@ class PlayerSheetMotion(
         }
     }
 
-    /**
-     * The sheet's window, from the host as it appears.
-     *
-     * That window slides and fades itself in and out, and nothing in the app
-     * can see it doing so: the player's artwork, placed to the pixel over the
-     * mini player's cover, came in from below and left with a copy of itself
-     * slipping down out of the cover. So its animations are off for the way in
-     * and for every close this makes — and back on in between, so a player
-     * closed by anything else (opening an album from it, say) still fades as
-     * it always has.
-     */
-    fun attachWindow(window: Window?) {
-        this.window = window ?: return
-        windowAnimations = window.attributes.windowAnimations
-        window.setWindowAnimations(0)
-        windowRestore?.cancel()
-        windowRestore = scope.launch {
-            delay(WINDOW_ENTER_MS)
-            window.setWindowAnimations(windowAnimations)
-        }
-    }
-
-    /**
-     * Off as a close starts, not as it ends: the change reaches the window
-     * manager a little after it is asked for, and asked for on the frame the
-     * sheet goes, the exit animation had already been chosen.
-     */
-    private fun quietWindow() {
-        windowRestore?.cancel()
-        window?.setWindowAnimations(0)
-    }
-
-    /**
-     * The sheet's window covers the whole app until it is dismissed, and a close
-     * is slow enough to watch: left touchable, it swallowed every tap and scroll
-     * meant for the page the player was sliding off of. So from the moment a
-     * close starts it lets touches fall through to the app beneath.
-     */
-    private fun passTouchesThrough(pass: Boolean) {
-        val window = window ?: return
-        if (pass) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-        }
-    }
-
     /** A close caught before it finished: the player is staying up after all. */
     private fun reopening() {
         closing = false
-        passTouchesThrough(false)
-        window?.setWindowAnimations(windowAnimations)
     }
 
     /** From the sheet: whatever asked for it to hide, this is how it goes. */
     fun close() {
         if (!shown() || closing) return
         closing = true
-        quietWindow()
-        passTouchesThrough(true)
         settle?.cancel()
         if (dock.slideShift > 0f) {
             collapseFromSlide()
@@ -266,10 +153,9 @@ class PlayerSheetMotion(
             dismissQuietly()
             return
         }
-        val velocity = if (holding) 0f else recentSheetVelocity()
         held = from
         settle = scope.launch {
-            slide(from = from, to = travel(), velocity = velocity.coerceAtLeast(0f))
+            slide(from = from, to = travel())
             dismissQuietly()
         }
     }
@@ -311,8 +197,6 @@ class PlayerSheetMotion(
         val open = pulledDown ?: if (flick) speed < 0f else held < travel / 2f
         if (!open) {
             closing = true
-            quietWindow()
-            passTouchesThrough(true)
         } else if (closing) {
             // Caught by the mini player on its way down and pulled back up.
             reopening()
@@ -380,8 +264,6 @@ class PlayerSheetMotion(
             }
         } else {
             closing = true
-            quietWindow()
-            passTouchesThrough(true)
             collapseFromSlide()
         }
     }
@@ -414,15 +296,11 @@ class PlayerSheetMotion(
     /** From the host, once the sheet has left composition. */
     fun onSheetGone() {
         closing = false
-        sheetSampleAt = Float.NaN
-        sheetVelocity = 0f
         settle?.cancel()
-        windowRestore?.cancel()
         held = Float.NaN
         laidOut = false
         dismissPull = false
         dock.slideShift = 0f
-        window = null
     }
 
     private suspend fun slide(from: Float, to: Float, velocity: Float = 0f) {
@@ -444,9 +322,8 @@ class PlayerSheetMotion(
         }
     }
 
-    /** Gone — with the window's own exit animation already off (see [quietWindow]). */
+    /** Gone. */
     private fun dismissQuietly() {
-        quietWindow()
         // The pill comes back while the panel is still there to cover for it.
         dock.releasePanel()
         setShown(false)
