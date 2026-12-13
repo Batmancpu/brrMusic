@@ -12,6 +12,8 @@ data class SwiftBarMotion(
     val stiffness: Float,
     val settleMillis: Long,
     val scrollThresholdDp: Float,
+    /** Skala bar (nav bar + mini player) saat scroll ke bawah mencapai kecepatan penuh. */
+    val speedShrinkScale: Float = 0.9f,
 )
 
 /** Saklar "Swift animation"; nilainya diisi pengaturan aplikasi. */
