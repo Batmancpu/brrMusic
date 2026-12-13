@@ -651,6 +651,11 @@ fun DetailScreen(
     // photograph, and neither is something a label publishes a canvas for.
     val canvasEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasProviderOrder by AppSettings.canvasProviderOrder.collectAsStateWithLifecycle()
+    // Warna Rockly Flow milik halaman, bukan milik item hero: dihapus hanya saat halaman
+    // ditutup, bukan saat hero ter-scroll keluar layar.
+    androidx.compose.runtime.DisposableEffect(page.browseId) {
+        onDispose { albumFlowWash.remove(page.browseId) }
+    }
     // The credit line the header shows is the artist as far as the catalogue
     // services are concerned. A browse card's subtitle sometimes omits it, in
     // which case the tracks themselves know who it is.
@@ -3839,7 +3844,9 @@ private fun albumFlowWashOf(tint: Color, dark: Boolean): Color {
     val minSat = if (dark) 0.18f else 0.12f
     val maxSat = if (dark) 0.58f else 0.46f
     if (hsl[1] >= 0.12f) hsl[1] = hsl[1].coerceIn(minSat, maxSat)
-    hsl[2] = if (dark) hsl[2].coerceIn(0.14f, 0.24f) else hsl[2].coerceIn(0.78f, 0.90f)
+    // Terang: kecerahan klip ikut menentukan (bukan dijepit ke pastel tetap), supaya
+    // kaki klip yang gelap tidak melompat ke warna halaman yang jauh lebih terang.
+    hsl[2] = if (dark) hsl[2].coerceIn(0.14f, 0.24f) else ((hsl[2] + 0.92f) / 2f).coerceIn(0.72f, 0.88f)
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
@@ -3906,9 +3913,9 @@ private fun AlbumHero(
             }
         }
     }
-    androidx.compose.runtime.DisposableEffect(page.browseId) {
-        onDispose { albumFlowWash.remove(page.browseId) }
-    }
+    // Warna halaman TIDAK dihapus di sini: item hero ikut dibuang LazyColumn saat
+    // ter-scroll keluar layar, dan halaman akan kembali ke warna default. Pembersihan
+    // ada di DetailScreen, selama halaman masih terbuka warnanya dipertahankan.
     // Sama dengan latar halaman (lihat DetailScreen): ujung sambungan dan latar tidak beda.
     val flowTarget = if (flow) albumFlowWash[page.browseId] else null
     val flowPageSpec: androidx.compose.animation.core.AnimationSpec<Color> =
@@ -4034,22 +4041,27 @@ private fun AlbumHero(
         // Berakhir di warna halaman penuh, jadi tidak ada tepi tempat seni berhenti.
         // Mulai agak lebih bawah daripada hero folder: sampul album lebih banyak
         // yang perlu terbaca. Memudar habis begitu sambungan blur Rockly Flow tampil.
-        val page0 = palette.background.copy(alpha = 0f)
         Box(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = 1f - flowReveal }
-                .background(
-                    Brush.verticalGradient(
-                        0.00f to page0,
-                        0.58f to page0,
-                        0.68f to palette.background.copy(alpha = 0.25f),
-                        0.78f to palette.background.copy(alpha = 0.60f),
-                        0.88f to palette.background.copy(alpha = 0.88f),
-                        0.95f to palette.background.copy(alpha = 0.97f),
-                        1.00f to palette.background,
-                    ),
-                ),
+                .drawBehind {
+                    // Larut ke warna yang sama dengan latar halaman (warna Flow bila ada),
+                    // dibaca di fase gambar: fade dan halaman tidak beda warna walau
+                    // sambungan blur belum digambar, mis. setelah hero muncul lagi.
+                    val base = if (flowTarget != null) flowPageColor.value else palette.background
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.00f to base.copy(alpha = 0f),
+                            0.58f to base.copy(alpha = 0f),
+                            0.68f to base.copy(alpha = 0.25f),
+                            0.78f to base.copy(alpha = 0.60f),
+                            0.88f to base.copy(alpha = 0.88f),
+                            0.95f to base.copy(alpha = 0.97f),
+                            1.00f to base,
+                        ),
+                    )
+                },
         )
 
         // Sedikit gelap di atas supaya ikon bar kaca tetap terbaca.
