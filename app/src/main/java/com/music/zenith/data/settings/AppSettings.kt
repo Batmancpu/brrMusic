@@ -1044,6 +1044,10 @@ object AppSettings {
     private var lyricsOffsetByTrack: Map<String, Int> = emptyMap()
     private var lyricsOffsetTrackId: String? = null
 
+    /** true = [lyricsOffsetMs] berlaku untuk semua lagu, bukan per lagu. */
+    val lyricsOffsetGlobal = MutableStateFlow(false)
+    private var lyricsOffsetGlobalMs: Int = 0
+
     /**
      * Which language the lyrics translate button translates *into*.
      *
@@ -1846,6 +1850,10 @@ object AppSettings {
         liquidFlow.value = prefs.getBoolean(KEY_LIQUID_FLOW, true)
         lyricsSparkle.value = prefs.getBoolean(KEY_LYRICS_SPARKLE, true)
         lyricsOffsetByTrack = readLyricsOffsetByTrack()
+        lyricsOffsetGlobal.value = prefs.getBoolean(KEY_LYRICS_OFFSET_GLOBAL, false)
+        lyricsOffsetGlobalMs = prefs.getInt(KEY_LYRICS_OFFSET_GLOBAL_MS, 0)
+            .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+        if (lyricsOffsetGlobal.value) lyricsOffsetMs.value = lyricsOffsetGlobalMs
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
         aiTranslate.value = readAiTranslate()
         if (highPerformanceMode.value) {
@@ -2990,6 +2998,11 @@ object AppSettings {
         val normalized = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         if (lyricsOffsetMs.value == normalized) return
         lyricsOffsetMs.value = normalized
+        if (lyricsOffsetGlobal.value) {
+            lyricsOffsetGlobalMs = normalized
+            prefs.edit().putInt(KEY_LYRICS_OFFSET_GLOBAL_MS, normalized).apply()
+            return
+        }
         val trackId = lyricsOffsetTrackId ?: return
         val next = LinkedHashMap(lyricsOffsetByTrack)
         next.remove(trackId)
@@ -3004,7 +3017,31 @@ object AppSettings {
     /** Points [lyricsOffsetMs] at [trackId]'s own saved offset, or 0 when it has none. */
     fun setLyricsOffsetTrack(trackId: String?) {
         lyricsOffsetTrackId = trackId?.takeIf { it.isNotBlank() }
-        lyricsOffsetMs.value = lyricsOffsetTrackId?.let { lyricsOffsetByTrack[it] } ?: 0
+        lyricsOffsetMs.value = if (lyricsOffsetGlobal.value) {
+            lyricsOffsetGlobalMs
+        } else {
+            lyricsOffsetTrackId?.let { lyricsOffsetByTrack[it] } ?: 0
+        }
+    }
+
+    /**
+     * Menyalakan: offset yang sedang tampil jadi offset semua lagu (kecuali sudah ada nilai
+     * global tersimpan). Mematikan: kembali ke offset milik lagu yang sedang diputar.
+     */
+    fun setLyricsOffsetGlobal(value: Boolean) {
+        if (lyricsOffsetGlobal.value == value) return
+        lyricsOffsetGlobal.value = value
+        val editor = prefs.edit().putBoolean(KEY_LYRICS_OFFSET_GLOBAL, value)
+        if (value) {
+            if (lyricsOffsetGlobalMs == 0) {
+                lyricsOffsetGlobalMs = lyricsOffsetMs.value
+                editor.putInt(KEY_LYRICS_OFFSET_GLOBAL_MS, lyricsOffsetGlobalMs)
+            }
+            lyricsOffsetMs.value = lyricsOffsetGlobalMs
+        } else {
+            lyricsOffsetMs.value = lyricsOffsetTrackId?.let { lyricsOffsetByTrack[it] } ?: 0
+        }
+        editor.apply()
     }
 
     private fun readLyricsOffsetByTrack(): Map<String, Int> {
@@ -4056,6 +4093,8 @@ object AppSettings {
     private const val KEY_PLAYBACK_RATE = "playback_rate"
     private const val KEY_PLAYBACK_TEMPO = "playback_tempo"
     private const val KEY_LYRICS_OFFSET_BY_TRACK = "lyrics_offset_by_track"
+    private const val KEY_LYRICS_OFFSET_GLOBAL = "lyrics_offset_global"
+    private const val KEY_LYRICS_OFFSET_GLOBAL_MS = "lyrics_offset_global_ms"
     private const val MAX_LYRICS_OFFSET_TRACKS = 5000
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_AI_ENABLED = "ai_translate_enabled"

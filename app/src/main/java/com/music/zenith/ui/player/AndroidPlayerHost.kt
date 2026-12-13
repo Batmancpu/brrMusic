@@ -78,6 +78,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val lyricsBlur get() = AppSettings.lyricsBlur
         override val liquidFlow get() = AppSettings.liquidFlow
         override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
+        override val lyricsOffsetGlobal get() = AppSettings.lyricsOffsetGlobal
         override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
         override val meteredConnection get() = AppSettings.meteredConnection
         override val streamCeilingOverride get() = AppSettings.streamCeilingOverride
@@ -121,6 +122,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
+        override fun setLyricsOffsetGlobal(value: Boolean) = AppSettings.setLyricsOffsetGlobal(value)
         override fun setMixEditorWanted(value: Boolean) {
             AppSettings.mixEditorWanted.value = value
         }

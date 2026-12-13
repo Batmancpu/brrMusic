@@ -105,6 +105,8 @@
     <string name="lyrics_not_available">Lyrics not available</string>
     <string name="lyrics_offset">Lyrics offset</string>
     <string name="lyrics_offset_description">Positive values show lyrics later. Saved for this song only.</string>
+    <string name="lyrics_offset_description_all">Positive values show lyrics later. Applied to every song.</string>
+    <string name="lyrics_offset_apply_all">Apply to all songs</string>
     <string name="lyrics_offset_reset">Reset</string>
     <string name="lyrics_provider_current">Current provider</string>
     <string name="lyrics_provider_fetching">Fetching lyrics…</string>
