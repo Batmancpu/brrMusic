@@ -1411,7 +1411,8 @@ class CrossfadeController(
         } else {
             null
         }
-        val pairBars = pairConfig?.bars ?: AppSettings.automixTransitionLength.value.phraseBars
+        // Panjang global dihapus: tanpa pilihan editor untuk pasangan ini, panjang selalu Auto.
+        val pairBars = pairConfig?.bars ?: AutomixTransitionLength.AUTO.phraseBars
         val pairStyle = pairConfig?.style ?: AppSettings.automixTransitionStyle.value
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
