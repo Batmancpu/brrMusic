@@ -1316,6 +1316,7 @@ private fun ReleaseHeader(
                 page = page,
                 palette = palette,
                 height = heroHeight * 1.3f,
+                scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
             )
         } else if (page.isFolderCover()) {
@@ -1324,6 +1325,7 @@ private fun ReleaseHeader(
                 palette = palette,
                 songs = songs,
                 height = heroHeight,
+                scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
             )
         } else if (albumHero) {
@@ -1344,6 +1346,7 @@ private fun ReleaseHeader(
                 // Sama seperti AlbumHero: kaki hero dan wash target terbang memakai warna halaman.
                 palette = palette.copy(background = palette.wash),
                 height = heroHeight * ALBUM_HERO_HEIGHT_SCALE,
+                scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
             )
         } else if (fullBleed) {
@@ -1352,6 +1355,7 @@ private fun ReleaseHeader(
                 palette = palette,
                 songs = songs,
                 height = heroHeight,
+                scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
             )
         } else Box(
@@ -2456,6 +2460,27 @@ private fun Modifier.rocklyScrollBlur(scrolled: () -> Float): Modifier {
     }
 }
 
+/**
+ * Rockly Flow: seni hero naik ~50% kecepatan scroll (digeser turun di dalam bingkai yang
+ * dipotong di kaki hero, jadi tertutup warna halaman) plus blur seiring scroll.
+ */
+@Composable
+private fun Modifier.rocklyHeroScroll(scrolled: () -> Float): Modifier {
+    val flowSetting by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val moved = if (flowSetting && !reduceMotion) {
+        this.graphicsLayer {
+            translationY = minOf(
+                scrolled().coerceAtLeast(0f) * HERO_PARALLAX_RATE,
+                size.height * HERO_PARALLAX_MAX,
+            )
+        }
+    } else {
+        this
+    }
+    return moved.rocklyScrollBlur(scrolled)
+}
+
 /** Where the blurred copy starts to show and where it has fully taken over. */
 private val SOFT_FOOT_MASK = Brush.verticalGradient(
     0.55f to Color.Transparent,
@@ -3555,6 +3580,7 @@ private fun MostPlayedHero(
     palette: ArtworkPalette,
     height: Dp,
     modifier: Modifier = Modifier,
+    scrolled: () -> Float = { 0f },
 ) {
     // Mosaic direkam sekali; salinan blur di kaki memakai rekaman yang sama.
     val shared = rememberGraphicsLayer()
@@ -3616,7 +3642,7 @@ private fun MostPlayedHero(
         // hero), di tengah, lalu dipotong di tepi hero. Susunan tile-nya sama
         // persis dengan cover yang terbang, hanya lebih besar.
         Box(
-            Modifier.matchParentSize().layout { measurable, constraints ->
+            Modifier.matchParentSize().rocklyHeroScroll(scrolled).layout { measurable, constraints ->
                 val w = constraints.maxWidth
                 val h = constraints.maxHeight
                 val side = maxOf(w, h)
@@ -3657,6 +3683,7 @@ private fun MostPlayedHero(
             Box(
                 Modifier
                     .matchParentSize()
+                    .rocklyHeroScroll(scrolled)
                     // Offscreen agar mask memotong hasil blur, bukan tiap gambar di bawahnya.
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
@@ -3738,6 +3765,7 @@ private fun FolderCoverHero(
     songs: List<Song>,
     height: Dp,
     modifier: Modifier = Modifier,
+    scrolled: () -> Float = { 0f },
 ) {
     val coverUrl = page.thumbnailUrl ?: songs.firstOrNull { it.thumbnailUrl != null }?.thumbnailUrl
     var artFailed by remember(coverUrl) { mutableStateOf(false) }
@@ -3767,7 +3795,7 @@ private fun FolderCoverHero(
     ) {
         // Seni lebih tinggi daripada hero: kelebihannya menjulur ke atas.
         Box(
-            Modifier.layout { measurable, constraints ->
+            Modifier.rocklyHeroScroll(scrolled).layout { measurable, constraints ->
                 val extra = LIKED_OVERSCROLL.roundToPx()
                 val placeable = measurable.measure(
                     Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
@@ -4121,6 +4149,7 @@ private fun MixHero(
     palette: ArtworkPalette,
     height: Dp,
     modifier: Modifier = Modifier,
+    scrolled: () -> Float = { 0f },
 ) {
     val mixTitle = page.mix ?: return
     Box(
@@ -4148,7 +4177,7 @@ private fun MixHero(
     ) {
         // Cairan lebih tinggi daripada hero: kelebihannya menjulur ke atas.
         Box(
-            Modifier.layout { measurable, constraints ->
+            Modifier.rocklyHeroScroll(scrolled).layout { measurable, constraints ->
                 val extra = LIKED_OVERSCROLL.roundToPx()
                 val placeable = measurable.measure(
                     Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
@@ -4320,6 +4349,7 @@ private fun LikedMusicHero(
     songs: List<Song>,
     height: Dp,
     modifier: Modifier = Modifier,
+    scrolled: () -> Float = { 0f },
 ) {
     // Beberapa cover saja, diundi sekali lalu dipakai ulang selama 24 jam.
     val covers = rememberLikedCovers(page.browseId, songs)
@@ -4354,7 +4384,7 @@ private fun LikedMusicHero(
     ) {
         // Seni sengaja lebih tinggi daripada hero: kelebihannya menjulur ke atas.
         Box(
-            Modifier.layout { measurable, constraints ->
+            Modifier.rocklyHeroScroll(scrolled).layout { measurable, constraints ->
                 val extra = LIKED_OVERSCROLL.roundToPx()
                 val placeable = measurable.measure(
                     Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra),
