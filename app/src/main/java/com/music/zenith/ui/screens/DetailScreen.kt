@@ -3844,7 +3844,7 @@ private const val ALBUM_HERO_HEIGHT_SCALE = 1.13f
 private const val HERO_PARALLAX_RATE = 0.5f
 private const val HERO_PARALLAX_MAX = 0.5f
 private const val HERO_PARALLAX_FADE_START = 0.9f
-private const val HERO_PARALLAX_FADE_SPAN = 0.5f
+private const val HERO_PARALLAX_FADE_SPAN = 0.4f
 
 /** Panjang sambungan blur Rockly Flow di bawah klip hero album, sampai larut ke warna halaman. */
 private val ALBUM_FLOW_EXTENSION = 320.dp
@@ -3964,7 +3964,12 @@ private fun AlbumHero(
                 if (!flowParallax) return@graphicsLayer
                 val s = scrolled().coerceAtLeast(0f)
                 val h = size.height
-                translationY = minOf(s * HERO_PARALLAX_RATE, h * HERO_PARALLAX_MAX)
+                // Naik ~50% kecepatan scroll sampai batas, lalu diam di tempat (tidak ikut scroll lagi).
+                val up = minOf(s * HERO_PARALLAX_RATE, h * HERO_PARALLAX_MAX)
+                translationY = s - up
+                // ModulateAlpha: tanpa layer offscreen, jadi sambungan blur yang digambar
+                // di luar batas hero tidak terpotong dan tidak jadi flat saat memudar.
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 alpha = 1f - ((s - h * HERO_PARALLAX_FADE_START) / (h * HERO_PARALLAX_FADE_SPAN)).coerceIn(0f, 1f)
             }
             .layout { measurable, constraints ->
