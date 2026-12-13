@@ -826,6 +826,7 @@ private fun SharedTransitionScope.InlineBar(
                 elevations = elevations,
                 animatedVisibilityScope = animatedVisibilityScope,
                 tabBarContentModifier = tabBarContentModifier,
+                sharedIconKey = if (scope.standaloneTab == null) SPLIT_SEARCH_ICON_KEY else null,
                 modifier = Modifier
                     .fillMaxHeight()
                     .aspectRatio(1f)
@@ -925,7 +926,8 @@ private fun SharedTransitionScope.InlineStandaloneTab(
     elevations: FloatingTabBarElevations,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier,
-    tabBarContentModifier: @Composable () -> Modifier
+    tabBarContentModifier: @Composable () -> Modifier,
+    sharedIconKey: Any? = null,
 ) {
     StandaloneTabBody(
         standaloneTab = standaloneTab,
@@ -935,9 +937,13 @@ private fun SharedTransitionScope.InlineStandaloneTab(
         elevation = elevations.inlineElevation,
         animatedVisibilityScope = animatedVisibilityScope,
         tabBarContentModifier = tabBarContentModifier,
+        sharedIconKey = sharedIconKey,
         modifier = modifier,
     )
 }
+
+/** Kunci shared element ikon Search: tab expanded <-> lingkaran inline (mode Search tidak terpisah). */
+private const val SPLIT_SEARCH_ICON_KEY = "standaloneTab-split-icon"
 
 /** Minimum time a tap keeps the lens lifted, so a quick tap still shows it rising. */
 private const val MIN_LIFT_HOLD_MS = 260L
@@ -964,6 +970,7 @@ private fun SharedTransitionScope.StandaloneTabBody(
     animatedVisibilityScope: AnimatedVisibilityScope,
     tabBarContentModifier: @Composable () -> Modifier,
     modifier: Modifier,
+    sharedIconKey: Any? = null,
 ) {
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -1021,7 +1028,20 @@ private fun SharedTransitionScope.StandaloneTabBody(
         CompositionLocalProvider(LocalGlassExport provides barGlass) {
             Tab(
                 icon = {
-                    Box(Modifier.layerBackdrop(iconLayer)) { standaloneTab.icon() }
+                    Box(
+                        if (sharedIconKey != null) {
+                            Modifier.sharedElement(
+                                sharedContentState = rememberSharedContentState(sharedIconKey),
+                                boundsTransform = LiquidBounds,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                zIndexInOverlay = 2f
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ) {
+                        Box(Modifier.layerBackdrop(iconLayer)) { standaloneTab.icon() }
+                    }
                 },
                 title = standaloneTab.title,
                 isInline = isInline,
@@ -1555,6 +1575,17 @@ private fun SharedTransitionScope.ExpandedTabs(
                                             boundsTransform = LiquidBounds,
                                             animatedVisibilityScope = animatedVisibilityScope,
                                             zIndexInOverlay = 1f
+                                        )
+                                    } else if (scope.standaloneTab == null &&
+                                        tab.key == scope.inlineStandaloneTab?.key
+                                    ) {
+                                        // Search dipecah jadi lingkaran saat inline: ikonnya dibagi
+                                        // dengan ikon lingkaran supaya meluncur, bukan memudar lalu muncul.
+                                        Modifier.sharedElement(
+                                            sharedContentState = rememberSharedContentState(SPLIT_SEARCH_ICON_KEY),
+                                            boundsTransform = LiquidBounds,
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                            zIndexInOverlay = 2f
                                         )
                                     } else {
                                         Modifier.animateEnterExitTab(
