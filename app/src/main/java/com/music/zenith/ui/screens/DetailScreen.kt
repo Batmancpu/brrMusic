@@ -2257,6 +2257,10 @@ private fun PageBackground(
     val softenFoot = canvas == null && !reduceDynamicBlur &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val art = heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
+    // Rockly Flow: foto naik lebih lambat dari list, lalu terpotong kaki hero (warna halaman).
+    val flowParallax by AppSettings.appleMusicBlur.collectAsStateWithLifecycle()
+    val parallaxReduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val parallaxArtPx = with(LocalDensity.current) { artHeight.toPx() }
 
 
 
@@ -2298,6 +2302,21 @@ private fun PageBackground(
                     )
                 },
         ) {
+          // Foto + klip digeser turun di dalam bingkai (selalu dipotong di kaki bingkai),
+          // jadi di layar ia naik hanya ~50% kecepatan scroll, lalu tertutup halaman.
+          Box(Modifier.matchParentSize().clipToBounds()) {
+           Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    if (flowParallax && !parallaxReduceMotion) {
+                        translationY = minOf(
+                            listState.headerScrolledPx() * HERO_PARALLAX_RATE,
+                            parallaxArtPx * HERO_PARALLAX_MAX,
+                        )
+                    }
+                },
+           ) {
             SwapArt(
                 url = art,
                 modifier = Modifier
@@ -2371,6 +2390,9 @@ private fun PageBackground(
                         .blur(SOFT_FOOT_BLUR, BlurredEdgeTreatment.Rectangle),
                 )
             }
+
+           }
+          }
 
             // Ends on the page colour at full strength, so there is no edge
             // left where the artwork stops. Eased rather than run straight: a
@@ -3818,6 +3840,12 @@ private fun DetailPage.isAlbumHero(): Boolean =
 /** Hero album sedikit lebih tinggi dari hero folder, supaya cover persegi tidak banyak terpotong. */
 private const val ALBUM_HERO_HEIGHT_SCALE = 1.13f
 
+/** Parallax hero Rockly Flow: kecepatan naik relatif scroll, batas geser (x tinggi hero), dan awal/rentang fade. */
+private const val HERO_PARALLAX_RATE = 0.5f
+private const val HERO_PARALLAX_MAX = 0.5f
+private const val HERO_PARALLAX_FADE_START = 0.9f
+private const val HERO_PARALLAX_FADE_SPAN = 0.5f
+
 /** Panjang sambungan blur Rockly Flow di bawah klip hero album, sampai larut ke warna halaman. */
 private val ALBUM_FLOW_EXTENSION = 320.dp
 
@@ -3926,9 +3954,19 @@ private fun AlbumHero(
     // Dibaca hanya di fase gambar (tanpa tween di komposisi): warna halaman sudah dihaluskan
     // saat dipublikasikan, jadi ujung sambungan dan latar halaman selalu sama persis.
     val flowColor: () -> Color? = { if (flow) albumFlowWash[page.browseId] else null }
+    val flowParallax = flowSetting && !reduceMotion
 
     Box(
         modifier
+            // Rockly Flow: hero naik ~50% kecepatan scroll (digeser turun dari posisi list),
+            // lalu memudar ke warna halaman sebelum item header dibuang LazyColumn.
+            .graphicsLayer {
+                if (!flowParallax) return@graphicsLayer
+                val s = scrolled().coerceAtLeast(0f)
+                val h = size.height
+                translationY = minOf(s * HERO_PARALLAX_RATE, h * HERO_PARALLAX_MAX)
+                alpha = 1f - ((s - h * HERO_PARALLAX_FADE_START) / (h * HERO_PARALLAX_FADE_SPAN)).coerceIn(0f, 1f)
+            }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val overlap = LIKED_HERO_OVERLAP.roundToPx().coerceAtMost(placeable.height)
