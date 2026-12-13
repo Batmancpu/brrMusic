@@ -165,6 +165,14 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Opening a SimpleCache scans its folder and database, the heaviest
+        // thing left on the main thread at launch. Both caches only need the
+        // settings read above, so they open beside the inits below and are
+        // joined before onCreate returns.
+        val cacheInit = thread(name = "startup-cache") {
+            AudioCache.init(this)
+            CanvasCache.init(this)
+        }
         // Cache halaman browse (album, artis, explore) di disk: hemat data dan tetap tampil offline.
         Innertube.browseCacheDir = cacheDir.resolve("browse_cache")
         // Lirik yang sudah ketemu + jawaban lookup artis Apple, juga di disk.
@@ -198,9 +206,8 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // After AppSettings, whose switch decides whether half of it runs.
         ArtistFacts.init(this)
         // One cache directory can only be opened once per process, and
-        // PlaybackService shares this one — so it's opened here, not there.
-        AudioCache.init(this)
-        CanvasCache.init(this)
+        // PlaybackService shares this one — so it's opened here (see
+        // [cacheInit] above), not there.
         // The offscreen WebView that mints a Spotify access token from the
         // listener's own session cookie needs a Context, and nothing in the
         // suspend call chain that reaches it (a track's canvas lookup) has
@@ -227,6 +234,7 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // The public "apps open right now" count; see Presence.
         com.music.zenith.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        cacheInit.join()
     }
 
     /**

@@ -1607,9 +1607,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // and the dozen-odd artwork browses after it went out at launch with
         // Home's own requests, to the same host, for a page not yet opened.
         if (_signedIn.value) {
-            loadLibrary()
             loadAccount()
-            loadPlaylists()
+            // Library (and the Liked Music sync it starts) and playlists are
+            // for tabs not yet open: they wait for Home's first page instead
+            // of racing it for bandwidth and main-thread time.
+            viewModelScope.launch {
+                withTimeoutOrNull(8_000L) { _homePendingShelves.first { it == 0 } }
+                delay(1_200L)
+                loadLibrary()
+                loadPlaylists()
+            }
         }
         viewModelScope.launch {
             // drop(1): the current value is just the count so far, not a play.
@@ -2066,7 +2073,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // only once the core feed is in, so the rows never swap places with
             // whichever request happened to answer first.
             val supplements = YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.map { browseId ->
-                async { runCatching { YtMusicRepository.homeSupplement(browseId).getOrNull() }.getOrNull() }
+                async {
+                    // Published only once the core feed is in, so asking any
+                    // earlier just splits the connection while Home is drawing.
+                    coreFeed.join()
+                    runCatching { YtMusicRepository.homeSupplement(browseId).getOrNull() }.getOrNull()
+                }
             }
             launch {
                 coreFeed.join()
@@ -2110,6 +2122,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             _topPicksLoading.value = _topPicks.value == null
+            if (!rebuild) {
+                // The rebuild fans out into history, mixes and a landing page
+                // per artist, which used to land just as Home drew its first
+                // covers. Let Home's own requests finish first; with a row
+                // already on screen, give the covers a moment more.
+                withTimeoutOrNull(8_000L) { _homePendingShelves.first { it == 0 } }
+                if (stored != null) delay(1_500L)
+            }
             val picks = buildTopPicks()?.takeIf { it.isNotEmpty() }
             if (identity != listenerKey()) return@launch
             _topPicksLoading.value = false
