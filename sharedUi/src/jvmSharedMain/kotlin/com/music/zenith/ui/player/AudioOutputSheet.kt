@@ -609,7 +609,7 @@ private fun VolumeRow(routeKey: Any) {
 
 @Composable
 private fun iconFor(device: AudioOutputDevice): ImageVector = when (device.kind) {
-    AudioOutputKind.PHONE -> vectorResource(Res.drawable.ic_output_flamingo_airplay)
+    AudioOutputKind.PHONE -> Icons.Rounded.PhoneAndroid
     AudioOutputKind.WIRED -> vectorResource(Res.drawable.ic_output_flamingo_earphone)
     AudioOutputKind.USB -> Icons.Rounded.Usb
     // The same reading the output pill draws — see AudioOutputDevice.form.
