@@ -832,7 +832,15 @@ internal fun AndroidCanvasArtworkPlayer(
             // moved — and re-setting the effect makes the node rebuild it.
             // Crop penuh tanpa fade bawah tidak punya margin transparan: opaque menghindari
             // buffer setengah transparan yang tampak sebagai garis hitam saat blur berubah.
-            val wantOpaque = contentMode == CanvasContentMode.CROP && bottomFade <= 0.001f
+            // FIT_PORTRAIT yang rasionya sama dengan view juga tanpa margin transparan, jadi
+            // buffer opaque juga di sini: buffer setengah transparan memunculkan garis tipis.
+            val fillsView = contentMode == CanvasContentMode.CROP ||
+                (
+                    contentMode == CanvasContentMode.FIT_PORTRAIT &&
+                        clipAspect > 0f && view.width > 0 && view.height > 0 &&
+                        kotlin.math.abs(clipAspect - view.width.toFloat() / view.height) < 0.01f
+                    )
+            val wantOpaque = fillsView && bottomFade <= 0.001f
             if (view.isOpaque != wantOpaque) view.isOpaque = wantOpaque
             val fill = fillProgress().coerceIn(0f, 1f)
             if (applied.transformDiffers(clipAspect, contentMode, alignPortraitTop, view.width, view.height, fill)) {
