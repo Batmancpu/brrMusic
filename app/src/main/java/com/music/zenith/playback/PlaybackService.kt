@@ -1850,6 +1850,7 @@ class PlaybackService : MediaLibraryService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
+            .setBitmapLoader(com.music.zenith.data.LocalArtBitmapLoader(this))
             .build()
         refreshCustomLayouts()
 
