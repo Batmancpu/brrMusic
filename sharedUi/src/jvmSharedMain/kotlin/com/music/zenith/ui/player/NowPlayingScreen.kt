@@ -4148,7 +4148,10 @@ fun NowPlayingScreen(
                                 }
                                 // player_motion_barrier_margin = -150dp
                                 val overlap = minOf(150.dp.toPx(), (coverBottom - top) * 0.5f)
-                                val start = coverBottom - overlap
+                                // Dibulatkan ke piksel utuh: tepi atas pecahan menyisakan baris
+                                // setengah-terhapus oleh masker busur, tampak sebagai garis tipis
+                                // gelap di atas video (paling jelas saat panel digeser).
+                                val start = kotlin.math.floor(coverBottom - overlap)
                                 if (bottom - start < 1f || width < 1f) return@drawBehind
 
                                 // Selagi morph dipakai satu gradien warna yang murah. Di 30%
@@ -4196,7 +4199,7 @@ fun NowPlayingScreen(
                                 // Strip blur + tint + masker busur dalam satu layer terpisah, supaya
                                 // DstIn hanya memotong lapisan ini dan tidak menghapus legibility.
                                 drawContext.canvas.saveLayer(
-                                    androidx.compose.ui.geometry.Rect(left, start, left + width, bottom),
+                                    androidx.compose.ui.geometry.Rect(left, start - 2f, left + width, bottom),
                                     androidx.compose.ui.graphics.Paint().apply { alpha = detail },
                                 )
 
@@ -4279,8 +4282,9 @@ fun NowPlayingScreen(
                                         center = Offset(left + width * 0.5f, arcCenterY),
                                         radius = r1,
                                     ),
-                                    topLeft = Offset(left, start),
-                                    size = Size(width, bottom - start),
+                                    // 2px lebih ke atas dari konten: baris batas ikut terhapus penuh.
+                                    topLeft = Offset(left, start - 2f),
+                                    size = Size(width, bottom - start + 2f),
                                     blendMode = BlendMode.DstIn,
                                 )
 
