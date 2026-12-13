@@ -492,6 +492,17 @@ fun FullArtworkBlurBackdrop(
         // Siap untuk pergantian berikutnya: alpha lapisan baru mulai dari 0 tanpa kedipan.
         swapProgress.snapTo(0f)
     }
+    // Rockly Flow: sebelum swirl/cover pertama siap, latar bukan hitam polos
+    // ([FallbackBackdrop]) melainkan swirl hitam-putih bawaan. Begitu ada gambar,
+    // swirl bawaan larut pelan ke warna asli dan tidak kembali lagi untuk instance
+    // ini (ganti lagu mempertahankan lapisan lama, jadi tidak ada jeda hitam lagi).
+    var placeholderGone by remember { mutableStateOf(!appleMusicStyle || activeImage != null) }
+    val placeholderAlpha = remember { Animatable(if (placeholderGone) 0f else 1f) }
+    LaunchedEffect(activeImage != null) {
+        if (activeImage == null || placeholderGone) return@LaunchedEffect
+        placeholderAlpha.animateTo(0f, tween(PLACEHOLDER_FADE_MS, easing = FastOutSlowInEasing))
+        placeholderGone = true
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -683,6 +694,72 @@ fun FullArtworkBlurBackdrop(
             } else {
                 drawRect(brush = FullArtworkScrim)
             }
+        }
+        // Paling atas, supaya larutnya ke warna asli terlihat di atas swirl/scrim akhir.
+        if (!placeholderGone) {
+            MonochromeSwirlPlaceholder(alpha = { placeholderAlpha.value })
+        }
+    }
+}
+
+/** Lama swirl hitam-putih bawaan larut ke warna asli. */
+private const val PLACEHOLDER_FADE_MS = 900
+
+/** Satu putaran penuh swirl bawaan; kelipatan bulat kecepatan blob membuat loop-nya mulus. */
+private const val PLACEHOLDER_SWIRL_MS = 16_000
+
+/**
+ * Pengisi jeda Rockly Flow: swirl hitam-putih yang bergerak pelan, selama warna asli
+ * cover masih diproses di belakang. Hanya beberapa gradien radial yang mengorbit, jadi
+ * murah digambar. [alpha] dibaca di fase gambar. Diam bila Reduce animation aktif.
+ * Gelap di kedua tema karena semua yang tampil di atas latar ini berwarna putih.
+ */
+@Composable
+private fun MonochromeSwirlPlaceholder(
+    alpha: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = PlayerSettings.reduceAnimation.value
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
+        while (true) {
+            phase.snapTo(0f)
+            phase.animateTo(1f, tween(PLACEHOLDER_SWIRL_MS, easing = LinearEasing))
+        }
+    }
+    Canvas(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha().coerceIn(0f, 1f) },
+    ) {
+        drawRect(Color(0xFF141414))
+        val w = size.width
+        val h = size.height
+        val m = minOf(w, h)
+        val turn = phase.value * 2f * kotlin.math.PI.toFloat()
+        // Putih dan hitam bergantian; kecepatan bulat dan arah berlawanan menjalin swirl.
+        val tones = listOf(
+            Color.White.copy(alpha = 0.30f),
+            Color.Black.copy(alpha = 0.60f),
+            Color.White.copy(alpha = 0.22f),
+            Color.Black.copy(alpha = 0.50f),
+        )
+        val speeds = intArrayOf(1, -2, 2, -1)
+        for (i in tones.indices) {
+            val angle = turn * speeds[i] + i * (kotlin.math.PI.toFloat() / 2f)
+            val orbit = m * (0.26f + 0.05f * i)
+            val center = Offset(
+                w / 2f + kotlin.math.cos(angle) * orbit,
+                h / 2f + kotlin.math.sin(angle) * orbit * 1.45f,
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(tones[i], tones[i].copy(alpha = 0f)),
+                    center = center,
+                    radius = m * (0.85f - 0.08f * i),
+                ),
+            )
         }
     }
 }
