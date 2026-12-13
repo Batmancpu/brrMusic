@@ -2025,6 +2025,9 @@ private fun LosslessOrStats(
             iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
             // A Material glyph's own size is 24dp; the badge's are drawn small.
             iconSize = 13.dp,
+            // Sits in a chip like Lossless; a tap opens the stream details.
+            chip = true,
+            detail = nerdStats,
             modifier = modifier,
         )
         // Fallback: no quality badge applies, but Atmos is switched on in
@@ -2293,7 +2296,7 @@ internal fun QualityDetailPopup(
         state.progress = 0f
     }
     val detailShown = latest?.let {
-        it.isLossless || it.isDolbyAtmos || (it.isHiQuality && it.isJioSaavn())
+        it.isLossless || it.isDolbyAtmos || it.isHiQuality
     } == true
     LaunchedEffect(detailShown) {
         if (!detailShown) dismiss()
@@ -2321,25 +2324,26 @@ internal fun QualityDetailPopup(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShimmerIcon(
-                    painter = painterResource(
-                        when {
-                            stats.isLossless -> Res.drawable.ic_lossless
-                            stats.isDolbyAtmos -> Res.drawable.ic_dolby_atmos
-                            else -> Res.drawable.ic_jiosaavn
-                        },
-                    ),
+                    painter = when {
+                        stats.isLossless -> painterResource(Res.drawable.ic_lossless)
+                        stats.isDolbyAtmos -> painterResource(Res.drawable.ic_dolby_atmos)
+                        stats.isJioSaavn() -> painterResource(Res.drawable.ic_jiosaavn)
+                        else -> rememberVectorPainter(Icons.Rounded.Headphones)
+                    },
                     modifier = when {
                         stats.isLossless -> Modifier.size(width = 46.dp, height = 25.dp)
                         // The double-D is 13x9 in its own units.
                         stats.isDolbyAtmos -> Modifier.size(width = 26.dp, height = 18.dp)
-                        else -> Modifier.size(26.dp)
+                        stats.isJioSaavn() -> Modifier.size(26.dp)
+                        else -> Modifier.size(24.dp)
                     },
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = when {
                         stats.isDolbyAtmos -> "Dolby Atmos"
-                        !stats.isLossless -> "JioSaavn"
+                        !stats.isLossless ->
+                            if (stats.isJioSaavn()) "JioSaavn" else stringResource(Res.string.high_quality)
                         stats.isHiRes -> stringResource(Res.string.hi_res_lossless)
                         else -> stringResource(Res.string.lossless)
                     },
