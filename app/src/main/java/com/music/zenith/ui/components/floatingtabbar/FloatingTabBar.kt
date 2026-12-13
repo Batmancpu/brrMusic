@@ -838,7 +838,17 @@ private fun SharedTransitionScope.InlineBar(
                     // above the accessory, as the matched Search circle is.
                     .then(
                         if (scope.standaloneTab == null) {
-                            Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f)
+                            Modifier.renderInSharedTransitionScopeOverlay(
+                                zIndexInOverlay = 1f,
+                                // Saat bar ini keluar (menuju expanded) lingkaran ini tidak punya
+                                // kembaran, jadi di overlay ia tidak ikut memudar dan menggantung
+                                // sampai transisi selesai. Digambar di tempat agar fadeOut berlaku.
+                                renderInOverlay = {
+                                    isTransitionActive &&
+                                        animatedVisibilityScope.transition.targetState ==
+                                        androidx.compose.animation.EnterExitState.Visible
+                                },
+                            )
                         } else {
                             Modifier
                         },
