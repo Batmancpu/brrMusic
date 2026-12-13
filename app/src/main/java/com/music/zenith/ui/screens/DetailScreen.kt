@@ -3843,8 +3843,7 @@ private const val ALBUM_HERO_HEIGHT_SCALE = 1.13f
 /** Parallax hero Rockly Flow: kecepatan naik relatif scroll, batas geser (x tinggi hero), dan awal/rentang fade. */
 private const val HERO_PARALLAX_RATE = 0.5f
 private const val HERO_PARALLAX_MAX = 0.5f
-private const val HERO_PARALLAX_FADE_START = 0.9f
-private const val HERO_PARALLAX_FADE_SPAN = 0.4f
+
 
 /** Panjang sambungan blur Rockly Flow di bawah klip hero album, sampai larut ke warna halaman. */
 private val ALBUM_FLOW_EXTENSION = 320.dp
@@ -3915,8 +3914,7 @@ private fun AlbumHero(
     val flowStrip = remember(canvas?.url) { mutableStateOf<MotionStrip?>(null) }
     val flowHasStrip by remember(flowStrip) { derivedStateOf { flowStrip.value != null } }
     val flowReveal by animateFloatAsState(
-        // Sambungan blur dimatikan: hero album memakai fade default seperti cover statis.
-        targetValue = 0f,
+        targetValue = if (flow && flowHasStrip) 1f else 0f,
         animationSpec = tween(500),
         label = "albumFlowReveal",
     )
@@ -3955,24 +3953,8 @@ private fun AlbumHero(
     // Dibaca hanya di fase gambar (tanpa tween di komposisi): warna halaman sudah dihaluskan
     // saat dipublikasikan, jadi ujung sambungan dan latar halaman selalu sama persis.
     val flowColor: () -> Color? = { if (flow) albumFlowWash[page.browseId] else null }
-    val flowParallax = flowSetting && !reduceMotion
-
     Box(
         modifier
-            // Rockly Flow: hero naik ~50% kecepatan scroll (digeser turun dari posisi list),
-            // lalu memudar ke warna halaman sebelum item header dibuang LazyColumn.
-            .graphicsLayer {
-                if (!flowParallax) return@graphicsLayer
-                val s = scrolled().coerceAtLeast(0f)
-                val h = size.height
-                // Naik ~50% kecepatan scroll sampai batas, lalu diam di tempat (tidak ikut scroll lagi).
-                val up = minOf(s * HERO_PARALLAX_RATE, h * HERO_PARALLAX_MAX)
-                translationY = s - up
-                // ModulateAlpha: tanpa layer offscreen, jadi sambungan blur yang digambar
-                // di luar batas hero tidak terpotong dan tidak jadi flat saat memudar.
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                alpha = 1f - ((s - h * HERO_PARALLAX_FADE_START) / (h * HERO_PARALLAX_FADE_SPAN)).coerceIn(0f, 1f)
-            }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val overlap = LIKED_HERO_OVERLAP.roundToPx().coerceAtMost(placeable.height)
