@@ -3915,7 +3915,8 @@ private fun AlbumHero(
     val flowStrip = remember(canvas?.url) { mutableStateOf<MotionStrip?>(null) }
     val flowHasStrip by remember(flowStrip) { derivedStateOf { flowStrip.value != null } }
     val flowReveal by animateFloatAsState(
-        targetValue = if (flow && flowHasStrip) 1f else 0f,
+        // Sambungan blur dimatikan: hero album memakai fade default seperti cover statis.
+        targetValue = 0f,
         animationSpec = tween(500),
         label = "albumFlowReveal",
     )
