@@ -2777,15 +2777,55 @@ let feedLoaded = false;
 let feedGuest = true;
 const FEED_LIMIT = 5;
 
+const feedClips = new Map();
+const FEED_CLIP_KEEP = 6;
+
+function feedClip(url) {
+  if (feedClips.has(url)) {
+    const hit = feedClips.get(url);
+    feedClips.delete(url);
+    feedClips.set(url, hit);
+    return hit;
+  }
+  const job = fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error("clip " + r.status);
+      return r.blob();
+    })
+    .then((b) => URL.createObjectURL(b))
+    .catch(() => {
+      feedClips.delete(url);
+      return url;
+    });
+  feedClips.set(url, job);
+  while (feedClips.size > FEED_CLIP_KEEP) {
+    const oldKey = feedClips.keys().next().value;
+    const old = feedClips.get(oldKey);
+    feedClips.delete(oldKey);
+    old.then((u) => { if (u !== oldKey) URL.revokeObjectURL(u); });
+  }
+  return job;
+}
+
 const feedObserver = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const v = e.target.querySelector("video");
     if (!v) continue;
     if (e.isIntersecting && e.intersectionRatio > 0.6) {
-      if (!v.getAttribute("src")) v.src = v.dataset.src;
-      v.play().catch(() => {});
+      if (v.getAttribute("src")) {
+        v.play().catch(() => {});
+      } else {
+        const want = v.dataset.src;
+        v.dataset.want = want;
+        feedClip(want).then((u) => {
+          if (v.dataset.want !== want) return;
+          if (!v.getAttribute("src")) v.src = u;
+          v.play().catch(() => {});
+        });
+      }
     } else {
       v.pause();
+      v.dataset.want = "";
       if (e.intersectionRatio === 0 && v.getAttribute("src")) {
         v.removeAttribute("src");
         v.load();
