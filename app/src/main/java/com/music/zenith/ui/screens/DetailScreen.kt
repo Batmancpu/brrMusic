@@ -25,6 +25,9 @@ import com.music.zenith.ui.components.PageChromeAccent
 import com.music.zenith.ui.components.PageChromeTint
 import com.music.zenith.ui.components.glassJelly
 import com.music.zenith.ui.components.liquidGlassRim
+import com.music.zenith.ui.components.LocalLiquidGlassEnabled
+import com.music.zenith.ui.components.isGlassSupported
+import androidx.compose.ui.draw.shadow
 import com.music.zenith.ui.components.continuous
 import com.music.zenith.ui.components.FadingText
 import com.music.zenith.ui.components.longPressMenuClickable
@@ -2583,6 +2586,7 @@ private fun ActionRow(
                 ),
                 onClick = { onToggleSubscription?.invoke() },
                 haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
+                active = subscription.subscribed,
                 size = ARTIST_SIDE_BUTTON,
                 iconScale = 0.56f,
                 tint = playColor,
@@ -2746,15 +2750,38 @@ private fun CircleIconButton(
     iconScale: Float = 0.44f,
     /** Warna ikon; null atau terlalu gelap memakai warna bawaan. */
     tint: Color? = null,
+    /** Aktif (mis. star terpasang): kaca bertint warna utama seperti Mornye (0,45). */
+    active: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val primary = MaterialTheme.colorScheme.primary
+    // Mornye: tint putih 0,10 di atas kaca; tombol aktif memakai warna utama 0,45.
+    val fill = when {
+        active -> primary.copy(alpha = 0.45f)
+        glassOn -> Color.White.copy(alpha = 0.10f)
+        else -> Color.White.copy(alpha = LIGHT_FILL_ALPHA)
+    }
     Box(
         modifier = Modifier
             .then(if (enabled) Modifier.glassJelly() else Modifier)
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
+            .then(
+                if (glassOn) {
+                    Modifier.shadow(
+                        elevation = 3.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.10f),
+                        spotColor = Color.Black.copy(alpha = 0.14f),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .background(fill, CircleShape)
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)

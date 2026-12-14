@@ -252,9 +252,9 @@ val haptics = rememberHaptics()
             indicatorColor = if (!glass) {
                 (PageChromeAccent.active ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.14f)
             } else if (isDarkGlass) {
-                Color.Black.copy(alpha = 0.30f)
+                Color.Black.copy(alpha = 0.42f)
             } else {
-                glassIndicatorColor()
+                Color.Black.copy(alpha = 0.08f)
             },
             selectedContentColor = selectedColor,
         ),

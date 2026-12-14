@@ -606,7 +606,7 @@ private const val PILL_ICON_LIFT_SCALE = 0.2f
  * At 1 the dispersion paints a thick rainbow around the corners; this keeps
  * only a faint hint of it.
  */
-private const val PILL_CHROMATIC_STRENGTH = 0.15f
+private const val PILL_CHROMATIC_STRENGTH = 0.25f
 
 /** The rim and its shadow are gone by the time the hand-off is 55% through. */
 private fun rimOf(presence: Float): Float = ((presence - 0.45f) / 0.55f).coerceIn(0f, 1f)

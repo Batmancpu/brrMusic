@@ -431,7 +431,7 @@ private fun ArtworkPageBackButton(
         modifier = modifier
             .glassJelly()
             .size(TOP_CONTROL_SIZE)
-            .then(artworkPageSurface(shape = shape, hazeState = hazeState)),
+            .then(artworkPageSurface(shape = shape, hazeState = hazeState, tinted = true)),
     ) {
         Icon(
             SfIcons.ArrowBack,
@@ -492,7 +492,7 @@ private fun ArtworkPageActions(
     ActionsRow(
         modifier = modifier
             .glassJelly(GLASS_JELLY_PRESS_WIDE)
-            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
+            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState, tinted = true))
             // Keep the right edge fixed while a new action opens room to its
             // left. The surface itself therefore grows instead of jumping to
             // its new width in a single frame.
@@ -637,6 +637,8 @@ private fun artworkPageSurface(
     hazeState: HazeState?,
     /** False for a control over page content, where bending what is behind it helps no one. */
     refract: Boolean = true,
+    /** Tint hitam (tema gelap) atau putih (tema terang) ala Mornye di atas kaca. */
+    tinted: Boolean = false,
 ): Modifier {
     val container = MaterialTheme.colorScheme.surface
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -650,6 +652,13 @@ private fun artworkPageSurface(
                 useLiquidGlass -> Modifier.liquidGlass(
                     shape,
                     refract = refract,
+                    surfaceTint = if (!tinted) {
+                        null
+                    } else if (glassContentColor() == androidx.compose.ui.graphics.Color.White) {
+                        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.59f)
+                    } else {
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.48f)
+                    },
                     edgeDepth = com.music.zenith.data.settings.GlassBarMetrics.layout.edgeDepth,
                 )
                 reduceDynamicBlur || hazeState == null -> Modifier.background(container)
