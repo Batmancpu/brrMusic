@@ -45,6 +45,7 @@ import com.music.zenith.ui.components.backdrop.highlight.HighlightElement
 import com.music.zenith.ui.components.backdrop.internal.RuntimeShaderEffect
 import com.music.zenith.ui.components.backdrop.internal.ShapeProvider
 import com.music.zenith.ui.components.backdrop.internal.recordLayer
+import com.music.zenith.ui.components.backdrop.internal.clipOutline
 import com.music.zenith.ui.components.backdrop.shadow.InnerShadow
 import com.music.zenith.ui.components.backdrop.shadow.InnerShadowElement
 import com.music.zenith.ui.components.backdrop.shadow.Shadow
@@ -402,6 +403,11 @@ private class DrawBackdropNode(
 
         exportedBackdrop?.graphicsLayer?.let { layer ->
             recordLayer(this@DrawBackdropNode, layer) {
+                // Sesuai bentuk permukaan: tanpa clip, lensa di atasnya melihat persegi panjang.
+                drawContext.canvas.clipOutline(
+                    shapeProvider.shape.createOutline(size, layoutDirection, this),
+                    androidx.compose.ui.graphics.Path(),
+                )
                 onDrawBehind?.invoke(this)
                 drawRecordedBackdrop()
                 onDrawSurface?.invoke(this)

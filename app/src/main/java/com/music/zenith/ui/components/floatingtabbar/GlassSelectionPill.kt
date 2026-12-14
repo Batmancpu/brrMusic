@@ -548,6 +548,7 @@ internal fun GlassSelectionPill(
             backdrop = backdrop,
             shape = { shape },
             effects = {
+                
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     // Dari lengkung saat diam ke lengkung saat terangkat, tanpa lompatan
                     // ke pil datar yang mengambil alih sesudah mendarat.
@@ -596,6 +597,9 @@ internal fun GlassSelectionPill(
  * edges visibly warp where the pill stands past them.
  */
 private val PILL_LENS_HEIGHT = 16.dp
+
+/** Blur isi lensa pil saat terangkat penuh. */
+private val PILL_LIFT_BLUR = 5.dp
 private val PILL_LENS_AMOUNT = 32.dp
 
 /** Ikon dan label di dalam pill terangkat membesar sebesar ini pada material penuh (Kyant: 1 -> 1.2). */
