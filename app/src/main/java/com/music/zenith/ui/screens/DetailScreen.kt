@@ -2588,7 +2588,7 @@ private fun ActionRow(
                 haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
                 active = subscription.subscribed,
                 size = ARTIST_SIDE_BUTTON,
-                iconScale = 0.56f,
+                iconScale = 0.64f,
                 tint = playColor,
             )
         } else {
@@ -2598,7 +2598,7 @@ private fun ActionRow(
                 onClick = {},
                 size = ARTIST_SIDE_BUTTON,
                 enabled = false,
-                iconScale = 0.56f,
+                iconScale = 0.64f,
                 tint = playColor,
             )
         }
@@ -2747,7 +2747,7 @@ private fun CircleIconButton(
      */
     enabled: Boolean = true,
     /** Glyph size as a fraction of the button; the star needs more than shuffle. */
-    iconScale: Float = 0.44f,
+    iconScale: Float = 0.52f,
     /** Warna ikon; null atau terlalu gelap memakai warna bawaan. */
     tint: Color? = null,
     /** Aktif (mis. star terpasang): kaca bertint warna utama. */
