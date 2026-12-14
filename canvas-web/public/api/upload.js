@@ -417,6 +417,22 @@ async function gifSize(url) {
   return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
 }
 
+// WebP width and height sit in the first chunk: VP8X (extended), VP8 (lossy) or VP8L (lossless).
+async function webpSize(url) {
+  const res = await fetch(url, { headers: { Range: "bytes=0-31" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return null;
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 30 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") return null;
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8X") return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+  if (chunk === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+  if (chunk === "VP8L" && buf[20] === 0x2f) {
+    const bits = buf.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  return null;
+}
+
 // Rejected and never-approved artworks go away like canvases do.
 async function purgeArtworks(headers) {
   const res = await fetch(FS + ":runQuery", {
@@ -443,7 +459,7 @@ async function purgeArtworks(headers) {
     const rejected = f.status && f.status.stringValue === "rejected";
     if (!created || created > Date.now() - (rejected ? REJECTED_TTL_MS : STALE_TTL_MS)) continue;
     const name = (f.url && f.url.stringValue ? f.url.stringValue : "").split("/").pop();
-    if (!/^\d+-[0-9a-f-]{36}\.(png|gif)$/.test(name)) continue;
+    if (!/^\d+-[0-9a-f-]{36}\.(png|gif|webp)$/.test(name)) continue;
     const gone = await fetch(
       "https://firestore.googleapis.com/v1/" + doc.name + "?currentDocument.updateTime=" + encodeURIComponent(doc.updateTime),
       { method: "DELETE", headers, signal: AbortSignal.timeout(8000) }
@@ -494,7 +510,7 @@ async function purgeArtworkOrphans(headers, cutoff) {
     for (const file of files) {
       if (removed >= 5) break;
       const name = String(file.name || "");
-      if (!/^\d+-[0-9a-f-]{36}\.(png|gif)$/.test(name) || known.has(name)) continue;
+      if (!/^\d+-[0-9a-f-]{36}\.(png|gif|webp)$/.test(name) || known.has(name)) continue;
       const made = Date.parse(file.created_at || "");
       if (!made || made > cutoff) continue;
       const gone = await fetch(SUPABASE_URL + "/storage/v1/object/" + ART_BUCKET + "/" + name, {
@@ -681,7 +697,7 @@ async function artworkAction(body, session, used, res, role, limit, credits) {
       return;
     }
     const logoStyle = kind === "signature" && body.style === "logo";
-    const ext = (kind === "album" || logoStyle) && body.ext === "gif" ? "gif" : "png";
+    const ext = (kind === "album" || logoStyle) && body.ext === "gif" ? "gif" : body.ext === "webp" ? "webp" : "png";
     const name = session.uid + "-" + crypto.randomUUID() + "." + ext;
     const r = await fetch(SUPABASE_URL + "/storage/v1/object/upload/sign/" + ART_BUCKET + "/" + name, {
       method: "POST",
@@ -702,7 +718,7 @@ async function artworkAction(body, session, used, res, role, limit, credits) {
       return;
     }
     const logoStyle = kind === "signature" && body.style === "logo";
-    if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif)$").test(name) ||
+    if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif|webp)$").test(name) ||
         (name.endsWith(".gif") && kind !== "album" && !logoStyle)) {
       res.status(400).json({ error: "bad_file" });
       return;
@@ -730,11 +746,11 @@ async function artworkAction(body, session, used, res, role, limit, credits) {
     const size = Number(head.headers.get("content-length") || 0);
     const type = head.headers.get("content-type") || "";
     const isGif = name.endsWith(".gif");
-    if (!head.ok || !size || size > (isGif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES) || !type.startsWith(isGif ? "image/gif" : "image/png")) {
+    if (!head.ok || !size || size > (isGif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES) || !type.startsWith(isGif ? "image/gif" : name.endsWith(".webp") ? "image/webp" : "image/png")) {
       res.status(400).json({ error: "file_invalid" });
       return;
     }
-    const dims = isGif ? await gifSize(url) : await pngSize(url);
+    const dims = isGif ? await gifSize(url) : name.endsWith(".webp") ? await webpSize(url) : await pngSize(url);
     const spec = ART_SPEC[kind];
     const aspect = dims ? dims.width / dims.height : 0;
     if (!dims || dims.width < spec.minW || dims.width > spec.maxW || dims.height < spec.minH ||

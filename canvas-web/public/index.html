@@ -1440,9 +1440,12 @@ function cropToInk(cv) {
   return { canvas: out, coverage: ink / (sw * sh) };
 }
 
+const ART_WEBP_QUALITY = 0.9;
+
 function canvasBlob(cv) {
   return new Promise((resolve, reject) => {
-    cv.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable"))), "image/png");
+    // A browser that cannot encode WebP hands back a PNG; callers read blob.type.
+    cv.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable"))), "image/webp", ART_WEBP_QUALITY);
   });
 }
 
@@ -1596,7 +1599,7 @@ $("artFile").onchange = async () => {
     const rules = ART_RULES[forKind];
     const aspect = out.width / out.height;
     const allOk = renderChecks([
-      [out.gif ? "Animated GIF kept as is" : "Converted to PNG", true],
+      [out.gif ? "Animated GIF kept as is" : out.blob.type === "image/webp" ? "Converted to WebP" : "Converted to PNG", true],
       ["Size " + out.width + "x" + out.height + " (width " + rules.minW + " to " + rules.maxW + ", height " + rules.minH + " to " + rules.maxH + ")",
         out.width >= rules.minW && out.width <= rules.maxW && out.height >= rules.minH && out.height <= rules.maxH],
       ["Shape " + aspect.toFixed(1) + " : 1 (" + rules.minAspect + " to " + rules.maxAspect + ")",
@@ -2647,7 +2650,7 @@ function inspect(file) {
 }
 
 async function uploadVideo(file, kind, gif, style) {
-  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : "png", style: style || "" } : { action: "ticket" });
+  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : file.type === "image/webp" ? "webp" : "png", style: style || "" } : { action: "ticket" });
   if (DEV && ticket.name === "dev.mp4") return ticket.name;
   if (!ticket.uploadUrl || !ticket.name) throw new Error("upload permission was not granted");
   const prog = $("prog");
@@ -2658,7 +2661,7 @@ async function uploadVideo(file, kind, gif, style) {
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", ticket.uploadUrl);
-      xhr.setRequestHeader("Content-Type", kind ? (gif ? "image/gif" : "image/png") : "video/mp4");
+      xhr.setRequestHeader("Content-Type", kind ? (gif ? "image/gif" : file.type === "image/webp" ? "image/webp" : "image/png") : "video/mp4");
       xhr.setRequestHeader("cache-control", "max-age=31536000");
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable) return;
