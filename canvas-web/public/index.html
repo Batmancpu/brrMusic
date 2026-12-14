@@ -27,6 +27,7 @@
   .tabs button.tb { display: grid; justify-items: center; align-content: center; gap: 3px; height: 48px; padding: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 10px; font-weight: 500; }
   .tabs button.tb svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .tabs button.tb.on { color: var(--accent); }
+  .tabs.two { grid-template-columns: repeat(2, 1fr); }
 
   #browse { position: fixed; inset: 0 0 calc(56px + env(safe-area-inset-bottom, 0px)) 0; z-index: 10; background: #000; }
   .feed { height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
@@ -409,8 +410,8 @@
 </div>
 <div id="maintBar" hidden>MAINTENANCE MODE ON - ONLY ADMINS CAN SEE THE SITE</div>
 <main>
-  <nav class="tabs">
-    <button id="tabBrowse" class="tb on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Explore</button>
+  <nav class="tabs two">
+    <button id="tabBrowse" class="tb" hidden><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Explore</button>
     <button id="tabUpload" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Upload</button>
     <button id="tabMine" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Me</button>
   </nav>
@@ -728,17 +729,43 @@ function session() {
   return DEV ? { token: "dev", name: "Dev Preview" } : null;
 }
 
-let isAdmin = false;
+const ADMIN_HINT = "zc_admin_hint";
+function adminHint() {
+  try { return !!session() && localStorage.getItem(ADMIN_HINT) === "1"; } catch (e) { return false; }
+}
+
+let isAdmin = adminHint();
+let userNav = false;
+
+function syncTabs() {
+  $("tabBrowse").hidden = !isAdmin;
+  document.querySelector(".tabs").classList.toggle("two", !isAdmin);
+}
 
 function refreshRole() {
-  if (!session()) { isAdmin = false; syncAdminSearch(); return; }
+  syncTabs();
+  if (!session()) {
+    isAdmin = false;
+    try { localStorage.removeItem(ADMIN_HINT); } catch (e) {}
+    syncTabs();
+    syncAdminSearch();
+    return;
+  }
   api("mine", { action: "role" }).then((d) => {
     const next = !!(d && d.admin);
+    try { localStorage.setItem(ADMIN_HINT, next ? "1" : "0"); } catch (e) {}
     if (next !== isAdmin) {
       isAdmin = next;
+      syncTabs();
       syncAdminSearch();
       $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
       if (feedLoaded) renderFeed();
+      if (next && !userNav && current !== "browse" && !document.body.classList.contains("review")) {
+        show("browse", true);
+        history.replaceState({ zc: "browse" }, "");
+      } else if (!next && current === "browse") {
+        show("upload", true);
+      }
     }
   }).catch(() => {});
 }
@@ -767,7 +794,7 @@ async function api(path, body) {
   const res = await fetch("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) });
   let data = {};
   try { data = await res.json(); } catch (e) {}
-  if (res.status === 401) { localStorage.removeItem("zc_session"); renderAuth(); }
+  if (res.status === 401) { localStorage.removeItem("zc_session"); renderAuth(); if (current !== "mine") show("mine"); }
   if (!res.ok) {
     const err = new Error(data.error || data.message || "HTTP " + res.status);
     err.status = res.status;
@@ -891,6 +918,8 @@ function norm(text) {
 let current = "browse";
 
 function show(tab, fromPop) {
+  if (tab === "browse" && !isAdmin) tab = session() ? "upload" : "mine";
+  if (!fromPop) userNav = true;
   if (!fromPop && tab !== current) {
     if (tab === "browse") {
       if (history.state && history.state.zc) { history.back(); return; }
@@ -916,7 +945,7 @@ $("tabUpload").onclick = () => {
   if (!session()) { show("mine"); return; }
   show("upload");
 };
-$("upClose").onclick = () => show("browse");
+$("upClose").onclick = () => show(isAdmin ? "browse" : "mine");
 
 function closeRules() {
   const pop = $("rulesPop");
@@ -3443,7 +3472,12 @@ async function openReview(id, sig) {
 
 const reviewQuery = new URLSearchParams(location.search);
 if (reviewQuery.get("review")) openReview(reviewQuery.get("review"), reviewQuery.get("sig") || "");
-else show("browse");
+else {
+  const home = isAdmin ? "browse" : session() ? "upload" : "mine";
+  if (home !== "browse") current = home;
+  show(home);
+  userNav = !session();
+}
 </script>
 <script>
 (function () {
