@@ -60,6 +60,7 @@ import com.music.zenith.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.zenith.ui.components.backdrop.drawBackdrop
 import com.music.zenith.ui.components.backdrop.effects.lens
 import com.music.zenith.ui.components.backdrop.highlight.Highlight
+import com.music.zenith.ui.components.backdrop.GlassRim
 import com.music.zenith.ui.components.backdrop.highlight.HighlightStyle
 import com.music.zenith.ui.components.backdrop.shadow.InnerShadow
 import com.music.zenith.ui.components.backdrop.shadow.Shadow
@@ -429,6 +430,7 @@ internal fun FlatSelectionPill(
                     )
                 }
             },
+            rim = { GlassRim.Indicator.scaled(ind.rim) },
             highlight = {
                 Highlight.Default.copy(
                     width = 1.dp,
@@ -562,6 +564,7 @@ internal fun GlassSelectionPill(
                     )
                 }
             },
+            rim = { GlassRim.Indicator.scaled(ind.rim) },
             highlight = {
                 val live = motion.material * rimOf(motion.glassPresence)
                 Highlight.Default.copy(

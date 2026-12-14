@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.IntSize
 import com.music.zenith.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.zenith.ui.components.backdrop.highlight.Highlight
 import com.music.zenith.ui.components.backdrop.highlight.HighlightElement
+import com.music.zenith.ui.components.backdrop.internal.RuntimeShaderEffect
 import com.music.zenith.ui.components.backdrop.internal.ShapeProvider
 import com.music.zenith.ui.components.backdrop.internal.recordLayer
 import com.music.zenith.ui.components.backdrop.shadow.InnerShadow
@@ -107,7 +108,10 @@ fun Modifier.drawBackdrop(
     // processes far fewer pixels. Pixel-sized effect parameters (blur radius, lens
     // refraction) must be pre-multiplied by the same factor by the caller; the blur
     // hides the upscaling. 1f keeps the original full resolution behavior.
-    backdropScale: Float = 1f
+    backdropScale: Float = 1f,
+    // The package's iOS 27 rim and outline, drawn at full resolution over the glass body
+    // (backdrop and surface tint, not the content). Replaces [highlight] where AGSL runs.
+    rim: (() -> GlassRim?)? = null
 ): Modifier {
     val shapeProvider = ShapeProvider(shape)
     return this
@@ -139,7 +143,7 @@ fun Modifier.drawBackdrop(
             }
         )
         .then(
-            if (highlight != null) {
+            if (highlight != null && !(rim != null && isRuntimeShaderSupported())) {
                 HighlightElement(
                     shapeProvider = shapeProvider,
                     highlight = highlight
@@ -159,7 +163,8 @@ fun Modifier.drawBackdrop(
                 onDrawBackdrop = onDrawBackdrop,
                 onDrawSurface = onDrawSurface,
                 onDrawFront = onDrawFront,
-                backdropScale = backdropScale.coerceIn(0.05f, 1f)
+                backdropScale = backdropScale.coerceIn(0.05f, 1f),
+                rim = rim
             )
         )
 }
@@ -174,7 +179,8 @@ private class DrawBackdropElement(
     val onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit,
     val onDrawSurface: (DrawScope.() -> Unit)?,
     val onDrawFront: (DrawScope.() -> Unit)?,
-    val backdropScale: Float
+    val backdropScale: Float,
+    val rim: (() -> GlassRim?)? = null
 ) : ModifierNodeElement<DrawBackdropNode>() {
 
     override fun create(): DrawBackdropNode {
@@ -188,7 +194,8 @@ private class DrawBackdropElement(
             onDrawBackdrop = onDrawBackdrop,
             onDrawSurface = onDrawSurface,
             onDrawFront = onDrawFront,
-            backdropScale = backdropScale
+            backdropScale = backdropScale,
+            rim = rim
         )
     }
 
@@ -206,6 +213,7 @@ private class DrawBackdropElement(
         node.onDrawSurface = onDrawSurface
         node.onDrawFront = onDrawFront
         node.backdropScale = backdropScale
+        node.rim = rim
         node.invalidateDrawCache()
     }
 
@@ -236,6 +244,7 @@ private class DrawBackdropElement(
         if (onDrawSurface != other.onDrawSurface) return false
         if (onDrawFront != other.onDrawFront) return false
         if (backdropScale != other.backdropScale) return false
+        if (rim != other.rim) return false
 
         return true
     }
@@ -251,6 +260,7 @@ private class DrawBackdropElement(
         result = 31 * result + (onDrawSurface?.hashCode() ?: 0)
         result = 31 * result + (onDrawFront?.hashCode() ?: 0)
         result = 31 * result + backdropScale.hashCode()
+        result = 31 * result + (rim?.hashCode() ?: 0)
         return result
     }
 }
@@ -265,7 +275,8 @@ private class DrawBackdropNode(
     var onDrawBackdrop: DrawScope.(drawBackdrop: DrawScope.() -> Unit) -> Unit,
     var onDrawSurface: (DrawScope.() -> Unit)?,
     var onDrawFront: (DrawScope.() -> Unit)?,
-    var backdropScale: Float
+    var backdropScale: Float,
+    var rim: (() -> GlassRim?)?
 ) : LayoutModifierNode, DrawModifierNode, GlobalPositionAwareModifierNode, ObserverModifierNode, Modifier.Node() {
 
     private val effectScope =
@@ -375,8 +386,17 @@ private class DrawBackdropNode(
         }
 
         onDrawBehind?.invoke(this)
-        drawBackdropLayer()
-        onDrawSurface?.invoke(this)
+        val rimLayer = prepareRimLayer()
+        if (rimLayer != null) {
+            recordLayer(this@DrawBackdropNode, rimLayer) {
+                drawBackdropLayer()
+                onDrawSurface?.invoke(this)
+            }
+            drawLayer(rimLayer)
+        } else {
+            drawBackdropLayer()
+            onDrawSurface?.invoke(this)
+        }
         drawContent()
         onDrawFront?.invoke(this)
 
@@ -388,6 +408,29 @@ private class DrawBackdropNode(
                 onDrawFront?.invoke(this)
             }
         }
+    }
+
+    private var rimLayer: GraphicsLayer? = null
+
+    // Carries the glass body through the package's rim shader, or null when there is
+    // no rim to draw: the shader needs API 33, and a shape other than a rounded
+    // rectangle has no SDF for it.
+    private fun ContentDrawScope.prepareRimLayer(): GraphicsLayer? {
+        val spec = rim?.invoke() ?: return null
+        if (!isRuntimeShaderSupported()) return null
+        if (spec.shade <= 0f && spec.light <= 0f) return null
+        val radii = cornerRadiiPx(shapeProvider.innerShape, size, this, layoutDirection) ?: return null
+        val layer = rimLayer ?: requireGraphicsContext().createGraphicsLayer().also { rimLayer = it }
+        val shader = effectScope.obtainRuntimeShader("GlassRim", GlassRimShaderString)
+        shader.setFloatUniform("size", size.width, size.height)
+        shader.setFloatUniform("cornerRadii", radii)
+        shader.setFloatUniform("dprScale", density / 3f)
+        shader.setFloatUniform("thickness", glassRimThicknessPx(size.minDimension / density, density))
+        shader.setFloatUniform("rimConfig", spec.shade, spec.light, spec.shadeEnds)
+        shader.setFloatUniform("indicator", if (spec.indicator) 1f else 0f)
+        shader.setFloatUniform("lightDir", 0f, if (spec.litFromTop) -1f else 1f)
+        layer.renderEffect = RuntimeShaderEffect(shader, "content")
+        return layer
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
@@ -435,6 +478,10 @@ private class DrawBackdropNode(
         graphicsLayer?.let { layer ->
             graphicsContext.releaseGraphicsLayer(layer)
             graphicsLayer = null
+        }
+        rimLayer?.let { layer ->
+            graphicsContext.releaseGraphicsLayer(layer)
+            rimLayer = null
         }
 
         effectScope.reset()

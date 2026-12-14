@@ -36,6 +36,9 @@ import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.data.settings.GlassClarity
 import com.music.zenith.data.settings.GlassCustom
 import com.music.zenith.ui.components.backdrop.Backdrop
+import com.music.zenith.ui.components.backdrop.GlassRim
+import com.music.zenith.ui.components.backdrop.glassRimOverlay
+import com.music.zenith.ui.components.backdrop.isRuntimeShaderSupported
 import com.music.zenith.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.zenith.ui.components.backdrop.drawBackdrop
 import com.music.zenith.ui.components.backdrop.effects.blur
@@ -140,6 +143,22 @@ private fun Modifier.glassEdgeOutline(
         }
     }
 }
+
+/**
+ * The package's iOS 27 rim and outline over a surface that keeps its own fill;
+ * the earlier hairline and ring where AGSL is not available (before API 33).
+ */
+@Composable
+private fun Modifier.glassRimOrEdge(
+    shape: CornerBasedShape,
+    isLightTheme: Boolean,
+    rim: Float,
+): Modifier =
+    if (isRuntimeShaderSupported()) {
+        glassRimOverlay(shape, GlassRim.surface(isLightTheme).scaled(rim), isLightTheme)
+    } else {
+        glassEdgeOutline(shape, isLightTheme, rim, illuminated = true)
+    }
 
 /**
  * The hairline along a bar's edge, and what stands in for the glass rim
@@ -252,7 +271,7 @@ fun Modifier.lightweightLiquidGlass(
         )
         .then(
             if (useGlass) {
-                Modifier.glassEdgeOutline(shape, isLightTheme, custom.rim, illuminated = true)
+                Modifier.glassRimOrEdge(shape, isLightTheme, custom.rim)
             } else {
                 Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
             },
@@ -273,7 +292,7 @@ fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
     if (!LocalLiquidGlassEnabled.current || !isGlassSupported()) return this
     val custom by AppSettings.glassCustom.collectAsStateWithLifecycle()
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return glassEdgeOutline(shape, isLightTheme, custom.rim, illuminated = true)
+    return glassRimOrEdge(shape, isLightTheme, custom.rim)
 }
 
 /**
@@ -359,7 +378,10 @@ fun Modifier.liquidGlass(
     val baseSaturation = if (isLightTheme) GLASS_LIGHT_SATURATION else GLASS_DARK_SATURATION
     val saturation = (if (frosted) 1.15f else baseSaturation * clarity.saturation / 1.5f) * custom.saturation
 
-    return drawBackdrop(
+    val packageRim = isRuntimeShaderSupported()
+    val rimSpec = remember(isLightTheme, custom.rim) { GlassRim.surface(isLightTheme).scaled(custom.rim) }
+    val rimBlock: (() -> GlassRim?)? = if (packageRim) remember(rimSpec) { { rimSpec } } else null
+    val glass = drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
@@ -391,5 +413,7 @@ fun Modifier.liquidGlass(
         },
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolution,
-    ).glassEdgeOutline(shape, isLightTheme, custom.rim, illuminated = !useLens)
+        rim = rimBlock,
+    )
+    return if (packageRim) glass else glass.glassEdgeOutline(shape, isLightTheme, custom.rim, illuminated = !useLens)
 }
