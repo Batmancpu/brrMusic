@@ -97,7 +97,7 @@ private val GLASS_DARK_BODY = Color(0x1FFFFFFF)
 private const val GLASS_DARK_BODY_SHADE = 0.18f
 private const val GLASS_LIGHT_SATURATION = 2.1f
 private const val GLASS_DARK_SATURATION = 1.4f
-private const val GLASS_LIGHT_SHADOW = 0.04f
+private const val GLASS_LIGHT_SHADOW = 0.07f
 
 private const val GLASS_FLAT_LIGHT_ALPHA = 0.528f
 private const val GLASS_FLAT_DARK_ALPHA = 0.492f
