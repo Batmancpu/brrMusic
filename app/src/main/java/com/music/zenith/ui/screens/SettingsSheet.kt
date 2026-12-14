@@ -4383,6 +4383,7 @@ private fun LiquidGlassSettingsContent() {
                     } else {
                         null
                     },
+                    maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
