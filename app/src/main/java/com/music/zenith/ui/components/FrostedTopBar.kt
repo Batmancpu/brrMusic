@@ -431,7 +431,7 @@ private fun ArtworkPageBackButton(
         modifier = modifier
             .glassJelly()
             .size(TOP_CONTROL_SIZE)
-            .then(artworkPageSurface(shape = shape, hazeState = hazeState, tinted = true)),
+            .then(artworkPageSurface(shape = shape, hazeState = hazeState)),
     ) {
         Icon(
             SfIcons.ArrowBack,
@@ -492,7 +492,7 @@ private fun ArtworkPageActions(
     ActionsRow(
         modifier = modifier
             .glassJelly(GLASS_JELLY_PRESS_WIDE)
-            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState, tinted = true))
+            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
             // Keep the right edge fixed while a new action opens room to its
             // left. The surface itself therefore grows instead of jumping to
             // its new width in a single frame.
@@ -672,7 +672,14 @@ private fun artworkPageSurface(
         // also has its refractive highlight, but the navbar retains this edge
         // so these surfaces do as well. Liquid glass memakai rim spekularnya sendiri,
         // tanpa cincin hairline penuh.
-        .then(if (useLiquidGlass) Modifier else Modifier.border(GLASS_EDGE_WIDTH, navEdgeColor(), shape))
+        .then(
+            if (useLiquidGlass) {
+                // Garis kontak gelap tipis seperti tepi kaca Mornye.
+                Modifier.border(0.5.dp, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f), shape)
+            } else {
+                Modifier.border(GLASS_EDGE_WIDTH, navEdgeColor(), shape)
+            },
+        )
 }
 
 /**

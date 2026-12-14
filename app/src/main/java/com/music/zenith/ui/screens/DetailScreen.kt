@@ -2786,6 +2786,13 @@ private fun CircleIconButton(
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)
             .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .then(
+                if (glassOn) {
+                    Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.40f), CircleShape)
+                } else {
+                    Modifier
+                },
+            )
             .clickable(enabled = enabled) {
                 haptics.play(haptic)
                 onClick()
