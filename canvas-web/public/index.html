@@ -1179,6 +1179,8 @@ const ART_RULES = {
   album: { minW: 100, maxW: 2400, minH: 30, maxH: 1600, minAspect: 1, maxAspect: 8 }
 };
 const ART_MAX_SIDE = 1600;
+// Unframed art never shows wider than about 1100 px on a phone.
+const ART_PLAIN_SIDE = 1200;
 const ART_MAX_BYTES = 1024 * 1024;
 const ART_GIF_MAX_BYTES = 3 * 1024 * 1024;
 const KIND_UI = {
@@ -1511,13 +1513,16 @@ async function processArtwork(file, forKind) {
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
   if (!sw || !sh) throw new Error("unreadable");
-  const scale = Math.min(1, ART_MAX_SIDE / Math.max(sw, sh));
+  // Framed art keeps the larger source because it can be zoomed inside the 1280x720 frame.
+  const maxSide = framed(forKind) ? ART_MAX_SIDE : ART_PLAIN_SIDE;
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
   const w = Math.max(1, Math.round(sw * scale));
   const h = Math.max(1, Math.round(sh * scale));
   const cv = document.createElement("canvas");
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
   const frame = ctx.getImageData(0, 0, w, h);
   const keyed = artBgState.on ? keyBackground(frame.data, w, h, artBgState) : -1;
