@@ -77,6 +77,51 @@ function fold(text) {
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+const CANVAS_DAILY_LIMIT = 3;
+const ART_DAILY_LIMIT = 5;
+const ART_BONUS_MAX = 5;
+
+async function countUploads(token, uid) {
+  const r = await fetch(FS + ":runQuery", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "uploadLog" }],
+        where: { fieldFilter: { field: { fieldPath: "uid" }, op: "EQUAL", value: { stringValue: uid } } },
+        limit: 200
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!r.ok) throw new Error("firestore query " + r.status);
+  const since = Date.now() - 24 * 60 * 60 * 1000;
+  const out = { canvas: 0, art: 0 };
+  for (const row of await r.json()) {
+    const f = row.document && row.document.fields;
+    if (!f) continue;
+    const at = f.at && f.at.timestampValue ? Date.parse(f.at.timestampValue) : 0;
+    if (at < since) continue;
+    if (str(f.type) === "art") out.art += 1;
+    else out.canvas += 1;
+  }
+  return out;
+}
+
+async function bonusOf(token, uid) {
+  const r = await fetch(FS + "/bonusUploads/" + uid, {
+    headers: { Authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!r.ok) return { amount: 0, until: "" };
+  const f = (await r.json()).fields || {};
+  const until = f.expiresAt && f.expiresAt.timestampValue ? f.expiresAt.timestampValue : "";
+  const amount = f.amount && f.amount.integerValue ? parseInt(f.amount.integerValue, 10) : 0;
+  return Date.parse(until) > Date.now() && amount > 0
+    ? { amount: Math.min(amount, ART_BONUS_MAX), until }
+    : { amount: 0, until: "" };
+}
+
 const findCache = new Map();
 
 async function loadAll(token, coll) {
@@ -124,6 +169,31 @@ module.exports = async (req, res) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     if (body.action === "role") {
       res.status(200).json({ admin: await isAdmin(session.uid) });
+      return;
+    }
+    if (body.action === "quota") {
+      const me = String(session.uid);
+      const admin = await isAdmin(me);
+      let target = me;
+      if (body.uid !== undefined && String(body.uid) !== me) {
+        if (!/^\d{1,20}$/.test(String(body.uid))) {
+          res.status(400).json({ error: "bad_uid" });
+          return;
+        }
+        if (!admin) {
+          res.status(403).json({ error: "forbidden" });
+          return;
+        }
+        target = String(body.uid);
+      }
+      const unlimited = target === me ? admin : await isAdmin(target);
+      const used = await countUploads(token, target);
+      const bonus = await bonusOf(token, target);
+      res.status(200).json({
+        unlimited,
+        canvas: { used: used.canvas, limit: CANVAS_DAILY_LIMIT },
+        art: { used: used.art, limit: ART_DAILY_LIMIT + bonus.amount, bonus: bonus.amount, bonusUntil: bonus.until }
+      });
       return;
     }
     if (body.action === "find") {
