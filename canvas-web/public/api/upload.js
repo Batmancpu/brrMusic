@@ -106,7 +106,8 @@ async function recentUploads(uid, type) {
     const at = field && field.timestampValue ? Date.parse(field.timestampValue) : 0;
     if (at >= since) {
       const t = doc.fields && doc.fields.type && doc.fields.type.stringValue ? doc.fields.type.stringValue : "canvas";
-      if (t === (type || "canvas")) active += 1;
+      const paid = !!(doc.fields && doc.fields.paid && doc.fields.paid.booleanValue);
+      if (t === (type || "canvas") && !paid) active += 1;
       continue;
     }
     if (removed < 10) {
@@ -132,12 +133,45 @@ async function activeBonus(uid) {
     });
     if (!res.ok) return 0;
     const f = (await res.json()).fields || {};
-    const exp = f.expiresAt && f.expiresAt.timestampValue ? Date.parse(f.expiresAt.timestampValue) : 0;
-    const amount = f.amount && f.amount.integerValue ? parseInt(f.amount.integerValue, 10) : 0;
-    return exp > Date.now() && amount > 0 ? Math.min(amount, ART_BONUS_MAX) : 0;
+    const credits = f.credits && f.credits.integerValue ? parseInt(f.credits.integerValue, 10) : 0;
+    return credits > 0 ? credits : 0;
   } catch (error) {
     return 0;
   }
+}
+
+async function adjustCredits(uid, delta) {
+  const token = await googleToken();
+  const res = await fetch(FS + ":commit", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [{
+        transform: {
+          document: "projects/" + PROJECT_ID + "/databases/(default)/documents/bonusUploads/" + encodeURIComponent(uid),
+          fieldTransforms: [{ fieldPath: "credits", increment: { integerValue: String(delta) } }]
+        },
+        currentDocument: { exists: true }
+      }]
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const out = json.writeResults && json.writeResults[0] && json.writeResults[0].transformResults
+    ? json.writeResults[0].transformResults[0]
+    : null;
+  return out && out.integerValue !== undefined ? parseInt(out.integerValue, 10) : null;
+}
+
+async function takeCredit(uid) {
+  const left = await adjustCredits(uid, -1);
+  if (left === null) return false;
+  if (left < 0) {
+    await adjustCredits(uid, 1);
+    return false;
+  }
+  return true;
 }
 
 async function urlTaken(coll, url) {
@@ -637,7 +671,7 @@ async function notifyArtwork(docId, item) {
   } catch (error) {}
 }
 
-async function artworkAction(body, session, used, res, role, limit) {
+async function artworkAction(body, session, used, res, role, limit, credits) {
   const kind = body.kind;
 
   if (body.action === "ticket") {
@@ -657,7 +691,7 @@ async function artworkAction(body, session, used, res, role, limit) {
     });
     if (!r.ok) throw new Error("supabase sign " + r.status);
     const data = await r.json();
-    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: limit - used });
+    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: Math.max(0, limit - used) + credits });
     return;
   }
 
@@ -722,9 +756,12 @@ async function artworkAction(body, session, used, res, role, limit) {
       signal: AbortSignal.timeout(8000)
     });
     if (!logged.ok) throw new Error("firestore log " + logged.status);
+    let paidCredit = false;
     if (role !== "admin") {
       const loggedDoc = await logged.json();
-      if ((await recentUploads(session.uid, "art")) > limit) {
+      const over = (await recentUploads(session.uid, "art")) > limit;
+      paidCredit = over ? await takeCredit(session.uid) : false;
+      if (over && !paidCredit) {
         try {
           await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
             method: "DELETE",
@@ -734,6 +771,25 @@ async function artworkAction(body, session, used, res, role, limit) {
         } catch (error) {}
         res.status(429).json({ error: "limit_reached", limit });
         return;
+      }
+      if (paidCredit) {
+        const mark = await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name + "?updateMask.fieldPaths=paid", {
+          method: "PATCH",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { paid: { booleanValue: true } } }),
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!mark.ok) {
+          await adjustCredits(session.uid, 1);
+          try {
+            await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
+              method: "DELETE",
+              headers: { Authorization: "Bearer " + token },
+              signal: AbortSignal.timeout(8000)
+            });
+          } catch (error) {}
+          throw new Error("firestore mark " + mark.status);
+        }
       }
     }
     const created = await fetch(FS + "/artworks", {
@@ -764,7 +820,10 @@ async function artworkAction(body, session, used, res, role, limit) {
       }),
       signal: AbortSignal.timeout(8000)
     });
-    if (!created.ok) throw new Error("firestore create " + created.status);
+    if (!created.ok) {
+      if (paidCredit) await adjustCredits(session.uid, 1).catch(() => {});
+      throw new Error("firestore create " + created.status);
+    }
     const createdDoc = await created.json();
     const docId = String(createdDoc.name || "").split("/").pop();
     if (docId) {
@@ -806,15 +865,16 @@ module.exports = async (req, res) => {
       return;
     }
     const isArt = body.kind === "signature" || body.kind === "album";
-    const limit = isArt ? ART_DAILY_LIMIT + (await activeBonus(session.uid)) : DAILY_LIMIT;
+    const limit = isArt ? ART_DAILY_LIMIT : DAILY_LIMIT;
+    const credits = isArt && role !== "admin" ? await activeBonus(session.uid) : 0;
     const used = role === "admin" ? 0 : await recentUploads(session.uid, isArt ? "art" : "canvas");
-    if (role !== "admin" && used >= limit) {
+    if (role !== "admin" && used >= limit && credits <= 0) {
       res.status(429).json({ error: "limit_reached", limit });
       return;
     }
 
     if (body.kind === "signature" || body.kind === "album") {
-      await artworkAction(body, session, used, res, role, limit);
+      await artworkAction(body, session, used, res, role, limit, credits);
       return;
     }
 

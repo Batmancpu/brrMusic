@@ -238,8 +238,13 @@ async function handle(cb) {
   await edit((approve ? "\u2705 Approved by " : "\u274C Rejected by ") + by, approve && coll === "artworks" ? bestKeyboard : []);
 }
 
-function dayKey() {
-  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+function dayKey(offsetDays) {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000 + (offsetDays || 0) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function streakBar(n) {
+  const filled = ((Math.max(1, n) - 1) % 7) + 1;
+  return "\u25B0".repeat(filled) + "\u25B1".repeat(7 - filled);
 }
 
 function esc(text) {
@@ -302,21 +307,47 @@ async function handleBest(cb) {
     return;
   }
   if (!lock.ok) throw new Error("firestore lock " + lock.status);
+  let credits = 5;
+  let wins = 1;
+  let streak = 1;
+  let best = 1;
   try {
-    const bonus = await fetch(FS + "/bonusUploads/" + uid, {
-      method: "PATCH",
+    const prev = await fetch(FS + "/bonusUploads/" + uid, { headers, signal: AbortSignal.timeout(8000) });
+    let old = {};
+    if (prev.ok) old = (await prev.json()).fields || {};
+    else if (prev.status !== 404) throw new Error("firestore bonus get " + prev.status);
+    const num = (field) => (field && field.integerValue ? Math.max(0, parseInt(field.integerValue, 10) || 0) : 0);
+    const lastDay = old.lastDay && old.lastDay.stringValue ? old.lastDay.stringValue : "";
+    streak = lastDay === dayKey(-1) ? num(old.streak) + 1 : 1;
+    best = Math.max(num(old.bestStreak), streak);
+    const commit = await fetch(FS + ":commit", {
+      method: "POST",
       headers,
       body: JSON.stringify({
-        fields: {
-          amount: { integerValue: "5" },
-          expiresAt: { timestampValue: new Date(now + 24 * 60 * 60 * 1000).toISOString() },
-          artworkId: { stringValue: id },
-          day: { stringValue: day }
-        }
+        writes: [{
+          update: {
+            name: "projects/" + PROJECT_ID + "/databases/(default)/documents/bonusUploads/" + uid,
+            fields: {
+              streak: { integerValue: String(streak) },
+              bestStreak: { integerValue: String(best) },
+              lastDay: { stringValue: day },
+              lastArtworkId: { stringValue: id }
+            }
+          },
+          updateMask: { fieldPaths: ["streak", "bestStreak", "lastDay", "lastArtworkId"] },
+          updateTransforms: [
+            { fieldPath: "credits", increment: { integerValue: "5" } },
+            { fieldPath: "wins", increment: { integerValue: "1" } }
+          ]
+        }]
       }),
       signal: AbortSignal.timeout(8000)
     });
-    if (!bonus.ok) throw new Error("firestore bonus " + bonus.status);
+    if (!commit.ok) throw new Error("firestore bonus " + commit.status);
+    const done = await commit.json();
+    const tr = done.writeResults && done.writeResults[0] && done.writeResults[0].transformResults ? done.writeResults[0].transformResults : [];
+    if (tr[0] && tr[0].integerValue !== undefined) credits = parseInt(tr[0].integerValue, 10);
+    if (tr[1] && tr[1].integerValue !== undefined) wins = parseInt(tr[1].integerValue, 10);
   } catch (error) {
     await fetch(FS + "/bestOfDay/" + day, { method: "DELETE", headers, signal: AbortSignal.timeout(8000) }).catch(() => {});
     throw error;
@@ -335,8 +366,12 @@ async function handleBest(cb) {
       chat_id: msg.chat.id,
       parse_mode: "HTML",
       text: "\uD83C\uDFC6 <b>Best Logo of the Day</b>\n\n" +
-        '<a href="tg://user?id=' + uid + '">' + esc(uname) + "</a> wins with <code>" + esc(artist) +
-        "</code> and gets +5 uploads for the next 24 hours.\n\nCongratulations!",
+        '<a href="tg://user?id=' + uid + '">' + esc(uname) + "</a> wins with <code>" + esc(artist) + "</code>.\n\n" +
+        "\uD83D\uDD25 <b>Win streak: " + streak + (streak === 1 ? " day" : " days") + "</b>\n" +
+        "<code>" + streakBar(streak) + "</code>\n" +
+        "Best streak: " + best + " \u00B7 Total wins: " + wins + "\n\n" +
+        "\uD83C\uDF81 <b>+5 logo uploads</b> added \u00B7 Balance: " + credits + "\n" +
+        "Bonus uploads never expire until used.\n\nCongratulations!",
       reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true }
     });
   } catch (error) {}

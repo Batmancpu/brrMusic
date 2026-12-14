@@ -79,7 +79,9 @@ function fold(text) {
 
 const CANVAS_DAILY_LIMIT = 3;
 const ART_DAILY_LIMIT = 5;
-const ART_BONUS_MAX = 5;
+function dayKey(offsetDays) {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000 + (offsetDays || 0) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 async function countUploads(token, uid) {
   const r = await fetch(FS + ":runQuery", {
@@ -102,8 +104,9 @@ async function countUploads(token, uid) {
     if (!f) continue;
     const at = f.at && f.at.timestampValue ? Date.parse(f.at.timestampValue) : 0;
     if (at < since) continue;
-    if (str(f.type) === "art") out.art += 1;
-    else out.canvas += 1;
+    if (str(f.type) === "art") {
+      if (!(f.paid && f.paid.booleanValue)) out.art += 1;
+    } else out.canvas += 1;
   }
   return out;
 }
@@ -113,13 +116,13 @@ async function bonusOf(token, uid) {
     headers: { Authorization: "Bearer " + token },
     signal: AbortSignal.timeout(8000)
   });
-  if (!r.ok) return { amount: 0, until: "" };
+  const empty = { credits: 0, streak: 0, best: 0, wins: 0 };
+  if (!r.ok) return empty;
   const f = (await r.json()).fields || {};
-  const until = f.expiresAt && f.expiresAt.timestampValue ? f.expiresAt.timestampValue : "";
-  const amount = f.amount && f.amount.integerValue ? parseInt(f.amount.integerValue, 10) : 0;
-  return Date.parse(until) > Date.now() && amount > 0
-    ? { amount: Math.min(amount, ART_BONUS_MAX), until }
-    : { amount: 0, until: "" };
+  const num = (field) => (field && field.integerValue ? Math.max(0, parseInt(field.integerValue, 10) || 0) : 0);
+  const lastDay = f.lastDay && f.lastDay.stringValue ? f.lastDay.stringValue : "";
+  const alive = lastDay === dayKey(0) || lastDay === dayKey(-1);
+  return { credits: num(f.credits), streak: alive ? num(f.streak) : 0, best: num(f.bestStreak), wins: num(f.wins) };
 }
 
 const findCache = new Map();
@@ -192,7 +195,8 @@ module.exports = async (req, res) => {
       res.status(200).json({
         unlimited,
         canvas: { used: used.canvas, limit: CANVAS_DAILY_LIMIT },
-        art: { used: used.art, limit: ART_DAILY_LIMIT + bonus.amount, bonus: bonus.amount, bonusUntil: bonus.until }
+        art: { used: used.art, limit: ART_DAILY_LIMIT, bonus: bonus.credits },
+        streak: { current: bonus.streak, best: bonus.best, wins: bonus.wins }
       });
       return;
     }

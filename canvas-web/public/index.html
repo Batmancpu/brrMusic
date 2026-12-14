@@ -184,6 +184,13 @@
   .qRow.inf .qTop b { color: var(--ok); }
   .qRow.inf .qBar i { background: linear-gradient(90deg, var(--accent), var(--warn)); }
   .qBonus { margin-top: 12px; padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; color: var(--warn); background: rgba(255,159,10,0.12); }
+  .qStreak { display: grid; grid-template-columns: 36px 1fr; gap: 4px 12px; align-items: center; margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 0.5px solid rgba(255,159,10,0.35); background: linear-gradient(135deg, rgba(250,88,106,0.16), rgba(255,159,10,0.14)); }
+  .qFlame { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; background: rgba(255,159,10,0.18); }
+  .qStreakText b { display: block; font-size: 14px; font-weight: 700; }
+  .qStreakText span { display: block; color: var(--muted); font-size: 12px; }
+  .qDots { grid-column: 2; display: flex; gap: 5px; margin-top: 2px; }
+  .qDots i { flex: 1; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); }
+  .qDots i.on { background: linear-gradient(90deg, var(--accent), var(--warn)); }
   .chipBtn { padding: 9px 26px; border-radius: 10px; font-size: 15px; color: var(--accent); background: var(--card); }
   #mine .note { text-align: center; padding: 8px 16px; }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding-top: 8px; }
@@ -623,7 +630,7 @@
         <div class="gRule"><i>2</i><div><b>Paste the song info</b><span>Copy the song info in the app, then tap Paste Song Info from App. The preview loads from Apple Music.</span></div></div>
         <div class="gRule"><i>3</i><div><b>Choose and adjust your image</b><span>Select your image, then fine-tune it until it looks right in the app preview.</span></div></div>
         <div class="gRule"><i>4</i><div><b>Check and post</b><span>Make sure every requirement line is green, then tap Post.</span></div></div>
-        <div class="gRule"><i>5</i><div><b>Wait for approval</b><span>An admin reviews every upload. Members can post up to 5 images per day. The Best Logo of the Day winner gets +5 uploads for 24 hours.</span></div></div>
+        <div class="gRule"><i>5</i><div><b>Wait for approval</b><span>An admin reviews every upload. Members can post up to 5 images per day. The Best Logo of the Day winner gets +5 bonus uploads that never expire until used, and consecutive wins build a streak.</span></div></div>
       </div>
 
       <div class="guideSec">What you can adjust</div>
@@ -3197,19 +3204,27 @@ function quotaRow(label, used, limit, unlimited) {
     '</b></div><div class="qBar"><i style="width:' + pct + '%"></i></div></div>';
 }
 
+function streakHtml(s) {
+  const cur = Number(s.current) || 0;
+  const filled = ((cur - 1) % 7) + 1;
+  let dots = "";
+  for (let i = 0; i < 7; i++) dots += '<i class="' + (i < filled ? "on" : "") + '"></i>';
+  const wins = Number(s.wins) || 0;
+  return '<div class="qStreak"><div class="qFlame">\uD83D\uDD25</div><div class="qStreakText"><b>' + cur +
+    '-day win streak</b><span>Best ' + (Number(s.best) || cur) + " \u00B7 " + wins + (wins === 1 ? " win" : " wins") +
+    '</span></div><div class="qDots">' + dots + "</div></div>";
+}
+
 function renderQuota(box, d) {
   if (!d || !(d.unlimited || (d.canvas && d.art))) { box.hidden = true; return; }
   const u = !!d.unlimited;
   let html = '<div class="qHead">Daily upload limit</div>' +
     quotaRow("Canvas", u ? 0 : d.canvas.used, u ? 1 : d.canvas.limit, u) +
-    quotaRow("Logo / Signature", u ? 0 : d.art.used, u ? 1 : d.art.limit, u);
-  if (!u && Number(d.art.bonus) > 0 && d.art.bonusUntil) {
-    const until = new Date(d.art.bonusUntil);
-    if (!isNaN(until)) {
-      html += '<div class="qBonus">Includes +' + Number(d.art.bonus) + " bonus uploads from Best Logo of the Day, until " +
-        until.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ".</div>";
-    }
+    quotaRow("Logo / Signature", u ? 0 : Math.min(Number(d.art.used) || 0, Number(d.art.limit) || 0), u ? 1 : (Number(d.art.limit) || 0) + (Number(d.art.bonus) || 0), u);
+  if (!u && Number(d.art.bonus) > 0) {
+    html += '<div class="qBonus">Includes ' + Number(d.art.bonus) + " bonus logo uploads from Best Logo of the Day. Bonus uploads never expire until used.</div>";
   }
+  if (d.streak && Number(d.streak.current) > 0) html += streakHtml(d.streak);
   box.innerHTML = html;
   box.hidden = false;
 }
