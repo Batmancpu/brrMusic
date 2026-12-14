@@ -122,7 +122,7 @@ private fun Modifier.glassEdgeOutline(
     inset(contactWidth / 2f) {
         drawOutline(
             outline = shape.createOutline(size, layoutDirection, this),
-            color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.5f),
+            color = Color.Black.copy(alpha = 0.5f),
             style = Stroke(width = contactWidth),
         )
     }
@@ -179,7 +179,7 @@ internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
 @Composable
 fun Modifier.glassEdge(shape: CornerBasedShape): Modifier {
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val side = if (isLight) 0.24f else 0.45f
+    val side = 0.45f
     val mid = if (isLight) 0.09f else 0.10f
     val topShine = if (isLight) 0.60f else 0.32f
     val bottomShine = if (isLight) 0.38f else 0.18f
