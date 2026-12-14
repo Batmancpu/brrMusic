@@ -776,6 +776,15 @@ object Downloads {
             metaMap.entries.sortedByDescending { it.value.dateAddedSeconds ?: 0L }
         }
 
+        // Each check is a separate round trip to the file provider, so a big
+        // library is verified across threads instead of one file at a time.
+        val verified = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        if (limit == Int.MAX_VALUE) {
+            entries.map { it.value.uri }.distinct().parallelStream().forEach { raw ->
+                verified[raw] = DownloadStore.exists(context, raw.toUri())
+            }
+        }
+
         for ((_, meta) in entries) {
             if (result.size >= limit) break
             // A downloaded music video and the catalogue track it resolved to
@@ -783,7 +792,7 @@ object Downloads {
             // materialise that file once, not once per alias.
             if (!seenUris.add(meta.uri)) continue
             val uri = meta.uri.toUri()
-            if (DownloadStore.exists(context, uri)) {
+            if (verified[meta.uri] ?: DownloadStore.exists(context, uri)) {
                 val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
                     ?.path
                     ?.let(::File)

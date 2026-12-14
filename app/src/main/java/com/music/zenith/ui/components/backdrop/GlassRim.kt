@@ -35,7 +35,7 @@ data class GlassRim(
     val litFromTop: Boolean,
     val indicator: Boolean,
 ) {
-    /** Morne's highlightIntensity and the lens's visibility scale both strengths. */
+    /** The highlight intensity and the lens's visibility scale both strengths. */
     fun scaled(factor: Float): GlassRim {
         val f = factor.coerceIn(0f, 1f)
         return copy(shade = shade * f, light = light * f)
