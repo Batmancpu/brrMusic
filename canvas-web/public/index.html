@@ -2807,6 +2807,22 @@ function feedClip(url) {
   return job;
 }
 
+const thumbObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const v = e.target;
+    thumbObserver.unobserve(v);
+    v.preload = "metadata";
+    v.src = v.dataset.src;
+  }
+}, { rootMargin: "200px" });
+
+function lazyThumb(video, url) {
+  video.dataset.src = url + "#t=0.1";
+  video.preload = "none";
+  thumbObserver.observe(video);
+}
+
 const feedObserver = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const v = e.target.querySelector("video");
@@ -3166,12 +3182,11 @@ async function openUser(uid, name) {
       const cell = document.createElement("div");
       cell.className = "cell";
       const video = document.createElement("video");
-      video.src = it.url + "#t=0.1";
       video.muted = true;
       video.playsInline = true;
       video.controls = false;
       video.disablePictureInPicture = true;
-      video.preload = "metadata";
+      lazyThumb(video, it.url);
       cell.appendChild(video);
       cell.onclick = () => openViewer(data.items, idx);
       const del = document.createElement("button");
@@ -3304,12 +3319,11 @@ async function loadMine() {
       const cell = document.createElement("div");
       cell.className = "cell";
       const video = document.createElement("video");
-      video.src = it.url + "#t=0.1";
       video.muted = true;
       video.playsInline = true;
       video.controls = false;
       video.disablePictureInPicture = true;
-      video.preload = "metadata";
+      lazyThumb(video, it.url);
       cell.appendChild(video);
       const itemIndex = data.items.indexOf(it);
       cell.onclick = () => openViewer(data.items, itemIndex);
