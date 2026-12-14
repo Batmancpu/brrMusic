@@ -165,6 +165,12 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // The saved-downloads record is decoded from one large preference, which
+        // grows with the library. It only needs the preferences file, so it is
+        // read beside the inits below and joined before PlaylistSync needs it.
+        val downloadsInit = thread(name = "startup-downloads") {
+            Downloads.init(this)
+        }
         // Opening a SimpleCache scans its folder and database, the heaviest
         // thing left on the main thread at launch. Both caches only need the
         // settings read above, so they open beside the inits below and are
@@ -195,8 +201,8 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // snapshot below is turned back into queue items.
         OriginalVersion.init(this)
         // What's already saved to Downloads, so the song menu can say so
-        // without a media-store query per row.
-        Downloads.init(this)
+        // without a media-store query per row. Opened on its own thread above.
+        downloadsInit.join()
         // After both of the things a check reads: the setting and the record.
         PlaylistSync.init(this)
         // The device's own listening record. Opened here rather than in
