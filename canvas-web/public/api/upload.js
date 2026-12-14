@@ -8,6 +8,7 @@ const SUPABASE_URL = "https://ljckgisqhlypvszlckvf.supabase.co";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 const DAILY_LIMIT = 3;
 const ART_DAILY_LIMIT = 5;
+const ART_BONUS_MAX = 5;
 const MAX_BYTES = 3 * 1024 * 1024;
 const tokenCache = { value: "", exp: 0 };
 
@@ -120,6 +121,23 @@ async function recentUploads(uid, type) {
     }
   }
   return active;
+}
+
+async function activeBonus(uid) {
+  try {
+    const token = await googleToken();
+    const res = await fetch(FS + "/bonusUploads/" + encodeURIComponent(uid), {
+      headers: { Authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return 0;
+    const f = (await res.json()).fields || {};
+    const exp = f.expiresAt && f.expiresAt.timestampValue ? Date.parse(f.expiresAt.timestampValue) : 0;
+    const amount = f.amount && f.amount.integerValue ? parseInt(f.amount.integerValue, 10) : 0;
+    return exp > Date.now() && amount > 0 ? Math.min(amount, ART_BONUS_MAX) : 0;
+  } catch (error) {
+    return 0;
+  }
 }
 
 async function urlTaken(coll, url) {
@@ -619,7 +637,7 @@ async function notifyArtwork(docId, item) {
   } catch (error) {}
 }
 
-async function artworkAction(body, session, used, res, role) {
+async function artworkAction(body, session, used, res, role, limit) {
   const kind = body.kind;
 
   if (body.action === "ticket") {
@@ -639,7 +657,7 @@ async function artworkAction(body, session, used, res, role) {
     });
     if (!r.ok) throw new Error("supabase sign " + r.status);
     const data = await r.json();
-    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: ART_DAILY_LIMIT - used });
+    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: limit - used });
     return;
   }
 
@@ -706,7 +724,7 @@ async function artworkAction(body, session, used, res, role) {
     if (!logged.ok) throw new Error("firestore log " + logged.status);
     if (role !== "admin") {
       const loggedDoc = await logged.json();
-      if ((await recentUploads(session.uid, "art")) > ART_DAILY_LIMIT) {
+      if ((await recentUploads(session.uid, "art")) > limit) {
         try {
           await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
             method: "DELETE",
@@ -714,7 +732,7 @@ async function artworkAction(body, session, used, res, role) {
             signal: AbortSignal.timeout(8000)
           });
         } catch (error) {}
-        res.status(429).json({ error: "limit_reached", limit: ART_DAILY_LIMIT });
+        res.status(429).json({ error: "limit_reached", limit });
         return;
       }
     }
@@ -788,7 +806,7 @@ module.exports = async (req, res) => {
       return;
     }
     const isArt = body.kind === "signature" || body.kind === "album";
-    const limit = isArt ? ART_DAILY_LIMIT : DAILY_LIMIT;
+    const limit = isArt ? ART_DAILY_LIMIT + (await activeBonus(session.uid)) : DAILY_LIMIT;
     const used = role === "admin" ? 0 : await recentUploads(session.uid, isArt ? "art" : "canvas");
     if (role !== "admin" && used >= limit) {
       res.status(429).json({ error: "limit_reached", limit });
@@ -796,7 +814,7 @@ module.exports = async (req, res) => {
     }
 
     if (body.kind === "signature" || body.kind === "album") {
-      await artworkAction(body, session, used, res, role);
+      await artworkAction(body, session, used, res, role, limit);
       return;
     }
 

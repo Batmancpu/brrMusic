@@ -610,7 +610,7 @@
         <div class="gRule"><i>2</i><div><b>Paste the song info</b><span>Copy the song info in the app, then tap Paste Song Info from App. The preview loads from Apple Music.</span></div></div>
         <div class="gRule"><i>3</i><div><b>Choose and adjust your image</b><span>Select your image, then fine-tune it until it looks right in the app preview.</span></div></div>
         <div class="gRule"><i>4</i><div><b>Check and post</b><span>Make sure every requirement line is green, then tap Post.</span></div></div>
-        <div class="gRule"><i>5</i><div><b>Wait for approval</b><span>An admin reviews every upload. Members can post up to 5 images per day.</span></div></div>
+        <div class="gRule"><i>5</i><div><b>Wait for approval</b><span>An admin reviews every upload. Members can post up to 5 images per day. The Best Logo of the Day winner gets +5 uploads for 24 hours.</span></div></div>
       </div>
 
       <div class="guideSec">What you can adjust</div>
@@ -2140,7 +2140,7 @@ async function sendArtwork() {
     show("mine");
   } catch (error) {
     const known = {
-      limit_reached: "Daily upload limit reached (5 per day).",
+      limit_reached: "Daily upload limit reached.",
       not_member: "Your account is not a member of the Zenith group.",
       login_required: "Sign in with Telegram first.",
       spec_invalid: "Image size does not match the requirements.",

@@ -187,6 +187,7 @@ async function handle(cb) {
   }
   const approve = m[1] === "ok";
   const id = m[3];
+  const bestKeyboard = [[{ text: "\uD83C\uDFC6 Best of the Day", callback_data: "bd:" + id }]];
   const coll = m[2] ? "artworks" : "canvases";
   const token = await googleToken();
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
@@ -200,14 +201,14 @@ async function handle(cb) {
   const current = doc.fields && doc.fields.status ? doc.fields.status.stringValue : "";
   const by = [cb.from.first_name, cb.from.username ? "@" + cb.from.username : ""].filter(Boolean).join(" ");
   const original = String(msg.caption !== undefined ? msg.caption : msg.text || "");
-  const edit = (suffix) => {
-    const body = { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } };
+  const edit = (suffix, keyboard) => {
+    const body = { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: keyboard || [] } };
     if (msg.caption !== undefined) return tg("editMessageCaption", Object.assign(body, { caption: original + "\n\n" + suffix, caption_entities: msg.caption_entities }));
     return tg("editMessageText", Object.assign(body, { text: original + "\n\n" + suffix, entities: msg.entities }));
   };
   if (current !== "pending") {
     await answer("Already processed.");
-    await edit("Status: " + current);
+    await edit("Status: " + current, current === "approved" && coll === "artworks" ? bestKeyboard : []);
     return;
   }
   const patch = await fetch(
@@ -234,7 +235,118 @@ async function handle(cb) {
     }).catch(() => {});
   }
   await answer(approve ? "Canvas approved." : "Canvas rejected.");
-  await edit((approve ? "\u2705 Approved by " : "\u274C Rejected by ") + by);
+  await edit((approve ? "\u2705 Approved by " : "\u274C Rejected by ") + by, approve && coll === "artworks" ? bestKeyboard : []);
+}
+
+function dayKey() {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function esc(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function handleBest(cb) {
+  const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
+  const m = /^bd:([A-Za-z0-9]{10,40})$/.exec(String(cb.data || ""));
+  const msg = cb.message;
+  if (!m || !msg || !msg.chat || String(msg.chat.id) !== String(process.env.TELEGRAM_CHAT_ID)) {
+    await answer("Invalid action.");
+    return;
+  }
+  if (!(await isChatAdmin(cb.from.id))) {
+    await answer("Only group admins can do this.");
+    return;
+  }
+  const id = m[1];
+  const token = await googleToken();
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  const found = await fetch(FS + "/artworks/" + id, { headers, signal: AbortSignal.timeout(8000) });
+  if (found.status === 404) {
+    await answer("Logo not found.");
+    return;
+  }
+  if (!found.ok) throw new Error("firestore get " + found.status);
+  const f = (await found.json()).fields || {};
+  const uid = f.uid && f.uid.stringValue ? f.uid.stringValue : "";
+  if (!f.status || f.status.stringValue !== "approved") {
+    await answer("Only approved logos can be picked.");
+    return;
+  }
+  if (!/^\d{1,20}$/.test(uid)) {
+    await answer("Uploader not found.");
+    return;
+  }
+  if (f.bestOfDay) {
+    await answer("This logo already won.");
+    return;
+  }
+  const day = dayKey();
+  const by = displayName(cb.from);
+  const now = Date.now();
+  const lock = await fetch(FS + "/bestOfDay?documentId=" + day, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      fields: {
+        artworkId: { stringValue: id },
+        uid: { stringValue: uid },
+        by: { stringValue: by.slice(0, 100) },
+        at: { timestampValue: new Date(now).toISOString() }
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (lock.status === 409) {
+    await answer("Today's winner is already chosen.");
+    return;
+  }
+  if (!lock.ok) throw new Error("firestore lock " + lock.status);
+  try {
+    const bonus = await fetch(FS + "/bonusUploads/" + uid, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        fields: {
+          amount: { integerValue: "5" },
+          expiresAt: { timestampValue: new Date(now + 24 * 60 * 60 * 1000).toISOString() },
+          artworkId: { stringValue: id },
+          day: { stringValue: day }
+        }
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!bonus.ok) throw new Error("firestore bonus " + bonus.status);
+  } catch (error) {
+    await fetch(FS + "/bestOfDay/" + day, { method: "DELETE", headers, signal: AbortSignal.timeout(8000) }).catch(() => {});
+    throw error;
+  }
+  await fetch(FS + "/artworks/" + id + "?updateMask.fieldPaths=bestOfDay&currentDocument.exists=true", {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify({ fields: { bestOfDay: { stringValue: day } } }),
+    signal: AbortSignal.timeout(8000)
+  }).catch(() => {});
+  await answer("Best of the Day awarded.");
+  const uname = String(f.uname && f.uname.stringValue ? f.uname.stringValue : "user").slice(0, 60);
+  const artist = String(f.artist && f.artist.stringValue ? f.artist.stringValue : "-").slice(0, 120);
+  try {
+    await tg("sendMessage", {
+      chat_id: msg.chat.id,
+      parse_mode: "HTML",
+      text: "\uD83C\uDFC6 <b>Best Logo of the Day</b>\n\n" +
+        '<a href="tg://user?id=' + uid + '">' + esc(uname) + "</a> wins with <code>" + esc(artist) +
+        "</code> and gets +5 uploads for the next 24 hours.\n\nCongratulations!",
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true }
+    });
+  } catch (error) {}
+  try {
+    const original = String(msg.caption !== undefined ? msg.caption : msg.text || "");
+    const suffix = "\uD83C\uDFC6 Best of the Day (" + by + ")";
+    const body = { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } };
+    if (msg.caption !== undefined) await tg("editMessageCaption", Object.assign(body, { caption: original + "\n\n" + suffix, caption_entities: msg.caption_entities }));
+    else await tg("editMessageText", Object.assign(body, { text: original + "\n\n" + suffix, entities: msg.entities }));
+  } catch (error) {}
 }
 
 async function isChatAdmin(userId) {
@@ -322,6 +434,7 @@ module.exports = async (req, res) => {
       const data = String(cb.data || "");
       if (/^mt:(on|off)$/.test(data)) await handleMaintenance(cb);
       else if (/^l[gx]:/.test(data)) await handleLogin(cb);
+      else if (/^bd:/.test(data)) await handleBest(cb);
       else await handle(cb);
     } catch (error) {
       try {
