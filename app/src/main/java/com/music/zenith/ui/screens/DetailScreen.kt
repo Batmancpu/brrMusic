@@ -2750,13 +2750,13 @@ private fun CircleIconButton(
     iconScale: Float = 0.44f,
     /** Warna ikon; null atau terlalu gelap memakai warna bawaan. */
     tint: Color? = null,
-    /** Aktif (mis. star terpasang): kaca bertint warna utama seperti Mornye (0,45). */
+    /** Aktif (mis. star terpasang): kaca bertint warna utama. */
     active: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
     val primary = MaterialTheme.colorScheme.primary
-    // Mornye: tint putih 0,10 di atas kaca; tombol aktif memakai warna utama 0,45.
+    // Tint putih 0,10 di atas kaca; tombol aktif memakai warna utama 0,45.
     val fill = when {
         active -> primary.copy(alpha = 0.45f)
         glassOn -> Color.White.copy(alpha = 0.10f)
@@ -2788,7 +2788,16 @@ private fun CircleIconButton(
             .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .then(
                 if (glassOn) {
-                    Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.40f), CircleShape)
+                    Modifier.border(
+                        1.dp,
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.60f),
+                            0.3f to Color.Black.copy(alpha = 0.12f),
+                            0.7f to Color.Black.copy(alpha = 0.12f),
+                            1f to Color.Black.copy(alpha = 0.60f),
+                        ),
+                        CircleShape,
+                    )
                 } else {
                     Modifier
                 },
@@ -3356,7 +3365,6 @@ private fun TopReleaseCard(
             // slightly white against the page, and a dark panel reads as a hole.
             .clip(shape)
             .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), shape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), shape)
             .clip(shape)
             .longPressMenuClickable(onClick = openWithCover, onLongClick = onLongPress)
             .padding(
@@ -3419,7 +3427,6 @@ private fun TopReleaseCard(
                     .size(32.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
                     .clickable {
                         haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
                         onToggleSaved()

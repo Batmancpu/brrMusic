@@ -42,7 +42,7 @@ import kotlin.math.sign
 @Composable
 internal fun Modifier.glassJelly(
     pressScale: Float = GLASS_JELLY_PRESS,
-    /** Bentuk kaca tempat cahaya sentuh dipotong (ala MornyeGlassPress). */
+    /** Bentuk kaca tempat cahaya sentuh dipotong. */
     lightShape: Shape = RoundedCornerShape(percent = 50),
 ): Modifier {
     val reduce by AppSettings.reduceAnimation.collectAsState()
@@ -122,7 +122,7 @@ internal fun Modifier.glassJelly(
         }
         .drawWithContent {
             drawContent()
-            // Cahaya putih lembut di titik sentuh, di dalam bentuk kaca (Mornye: alfa 0,20).
+            // Cahaya putih lembut di titik sentuh, di dalam bentuk kaca.
             val s = press.value.coerceIn(0f, 1f)
             val at = pointer.value
             if (s > 0f && size.width > 0f && size.height > 0f) {
