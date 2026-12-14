@@ -3,7 +3,12 @@ package com.music.zenith.ui.components
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Matrix
+import android.os.Handler
+import android.os.Looper
 import android.view.TextureView
+import android.view.View
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -31,6 +36,84 @@ private fun mixClipName(title: String): String? = when (title.trim().lowercase()
     "new music mix" -> "new_music_mix"
     "heavy rotation mix" -> "heavy_rotation_mix"
     else -> null
+}
+
+/**
+ * Satu ExoPlayer (satu decoder) per klip, dipakai bersama oleh kartu, cover terbang,
+ * dan halaman. Hanya TextureView yang paling akhir terpasang yang menerima frame, dan
+ * video berhenti bila tidak ada yang terlihat. Hanya dipakai dari main thread.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+private object MixClipPlayers {
+    private class Entry(val player: ExoPlayer) {
+        var refs = 0
+        val views = ArrayList<TextureView>()
+        val wanting = HashSet<Any>()
+    }
+
+    private val entries = HashMap<Int, Entry>()
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun acquire(context: Context, resId: Int): ExoPlayer {
+        val entry = entries.getOrPut(resId) {
+            Entry(
+                ExoPlayer.Builder(context.applicationContext).build().apply {
+                    volume = 0f
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    setMediaItem(MediaItem.fromUri(RawResourceDataSource.buildRawResourceUri(resId)))
+                    prepare()
+                },
+            )
+        }
+        entry.refs++
+        return entry.player
+    }
+
+    fun release(resId: Int) {
+        val entry = entries[resId] ?: return
+        entry.refs--
+        if (entry.refs > 0) return
+        // Ditunda sebentar: kartu -> cover terbang -> halaman tidak perlu menyiapkan decoder ulang.
+        handler.postDelayed(
+            {
+                val current = entries[resId]
+                if (current != null && current.refs <= 0) {
+                    current.player.release()
+                    entries.remove(resId)
+                }
+            },
+            1500L,
+        )
+    }
+
+    fun attach(resId: Int, view: TextureView) {
+        val entry = entries[resId] ?: return
+        entry.views.remove(view)
+        entry.views.add(view)
+        entry.player.setVideoTextureView(view)
+        update(entry)
+    }
+
+    fun detach(resId: Int, view: TextureView) {
+        val entry = entries[resId] ?: return
+        val wasTop = entry.views.lastOrNull() === view
+        entry.views.remove(view)
+        if (wasTop) {
+            val next = entry.views.lastOrNull()
+            if (next != null) entry.player.setVideoTextureView(next) else entry.player.clearVideoTextureView(view)
+        }
+        update(entry)
+    }
+
+    fun want(resId: Int, owner: Any, wanted: Boolean) {
+        val entry = entries[resId] ?: return
+        if (wanted) entry.wanting.add(owner) else entry.wanting.remove(owner)
+        update(entry)
+    }
+
+    private fun update(entry: Entry) {
+        entry.player.playWhenReady = entry.wanting.isNotEmpty() && entry.views.isNotEmpty()
+    }
 }
 
 private fun Context.lifecycleOwner(): LifecycleOwner? {
@@ -66,15 +149,11 @@ fun MixLoopVideo(title: String, playing: Boolean, modifier: Modifier): Boolean {
     }
     if (resId == 0) return false
 
-    val player = remember(resId) {
-        ExoPlayer.Builder(context.applicationContext).build().apply {
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            setMediaItem(MediaItem.fromUri(RawResourceDataSource.buildRawResourceUri(resId)))
-            prepare()
-        }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
+    val player = remember(resId) { MixClipPlayers.acquire(context, resId) }
+    DisposableEffect(resId) { onDispose { MixClipPlayers.release(resId) } }
+    val owner = remember { Any() }
+    val screenHeight = context.resources.displayMetrics.heightPixels
+    var onScreen by remember { mutableStateOf(true) }
 
     var started by remember { mutableStateOf(true) }
     DisposableEffect(context) {
@@ -86,22 +165,41 @@ fun MixLoopVideo(title: String, playing: Boolean, modifier: Modifier): Boolean {
         owner?.lifecycle?.addObserver(observer)
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
-    SideEffect { player.playWhenReady = playing && started }
+    val wanted = playing && started && onScreen
+    DisposableEffect(resId, wanted) {
+        MixClipPlayers.want(resId, owner, wanted)
+        onDispose { MixClipPlayers.want(resId, owner, false) }
+    }
 
     key(player) {
         AndroidView(
             factory = { ctx ->
                 TextureView(ctx).also { view ->
-                    player.setVideoTextureView(view)
+                    val sizeListener = object : Player.Listener {
+                        override fun onVideoSizeChanged(videoSize: VideoSize) = fillCrop(view, videoSize)
+                    }
                     view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fillCrop(view, player.videoSize) }
-                    player.addListener(
-                        object : Player.Listener {
-                            override fun onVideoSizeChanged(videoSize: VideoSize) = fillCrop(view, videoSize)
+                    view.addOnAttachStateChangeListener(
+                        object : View.OnAttachStateChangeListener {
+                            override fun onViewAttachedToWindow(v: View) {
+                                player.addListener(sizeListener)
+                                MixClipPlayers.attach(resId, view)
+                                fillCrop(view, player.videoSize)
+                            }
+
+                            override fun onViewDetachedFromWindow(v: View) {
+                                player.removeListener(sizeListener)
+                                MixClipPlayers.detach(resId, view)
+                            }
                         },
                     )
                 }
             },
-            modifier = modifier,
+            modifier = modifier.onGloballyPositioned { coords ->
+                val bounds = coords.boundsInWindow()
+                onScreen = coords.isAttached && bounds.width > 0f && bounds.height > 0f &&
+                    bounds.bottom > 0f && bounds.top < screenHeight
+            },
         )
     }
     return true
