@@ -115,6 +115,7 @@ private fun Modifier.glassEdgeOutline(
 ): Modifier = drawWithContent {
     drawContent()
     val contactWidth = GLASS_CONTACT_WIDTH.toPx()
+    if (size.width <= contactWidth || size.height <= contactWidth) return@drawWithContent
     inset(contactWidth / 2f) {
         drawOutline(
             outline = shape.createOutline(size, layoutDirection, this),
@@ -122,8 +123,9 @@ private fun Modifier.glassEdgeOutline(
             style = Stroke(width = contactWidth),
         )
     }
-    if (illuminated && intensity > 0f) {
-        inset(GLASS_RING_INSET.toPx()) {
+    val ringInset = GLASS_RING_INSET.toPx()
+    if (illuminated && intensity > 0f && size.width > ringInset * 2f && size.height > ringInset * 2f) {
+        inset(ringInset) {
             drawOutline(
                 outline = shape.createOutline(size, layoutDirection, this),
                 brush = Brush.verticalGradient(
