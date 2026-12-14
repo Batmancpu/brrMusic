@@ -3126,24 +3126,30 @@ private fun SectionHeading(
                 top = 10.dp,
                 bottom = 8.dp,
             ),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = palette.onBackground,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (onShowAll != null) {
+        Row(
+            modifier = Modifier.then(
+                if (onShowAll != null) Modifier.clickable(onClick = onShowAll) else Modifier,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = stringResource(R.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.accent,
-                modifier = Modifier
-                    .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = palette.onBackground,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (onShowAll != null) {
+                Icon(
+                    imageVector = ZenithIcons.ChevronRightBold,
+                    contentDescription = stringResource(R.string.show_all),
+                    tint = palette.onBackground.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .padding(start = 4.dp, top = 4.dp)
+                        .size(22.dp),
+                )
+            }
         }
     }
 }

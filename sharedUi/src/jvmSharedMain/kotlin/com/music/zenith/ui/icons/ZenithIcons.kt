@@ -634,6 +634,55 @@ object ZenithIcons {
         }.build()
     }
 
+    /** Apple Music's chevron for a heading that opens a full list: heavier than [ChevronRight]. */
+    val ChevronRightBold: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_chevron_right_bold",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 3.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9f, 5.5f)
+                lineTo(15.5f, 12f)
+                lineTo(9f, 18.5f)
+            }
+        }.build()
+    }
+
+    /**
+     * Apple Music's download mark: a filled disc with a down arrow cut out of
+     * it, so whatever is behind shows through the arrow.
+     */
+    val DownloadedCircle: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_downloaded_circle",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(2f, 12f)
+                arcToRelative(10f, 10f, 0f, true, true, 20f, 0f)
+                arcToRelative(10f, 10f, 0f, true, true, -20f, 0f)
+                close()
+                moveTo(11f, 6.6f)
+                lineTo(13f, 6.6f)
+                lineTo(13f, 12.4f)
+                lineTo(15.4f, 10f)
+                lineTo(16.8f, 11.4f)
+                lineTo(12f, 16.2f)
+                lineTo(7.2f, 11.4f)
+                lineTo(8.6f, 10f)
+                lineTo(11f, 12.4f)
+                close()
+            }
+        }.build()
+    }
+
     /** Arrow pointing down into a tray — offline download. */
     val Download: ImageVector by lazy {
         ImageVector.Builder(
