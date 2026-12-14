@@ -664,7 +664,7 @@ private fun LibrarySectionHeader(
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                         modifier = Modifier
                             .padding(start = 4.dp)
-                            .size(20.dp),
+                            .size(24.dp),
                     )
                 }
             }

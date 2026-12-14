@@ -3147,7 +3147,7 @@ private fun SectionHeading(
                     tint = palette.onBackground.copy(alpha = 0.55f),
                     modifier = Modifier
                         .padding(start = 4.dp, top = 4.dp)
-                        .size(22.dp),
+                        .size(26.dp),
                 )
             }
         }
