@@ -2788,16 +2788,7 @@ private fun CircleIconButton(
             .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .then(
                 if (glassOn) {
-                    Modifier.border(
-                        1.dp,
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            0f to Color.Black.copy(alpha = 0.60f),
-                            0.3f to Color.Black.copy(alpha = 0.12f),
-                            0.7f to Color.Black.copy(alpha = 0.12f),
-                            1f to Color.Black.copy(alpha = 0.60f),
-                        ),
-                        CircleShape,
-                    )
+                    Modifier
                 } else {
                     Modifier
                 },

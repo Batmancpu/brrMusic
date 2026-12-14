@@ -172,6 +172,52 @@ internal val GLASS_EDGE_WIDTH = 0.5.dp
 internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
 
 /**
+ * Tepi kaca yang seragam di tema terang dan gelap: garis kontak gelap tipis yang
+ * lebih kuat di sisi kiri dan kanan, dan kilau putih di sisi atas dan bawah.
+ * Di tema terang garis lebih jelas supaya kaca tetap terbaca di halaman putih.
+ */
+@Composable
+fun Modifier.glassEdge(shape: CornerBasedShape): Modifier {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val side = if (isLight) 0.24f else 0.45f
+    val mid = if (isLight) 0.09f else 0.10f
+    val topShine = if (isLight) 0.60f else 0.32f
+    val bottomShine = if (isLight) 0.38f else 0.18f
+    return drawWithContent {
+        drawContent()
+        val contact = 0.5.dp.toPx()
+        if (size.width <= contact * 2f || size.height <= contact * 2f) return@drawWithContent
+        inset(contact / 2f) {
+            drawOutline(
+                outline = shape.createOutline(size, layoutDirection, this),
+                brush = Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = side),
+                    0.28f to Color.Black.copy(alpha = mid),
+                    0.72f to Color.Black.copy(alpha = mid),
+                    1f to Color.Black.copy(alpha = side),
+                ),
+                style = Stroke(width = contact),
+            )
+        }
+        val ring = 0.8.dp.toPx()
+        if (size.width > ring * 2f && size.height > ring * 2f) {
+            inset(ring) {
+                drawOutline(
+                    outline = shape.createOutline(size, layoutDirection, this),
+                    brush = Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = topShine),
+                        0.2f to Color.White.copy(alpha = 0.04f),
+                        0.8f to Color.White.copy(alpha = 0.04f),
+                        1f to Color.White.copy(alpha = bottomShine),
+                    ),
+                    style = Stroke(width = ring),
+                )
+            }
+        }
+    }
+}
+
+/**
  * Hairline untuk bar non-glass (navbar, mini player, pil atas).
  * Di tema terang tepi putih tidak terlihat di atas halaman putih, jadi
  * dipakai garis gelap tipis; di tema gelap tetap [GLASS_EDGE_COLOR].
@@ -271,7 +317,7 @@ fun Modifier.lightweightLiquidGlass(
         )
         .then(
             if (useGlass) {
-                Modifier.glassRimOrEdge(shape, isLightTheme, custom.rim)
+                Modifier.glassRimOrEdge(shape, isLightTheme, custom.rim).glassEdge(shape)
             } else {
                 Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
             },
@@ -292,7 +338,7 @@ fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
     if (!LocalLiquidGlassEnabled.current || !isGlassSupported()) return this
     val custom by AppSettings.glassCustom.collectAsStateWithLifecycle()
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return glassRimOrEdge(shape, isLightTheme, custom.rim)
+    return glassRimOrEdge(shape, isLightTheme, custom.rim).glassEdge(shape)
 }
 
 /**
@@ -415,5 +461,5 @@ fun Modifier.liquidGlass(
         backdropScale = resolution,
         rim = rimBlock,
     )
-    return if (packageRim) glass else glass.glassEdgeOutline(shape, isLightTheme, custom.rim, illuminated = !useLens)
+    return if (packageRim) glass.glassEdge(shape) else glass.glassEdgeOutline(shape, isLightTheme, custom.rim, illuminated = !useLens)
 }

@@ -674,17 +674,8 @@ private fun artworkPageSurface(
         // tanpa cincin hairline penuh.
         .then(
             if (useLiquidGlass) {
-                // Garis kontak gelap tipis, lebih tebal di sisi kiri dan kanan.
-                Modifier.border(
-                    1.dp,
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.50f),
-                        0.3f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f),
-                        0.7f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f),
-                        1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.50f),
-                    ),
-                    shape,
-                )
+                // Tepi kaca sudah digambar oleh liquidGlass.
+                Modifier
             } else {
                 Modifier.border(GLASS_EDGE_WIDTH, navEdgeColor(), shape)
             },
