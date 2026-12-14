@@ -744,6 +744,7 @@ function syncTabs() {
 
 function refreshRole() {
   syncTabs();
+  syncAdminSearch();
   if (!session()) {
     isAdmin = false;
     try { localStorage.removeItem(ADMIN_HINT); } catch (e) {}
@@ -754,18 +755,18 @@ function refreshRole() {
   api("mine", { action: "role" }).then((d) => {
     const next = !!(d && d.admin);
     try { localStorage.setItem(ADMIN_HINT, next ? "1" : "0"); } catch (e) {}
-    if (next !== isAdmin) {
-      isAdmin = next;
-      syncTabs();
-      syncAdminSearch();
-      $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
-      if (feedLoaded) renderFeed();
-      if (next && !userNav && current !== "browse" && !document.body.classList.contains("review")) {
-        show("browse", true);
-        history.replaceState({ zc: "browse" }, "");
-      } else if (!next && current === "browse") {
-        show("upload", true);
-      }
+    const changed = next !== isAdmin;
+    isAdmin = next;
+    syncTabs();
+    syncAdminSearch();
+    $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
+    if (!changed) return;
+    if (feedLoaded) renderFeed();
+    if (next && !userNav && current !== "browse" && !document.body.classList.contains("review")) {
+      show("browse", true);
+      history.replaceState({ zc: "browse" }, "");
+    } else if (!next && current === "browse") {
+      show("upload", true);
     }
   }).catch(() => {});
 }
