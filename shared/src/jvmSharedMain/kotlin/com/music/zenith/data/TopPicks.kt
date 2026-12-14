@@ -69,6 +69,8 @@ object TopPicks {
         val genres: List<String> = emptyList(),
         /** The songs played most, all time, best first. */
         val topSongs: List<Song> = emptyList(),
+        /** The songs played most over the last month, best first. */
+        val monthSongs: List<Song> = emptyList(),
     )
 
     suspend fun build(
@@ -119,7 +121,8 @@ object TopPicks {
             }
             artists.getOrNull(2)?.let { andSimilar(it, photos) }?.let(::add)
             discoveryStation(mixes, artists, history)?.let(::add)
-            madeForYouMix(mixes, history, local)?.let(::add)
+            newMusicMix(mixes, artists)?.let(::add)
+            heavyRotationMix(local)?.let(::add)
         }.shuffled().let { shuffled ->
             // Slot 2 always carries real artwork: the New Release Mix's cover
             // first, then an artist card; the rest keep their random order.
@@ -128,14 +131,12 @@ object TopPicks {
             if (withArt == null) shuffled else listOf(withArt) + shuffled.filter { it !== withArt }
         }
         val all = listOfNotNull(lead) + rest
-        // Made for You Mix (New Music Mix dll) selalu di posisi 2 atau 3.
-        val mix = all.firstOrNull { it.kind == TopPickKind.MADE_FOR_YOU_MIX }
-        if (mix == null || all.size < 2) {
-            all
-        } else {
-            val without = all.filter { it !== mix }
-            without.toMutableList().also { it.add(Random.nextInt(1, 3).coerceAtMost(without.size), mix) }
-        }
+        // New Music Mix lalu Heavy Rotation Mix selalu tepat setelah kartu pembuka.
+        val madeMixes = all
+            .filter { it.kind == TopPickKind.MADE_FOR_YOU_MIX }
+            .sortedBy { it.title != NEW_MUSIC_MIX }
+        val others = all.filter { it.kind != TopPickKind.MADE_FOR_YOU_MIX }
+        others.take(1) + madeMixes + others.drop(1)
     }
 
 
@@ -365,6 +366,67 @@ object TopPicks {
             },
         )
         return candidates.randomOrNull()
+    }
+
+    private const val NEW_MUSIC_MIX = "New Music Mix"
+    private const val HEAVY_ROTATION_MIX = "Heavy Rotation Mix"
+
+    private fun mixSubtitle(songs: List<Song>): String =
+        songs.map { it.artist }.filter { it.isNotBlank() }.distinct().take(3).joinToString(", ")
+
+    /**
+     * New Music Mix: the newest release of each top artist, their tracks taken
+     * in turn so no single record fills the start of the list. When those pages
+     * hold too few tracks it falls back to YouTube's own New Release Mix.
+     */
+    private suspend fun newMusicMix(mixes: Map<Mix, ShelfItem>, artists: List<ArtistCard>): TopPick? = coroutineScope {
+        val releases = artists.mapNotNull { artist ->
+            artist.page.sections
+                .mapNotNull { shelf -> shelf.items.firstOrNull()?.takeIf { it.browseId?.startsWith("MPRE") == true } }
+                .maxByOrNull { yearOf(it.subtitle) }
+        }
+        val tracks = releases.map { release ->
+            async { YtMusicRepository.browseSongs(release.browseId!!).getOrNull()?.songs.orEmpty() }
+        }.awaitAll()
+        val longest = tracks.maxOfOrNull { it.size } ?: 0
+        val picked = (0 until longest)
+            .flatMap { index -> tracks.mapNotNull { it.getOrNull(index) } }
+            .filter { it.videoId.isNotBlank() }
+            .distinctBy { it.videoId }
+            .take(30)
+        if (picked.size >= 3) {
+            return@coroutineScope TopPick(
+                kind = TopPickKind.MADE_FOR_YOU_MIX,
+                title = NEW_MUSIC_MIX,
+                subtitle = mixSubtitle(picked),
+                songs = picked.map { TopPickSong(it.videoId, it.title, it.artist, it.thumbnailUrl) },
+            )
+        }
+        mixes[Mix.NEW_RELEASE]?.let { mix ->
+            mix.watchTarget()?.let { watch ->
+                TopPick(
+                    kind = TopPickKind.MADE_FOR_YOU_MIX,
+                    title = NEW_MUSIC_MIX,
+                    subtitle = mix.subtitle,
+                    watch = watch,
+                )
+            }
+        }
+    }
+
+    /** Heavy Rotation Mix: what the listener played most over the last month, best first. */
+    private fun heavyRotationMix(local: LocalTaste): TopPick? {
+        val picked = local.monthSongs.ifEmpty { local.topSongs }
+            .filter { it.videoId.isNotBlank() }
+            .distinctBy { it.videoId }
+            .take(30)
+        if (picked.size < 3) return null
+        return TopPick(
+            kind = TopPickKind.MADE_FOR_YOU_MIX,
+            title = HEAVY_ROTATION_MIX,
+            subtitle = mixSubtitle(picked),
+            songs = picked.map { TopPickSong(it.videoId, it.title, it.artist, it.thumbnailUrl) },
+        )
     }
 
     private fun moodPick(now: LocalDateTime, local: LocalTaste): TopPick =

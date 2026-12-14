@@ -2204,6 +2204,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return TopPicks.LocalTaste(
             artists = month.artists.take(10).map { ArtistRef(name = it.title, browseId = it.browseId) },
             songs = month.songs.take(5).map { it.song },
+            monthSongs = month.songs.take(30).map { it.song },
             genres = month.genres.take(3).map { it.title },
             topSongs = runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }
                 .getOrNull()?.songs.orEmpty().take(30).map { it.song },

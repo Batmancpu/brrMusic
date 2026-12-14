@@ -309,6 +309,8 @@ import com.music.zenith.ui.player.LocalQueueInfoPopover
 import com.motion.lyrics.MotionLyricLine
 import com.motion.lyrics.toMotionWords
 import com.music.zenith.ui.screens.LocalMixCoverBackground
+import com.music.zenith.ui.screens.LocalMixVideoBackground
+import com.music.zenith.ui.components.MixLoopVideo
 import com.music.zenith.ui.components.OrganicFluidBackground
 import com.music.zenith.ui.screens.MostPlayedArt
 import com.music.zenith.ui.components.SearchBottomField
@@ -525,6 +527,9 @@ class MainActivity : AppCompatActivity() {
                             animationSpeed = if (motion) 2.2f else 0f,
                             seed = seed,
                         )
+                    },
+                    LocalMixVideoBackground provides { title, playing, modifier ->
+                        MixLoopVideo(title, playing, modifier)
                     },
                     LocalAppBackdrop provides appBackdrop,
                     LocalLyricsGlassDisc provides { active -> lyricsGlassDiscSurface(active, lyricsBackdrop) },

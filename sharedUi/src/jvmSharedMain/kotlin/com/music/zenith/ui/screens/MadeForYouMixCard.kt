@@ -33,9 +33,18 @@ import org.jetbrains.compose.resources.stringResource
  * baris di bawahnya ("Chill" / "Mix"), dan satu baris artis di kaki kartu.
  */
 
+/**
+ * Klip video loop untuk sampul sebuah mix: (judul mix, boleh bergerak, modifier),
+ * mengembalikan true bila klip untuk mix itu digambar. Android yang mengisinya.
+ */
+val LocalMixVideoBackground =
+    androidx.compose.runtime.staticCompositionLocalOf<(@Composable (String, Boolean, Modifier) -> Boolean)?> { null }
+
 /** Latar cairan; Android memasok AGSL lewat [LocalMixCoverBackground], lainnya mesh gradient. */
 @Composable
 fun MixFluidArt(title: String, modifier: Modifier = Modifier) {
+    val clip = LocalMixVideoBackground.current
+    if (clip != null && clip(title, LocalArtworkMotion.current, modifier)) return
     val palette = remember(title) { mixContrastPalette(mixPalette(title)) }
     val background = LocalMixCoverBackground.current
     val motion = LocalArtworkMotion.current
@@ -91,6 +100,7 @@ private fun mixDescription(title: String): String {
         "friends" in t -> "Songs to share with friends, tuned to your taste."
         "get up" in t -> "High-energy tracks to get you moving."
         "favorite" in t -> "The songs you keep coming back to, all in one mix."
+        "heavy rotation" in t -> "The songs you have had on repeat lately."
         "replay" in t -> "Your recent listening, ready to play again."
         else -> "A mix made just for you, from the music you love."
     }
