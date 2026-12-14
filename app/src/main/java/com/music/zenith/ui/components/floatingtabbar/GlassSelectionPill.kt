@@ -60,6 +60,7 @@ import com.music.zenith.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.zenith.ui.components.backdrop.drawBackdrop
 import com.music.zenith.ui.components.backdrop.effects.lens
 import com.music.zenith.ui.components.backdrop.highlight.Highlight
+import com.music.zenith.ui.components.backdrop.highlight.HighlightStyle
 import com.music.zenith.ui.components.backdrop.shadow.InnerShadow
 import com.music.zenith.ui.components.backdrop.shadow.Shadow
 import kotlinx.coroutines.CoroutineScope
@@ -429,9 +430,10 @@ internal fun FlatSelectionPill(
                 }
             },
             highlight = {
-                Highlight.Ambient.copy(
+                Highlight.Default.copy(
                     width = 1.dp,
                     alpha = (REST_RIM_ALPHA * ind.rim).coerceIn(0f, 1f),
+                    style = HighlightStyle.Default(angle = 90f),
                 )
             },
             shadow = null,
@@ -562,9 +564,10 @@ internal fun GlassSelectionPill(
             },
             highlight = {
                 val live = motion.material * rimOf(motion.glassPresence)
-                Highlight.Ambient.copy(
+                Highlight.Default.copy(
                     width = 1.dp,
                     alpha = restBlend((REST_RIM_ALPHA * ind.rim).coerceIn(0f, 1f), live),
+                    style = HighlightStyle.Default(angle = 90f),
                 )
             },
             shadow = {
