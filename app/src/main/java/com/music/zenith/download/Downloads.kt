@@ -761,6 +761,7 @@ object Downloads {
     suspend fun getDownloadedSongs(
         context: Context,
         limit: Int = Int.MAX_VALUE,
+        verify: Boolean = true,
     ): List<Song> = withContext(Dispatchers.IO) {
         val metaMap = _savedMetadata.value
         val result = mutableListOf<Song>()
@@ -779,7 +780,10 @@ object Downloads {
         // Each check is a separate round trip to the file provider, so a big
         // library is verified across threads instead of one file at a time.
         val verified = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-        if (limit == Int.MAX_VALUE) {
+        if (!verify) {
+            // First paint: trust the record, a later verified read corrects it.
+            entries.forEach { verified[it.value.uri] = true }
+        } else if (limit == Int.MAX_VALUE) {
             entries.map { it.value.uri }.distinct().parallelStream().forEach { raw ->
                 verified[raw] = DownloadStore.exists(context, raw.toUri())
             }

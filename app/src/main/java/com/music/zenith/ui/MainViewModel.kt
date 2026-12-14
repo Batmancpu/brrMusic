@@ -3167,12 +3167,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
             OfflinePlaylists.get(browseId)?.let { name = it.title }
-            // The Downloads folder is verified file by file, which is slow for a
-            // big library. The newest tracks go up first and the full read below
-            // replaces them when it finishes.
+            // Verifying the Downloads folder file by file is slow for a big
+            // library. Every track from the record goes up at once, unverified,
+            // and the full read below replaces it when it finishes.
             var quickShown = false
             if (browseId == "local:downloads") {
-                val firstBatch = Downloads.getDownloadedSongs(getApplication<Application>(), limit = 50)
+                val firstBatch = Downloads.getDownloadedSongs(
+                    getApplication<Application>(),
+                    verify = false,
+                )
                 if (firstBatch.isNotEmpty()) {
                     quickShown = true
                     _detailStack.value = _detailStack.value.map {
