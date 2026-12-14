@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const zlib = require("zlib");
 const { guard } = require("./_guard");
-const { isMaintenance } = require("./_maintenance");
+const { isMaintenance, isTestUser } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const SUPABASE_URL = "https://ljckgisqhlypvszlckvf.supabase.co";
@@ -74,7 +74,7 @@ async function isMember(userId) {
   const json = await res.json();
   if (!json.ok) throw new Error("telegram check failed");
   const status = json.result.status;
-  if (status === "creator" || status === "administrator") return "admin";
+  if (status === "creator" || status === "administrator") return (await isTestUser(userId)) ? "member" : "admin";
   const member = status === "member" || (status === "restricted" && json.result.is_member === true);
   return member ? "member" : "";
 }

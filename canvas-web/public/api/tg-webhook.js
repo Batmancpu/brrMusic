@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { getMaintenance, setMaintenance } = require("./_maintenance");
+const { getMaintenance, setMaintenance, isTestUser, setTestUser } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -423,6 +423,27 @@ async function handleMaintenanceCommand(msg) {
   }
 }
 
+async function handleTestUserCommand(msg) {
+  const m = /^\/testuser(?:@\w+)?(?:\s+(on|off))?\s*$/i.exec(String(msg.text || "").trim());
+  if (!m || !msg.from || !msg.chat) return;
+  const extra = msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {};
+  if (!(await isChatAdmin(msg.from.id))) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Only group admins can use this command." }, extra));
+    return;
+  }
+  try {
+    const was = await isTestUser(msg.from.id);
+    const on = m[1] ? m[1].toLowerCase() === "on" : !was;
+    await setTestUser(msg.from.id, on);
+    const text = on
+      ? "\uD83E\uDDEA Test mode: ON\nThe website now treats you as a regular user. Reload the website to apply.\n\nSend /testuser off to get admin access back."
+      : "\uD83E\uDDEA Test mode: OFF\nThe website treats you as admin again. Reload the website to apply.";
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text }, extra));
+  } catch (error) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to update test mode." }, extra));
+  }
+}
+
 async function handleMaintenance(cb) {
   const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
   const m = /^mt:(on|off)$/.exec(String(cb.data || ""));
@@ -461,6 +482,7 @@ module.exports = async (req, res) => {
     try {
       await handleStart(message);
       await handleMaintenanceCommand(message);
+      await handleTestUserCommand(message);
     } catch (error) {}
   }
   const cb = req.body && typeof req.body === "object" ? req.body.callback_query : null;

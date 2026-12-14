@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
-const { isMaintenance } = require("./_maintenance");
+const { isMaintenance, isTestUser } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -65,7 +65,8 @@ async function isAdmin(userId) {
   const json = await res.json();
   if (!json.ok) return false;
   const status = json.result.status;
-  return status === "creator" || status === "administrator";
+  if (status !== "creator" && status !== "administrator") return false;
+  return !(await isTestUser(userId));
 }
 
 function str(field) {
