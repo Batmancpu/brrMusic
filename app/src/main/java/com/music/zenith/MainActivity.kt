@@ -105,6 +105,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -7533,7 +7534,12 @@ private fun FrostedMenuPanel(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = pop().coerceIn(0f, 1f) }
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = .48f)),
+                // Sama dengan scrim IosMenuPopover (menu ⋯): 0,30 di mode gelap, 0,14 di mode terang.
+                .background(
+                    Color.Black.copy(
+                        alpha = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) 0.30f else 0.14f,
+                    ),
+                ),
         )
         Surface(
             color = Color.Transparent,
