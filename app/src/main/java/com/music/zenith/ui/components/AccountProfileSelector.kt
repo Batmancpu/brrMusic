@@ -80,19 +80,6 @@ internal object AccountPopupAnchor {
     /** Window y where the card's top edge should sit; null keeps the top-bar default. */
     @Volatile
     var top: Float? = null
-
-    /**
-     * How far the account card has grown out of the profile button: 0 gone,
-     * 1 fully open. The card writes it every frame; the button and the actions
-     * pill read it at draw time, so they morph with the card instead of on a timer.
-     */
-    val morph = androidx.compose.runtime.mutableFloatStateOf(0f)
-}
-
-/** Seberapa jauh kontrol profil sudah minggir: 0 tampil, 1 hilang. Tuntas saat kartu ~55% tumbuh. */
-internal fun morphAway(open: Float): Float {
-    val t = (open / 0.55f).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
 }
 
 /** Shared compact selector for every visible YouTube account avatar. */
@@ -171,17 +158,6 @@ fun AccountProfileSelector(
     val topPad = anchorTop?.let { with(density) { it.toDp() } }?.coerceAtMost(360.dp) ?: 56.dp
     var cardOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var cardSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
-
-    // Menyiarkan progres tumbuh kartu ke tombol profil supaya ia ikut morph.
-    LaunchedEffect(reduceMotion) {
-        androidx.compose.runtime.snapshotFlow {
-            val open = if (reduceMotion) fade.value else (pop.value - 0.12f) / 0.88f
-            open.coerceIn(0f, 1f)
-        }.collect { AccountPopupAnchor.morph.floatValue = it }
-    }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { AccountPopupAnchor.morph.floatValue = 0f }
-    }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {

@@ -4584,7 +4584,7 @@ private fun ZenithApp(
                     floatingTitleAlpha = {
                         (1f - pageScroll.floatValue / pageTitleFadePx).coerceIn(0f, 1f)
                     },
-                    actionsHidden = showAccountSelector,
+                    actionsHidden = showAccountSelector && !accountSelectorLeaving,
                     actionsCollapsed = searchFilterBarShown,
                     // Judul besar "Search" ada di header halaman selama field kosong
                     // dan belum fokus; judul bar baru naik setelah itu hilang.
@@ -4956,7 +4956,7 @@ private fun ZenithApp(
                                     } else navigator.push(AppRoute.Settings)
                                 },
                                 onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
-                                hidden = showAccountSelector,
+                                hidden = showAccountSelector && !accountSelectorLeaving,
                             )
                         }
                     },

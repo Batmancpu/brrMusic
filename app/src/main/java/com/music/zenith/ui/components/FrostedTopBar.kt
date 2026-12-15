@@ -197,7 +197,12 @@ fun FrostedTopBar(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useFloatingChrome = artworkPageChrome ||
         (LocalLiquidGlassEnabled.current && isGlassSupported())
-    // Pil aksi ikut morph kartu akun (lihat AccountPopupAnchor.morph), bukan timer sendiri.
+    // Hilang seketika saat kartu membuka di atasnya; kembali dengan fade pendek saat kartu pergi.
+    val actionsAlpha by animateFloatAsState(
+        targetValue = if (actionsHidden) 0f else 1f,
+        animationSpec = tween(durationMillis = if (actionsHidden) 70 else 180),
+        label = "topBarActionsAlpha",
+    )
     val actionsCollapse by animateFloatAsState(
         targetValue = if (actionsCollapsed) 1f else 0f,
         animationSpec = spring(
@@ -385,9 +390,8 @@ fun FrostedTopBar(
                             hazeState = backButtonHazeState,
                             modifier = Modifier.graphicsLayer {
                                 val fold = actionsCollapse
-                                val away = if (actionsHidden) morphAway(AccountPopupAnchor.morph.floatValue) else 0f
-                                alpha = (1f - away) * (1f - fold)
-                                val s = (1f - 0.35f * fold) * (1f - 0.22f * away)
+                                alpha = actionsAlpha * (1f - fold)
+                                val s = 1f - 0.35f * fold
                                 scaleX = s
                                 scaleY = s
                                 translationY = -10.dp.toPx() * fold
@@ -751,9 +755,8 @@ fun TopBarAccountButton(
         modifier = modifier
             .graphicsLayer {
                 translationY = translation.value
-                val away = if (hidden) morphAway(AccountPopupAnchor.morph.floatValue) else 0f
-                alpha = 1f - away
-                val touchScale = pressScale * (1f - 0.55f * away)
+                alpha = visibility.value
+                val touchScale = pressScale * popIn.value
                 scaleX = touchScale
                 scaleY = touchScale
             }
