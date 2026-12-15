@@ -502,6 +502,8 @@ fun <T : Any> IosMenuPopover(
     startOffset: Dp = 0.dp,
     morphAlphaRamp: Float? = null,
     compact: Boolean = false,
+    /** Lebar panel; menu kecil seperti popup artis memakai nilai lebih sempit. */
+    menuWidth: Dp = IosMenuWidth,
     content: @Composable (T) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -533,6 +535,7 @@ fun <T : Any> IosMenuPopover(
                 startOffset = startOffset,
                 morphAlphaRamp = morphAlphaRamp,
                 compact = compact,
+                menuWidth = menuWidth,
                 content = content,
             )
         }
@@ -552,6 +555,7 @@ fun <T : Any> IosMenuPopover(
             startOffset = startOffset,
             morphAlphaRamp = morphAlphaRamp,
             compact = compact,
+            menuWidth = menuWidth,
             content = content,
         )
     }
@@ -579,6 +583,8 @@ private fun <T : Any> IosMenuPopoverImpl(
     morphAlphaRamp: Float? = null,
     /** Panel lebih pendek: padding atas-bawah panel dikurangi. */
     compact: Boolean = false,
+    /** Lebar panel. */
+    menuWidth: Dp = IosMenuWidth,
     content: @Composable (T) -> Unit,
 ) {
     var last by remember { mutableStateOf<Pair<T, Rect?>?>(null) }
@@ -749,7 +755,7 @@ private fun <T : Any> IosMenuPopoverImpl(
         val bottom = height - insets.getBottom(this) - 12.dp.roundToPx()
 
         val scrimPlaceable = measurables[0].measure(Constraints.fixed(width, height))
-        val panelWidth = IosMenuWidth.roundToPx().coerceAtMost(width - margin * 2)
+        val panelWidth = menuWidth.roundToPx().coerceAtMost(width - margin * 2)
         val panel = measurables[2].measure(
             Constraints(minWidth = panelWidth, maxWidth = panelWidth, maxHeight = (bottom - top).coerceAtLeast(0)),
         )

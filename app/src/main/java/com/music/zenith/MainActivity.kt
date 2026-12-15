@@ -5872,10 +5872,10 @@ private fun ZenithApp(
                         anchor = artistPopupAnchor,
                         onDismiss = { artistPopup = null },
                         backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
-                        placement = IosMenuPlacement.BelowStart,
-                        dimBackground = false,
+                        placement = IosMenuPlacement.AboveStart,
                         neutralTint = true,
                         compact = true,
+                        menuWidth = 216.dp,
                     ) { target ->
                         IosMenuRow(
                             label = context.getString(R.string.open_artist),
@@ -5917,20 +5917,39 @@ private fun ZenithApp(
                                 }
                             },
                         )
-                        target.song.albumId?.let { albumId ->
+                        // Album dari lookup yang sama dengan menu ⋯: selama id belum ada, barisnya
+                        // tetap tampil dengan animasi loading dan terbuka sendiri begitu id-nya tiba.
+                        val liveSong = playerSong?.takeIf { it.videoId == target.song.videoId } ?: target.song
+                        val liveAlbumId = liveSong.albumId
+                        if (liveAlbumId != null) {
                             IosMenuRow(
                                 label = context.getString(R.string.open_album),
-                                description = target.song.albumName,
+                                description = liveSong.albumName,
                                 icon = SfIcons.Album,
+                                compact = true,
                                 onClick = {
                                     artistPopup = null
                                     dismissPlayer()
                                     viewModel.openDetail(
-                                        albumId,
-                                        target.song.albumName ?: target.song.title,
-                                        target.song.artist,
-                                        target.song.thumbnailUrl,
+                                        liveAlbumId,
+                                        liveSong.albumName ?: liveSong.title,
+                                        liveSong.artist,
+                                        liveSong.thumbnailUrl,
                                         BrowseType.ALBUM,
+                                    )
+                                },
+                            )
+                        } else if (linksLoading) {
+                            IosMenuRow(
+                                label = context.getString(R.string.open_album),
+                                icon = SfIcons.Album,
+                                compact = true,
+                                onClick = null,
+                                trailing = {
+                                    androidx.compose.material3.CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White.copy(alpha = 0.7f),
                                     )
                                 },
                             )
