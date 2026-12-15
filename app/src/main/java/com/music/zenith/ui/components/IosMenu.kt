@@ -162,6 +162,8 @@ fun Modifier.iosMenuPanel(
     frostAlpha: Float? = null,
     /** Menambah rim Liquid Glass app di tepi panel. */
     glassRim: Boolean = true,
+    /** Tint abu-abu netral ala Apple Music (hanya tema gelap dan saat frost aktif). */
+    neutralTint: Boolean = false,
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val blurs = translucent && !reduceDynamicBlur
@@ -172,17 +174,28 @@ fun Modifier.iosMenuPanel(
     val stillMissing = backdrop is SnapshotBackdrop && !backdrop.hasStill
     val backdropFrost = blurs && backdrop != null && isGlassSupported() && !stillMissing
     val hazeFrost = blurs && !backdropFrost && hazeState != null
+    // Tint netral: pelat abu terang semi-transparan di atas frost yang saturasinya
+    // diturunkan. Tanpa frost (blur dikurangi / still belum ada) slab tetap charcoal.
+    val grayTint = neutralTint && colors.dark && fillOverride == null && (backdropFrost || hazeFrost)
+    val frostFill = if (grayTint) NeutralGlassFill else colors.fill
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
-        colors.fill.copy(alpha = frostAlpha ?: if (colors.dark) 0.80f else 0.72f)
+        frostFill.copy(
+            alpha = frostAlpha ?: if (grayTint) 0.50f else if (colors.dark) 0.80f else 0.72f,
+        )
     } else {
         colors.fill
     }
     val shadowed = if (castsShadow) iosMenuShadow() else this
     val surface = if (hazeFrost) {
-        val style = remember(colors, fill) { menuFrost(colors.fill, alpha = fill.alpha) }
+        val style = remember(colors, fill) { menuFrost(frostFill, alpha = fill.alpha) }
         shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
     } else if (backdropFrost) {
-        shadowed.menuBackdropFrost(backdrop, IosMenuShape, fill)
+        shadowed.menuBackdropFrost(
+            backdrop,
+            IosMenuShape,
+            fill,
+            saturation = if (grayTint) NEUTRAL_GLASS_SATURATION else 1.8f,
+        )
     } else {
         shadowed.clip(IosMenuShape).background(fill)
     }
@@ -208,13 +221,18 @@ fun Modifier.iosMenuShadow(shape: Shape = IosMenuShape): Modifier = shadow(
  * [fill] — the panel's own, and the player's drawers' and popups', so the two
  * are one material (see [com.music.zenith.ui.player.PlayerFrost]).
  */
-fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): Modifier = drawBackdrop(
+fun Modifier.menuBackdropFrost(
+    backdrop: Backdrop,
+    shape: Shape,
+    fill: Color,
+    saturation: Float = 1.8f,
+): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
     effects = {
         // iOS menus carry the page's hue through more strongly than the page
         // has it.
-        colorControls(saturation = 1.8f)
+        colorControls(saturation = saturation)
         blur(MENU_BLUR.toPx() * MENU_BACKDROP_SCALE)
     },
     highlight = null,
@@ -226,6 +244,12 @@ fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): M
 )
 
 private val MENU_BLUR = 24.dp
+
+/** Abu-abu netral untuk tint menu ala Apple Music: pelat terang semi-transparan di atas frost. */
+private val NeutralGlassFill = Color(0xFF8E8E93)
+
+/** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan menu cokelat atau biru. */
+private const val NEUTRAL_GLASS_SATURATION = 0.4f
 private const val MENU_BACKDROP_SCALE = 0.25f
 
 /** The longest a menu waits for its frost's still before growing without it. */
@@ -460,6 +484,8 @@ fun <T : Any> IosMenuPopover(
     /** Menambah rim Liquid Glass app di tepi panel. */
     glassRim: Boolean = true,
     frostAlpha: Float? = null,
+    /** Tint abu-abu netral ala Apple Music, bukan tint warna sampul. */
+    neutralTint: Boolean = false,
     /** Shifts an [IosMenuPlacement.AboveStart] panel sideways from the anchor's leading edge; negative is left. */
     startOffset: Dp = 0.dp,
     /** Kecepatan fade-in panel saat morph; null memakai bawaan. Makin kecil makin halus dari tombol. */
@@ -581,6 +607,7 @@ fun <T : Any> IosMenuPopover(
                         castsShadow = false,
                         frostAlpha = frostAlpha,
                         glassRim = glassRim,
+                        neutralTint = neutralTint,
                     )
                     .touchGlow(),
                 propagateMinConstraints = true,

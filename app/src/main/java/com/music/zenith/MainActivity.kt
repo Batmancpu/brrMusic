@@ -5879,6 +5879,7 @@ private fun ZenithApp(
                         anchor = songMenuAnchor,
                         onDismiss = { songActions = null },
                         backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
+                        neutralTint = true,
                     ) { song ->
                         songMenuBody(song)
                     }
