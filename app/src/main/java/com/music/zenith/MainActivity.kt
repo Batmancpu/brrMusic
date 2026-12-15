@@ -722,10 +722,10 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-/** Artis yang baru diketuk di bawah judul player; popup "Open artist" menunggu konfirmasi. */
+/** Artis di bawah judul player yang baru diketuk; popup "Open artist" menunggu konfirmasi. */
 private data class ArtistPopupTarget(val id: String?, val name: String, val song: Song)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ZenithApp(
     darkTheme: Boolean,
