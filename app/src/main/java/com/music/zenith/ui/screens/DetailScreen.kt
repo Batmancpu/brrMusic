@@ -3369,6 +3369,12 @@ private fun TopReleaseCard(
     val coverShape = remember { RoundedCornerShape(TOP_RELEASE_CORNER - TOP_RELEASE_INSET).continuous() }
     val haptics = rememberHaptics()
     val hasButton = onToggleSaved != null && saved != null
+    // Mode terang: kerudung putih tak terlihat di atas halaman terang, jadi dipakai kerudung gelap tipis.
+    val veil = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color.Black.copy(alpha = 0.08f)
+    } else {
+        Color.White.copy(alpha = LIGHT_FILL_ALPHA)
+    }
     val coverToken = remember { Any() }
     val openWithCover = rememberCoverFlightTap(item.browseId, coverToken, onClick)
     Row(
@@ -3380,7 +3386,7 @@ private fun TopReleaseCard(
             // A light veil rather than the dark glass: Apple's containers read
             // slightly white against the page, and a dark panel reads as a hole.
             .clip(shape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), shape)
+            .background(veil, shape)
             .clip(shape)
             .longPressMenuClickable(onClick = openWithCover, onLongClick = onLongPress)
             .padding(
@@ -3442,7 +3448,7 @@ private fun TopReleaseCard(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+                    .background(veil, CircleShape)
                     .clickable {
                         haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
                         onToggleSaved()
