@@ -17,8 +17,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import com.music.zenith.ui.screens.LocalMixCoverBackground
+import com.music.zenith.ui.screens.mixContrastPalette
+import com.music.zenith.ui.screens.mixPalette
+import com.music.zenith.ui.screens.mixSeed
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -33,8 +42,8 @@ import kotlin.math.max
 
 /** Nama berkas raw (res/raw) yang menyimpan klip loop sebuah mix, atau null bila tidak ada. */
 private fun mixClipName(title: String): String? = when (title.trim().lowercase()) {
-    "new music mix" -> "new_music_mix"
-    "heavy rotation mix" -> "heavy_rotation_mix"
+    "new music mix", "new music" -> "new_music_mix"
+    "heavy rotation mix", "heavy rotation" -> "heavy_rotation_mix"
     else -> null
 }
 
@@ -82,7 +91,7 @@ private object MixClipPlayers {
                     entries.remove(resId)
                 }
             },
-            1500L,
+            8000L,
         )
     }
 
@@ -171,12 +180,33 @@ fun MixLoopVideo(title: String, playing: Boolean, modifier: Modifier): Boolean {
         onDispose { MixClipPlayers.want(resId, owner, false) }
     }
 
+    // TextureView bening sampai klip merender frame pertama. Latar cairan statis
+    // di bawahnya mengisi jeda itu, lalu klip di-fade masuk.
+    var firstFrame by remember(resId) { mutableStateOf(false) }
+    LaunchedEffect(resId) {
+        kotlinx.coroutines.delay(2500)
+        firstFrame = true
+    }
+    val videoAlpha by animateFloatAsState(
+        targetValue = if (firstFrame) 1f else 0f,
+        animationSpec = tween(300),
+        label = "mixClipFade",
+    )
+    Box(modifier) {
+    val cover = LocalMixCoverBackground.current
+    if (cover != null) {
+        val palette = remember(title) { mixContrastPalette(mixPalette(title)) }
+        cover(palette, false, mixSeed(title), Modifier.matchParentSize())
+    }
     key(player) {
         AndroidView(
             factory = { ctx ->
                 TextureView(ctx).also { view ->
                     val sizeListener = object : Player.Listener {
                         override fun onVideoSizeChanged(videoSize: VideoSize) = fillCrop(view, videoSize)
+                        override fun onRenderedFirstFrame() {
+                            firstFrame = true
+                        }
                     }
                     view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fillCrop(view, player.videoSize) }
                     view.addOnAttachStateChangeListener(
@@ -195,12 +225,13 @@ fun MixLoopVideo(title: String, playing: Boolean, modifier: Modifier): Boolean {
                     )
                 }
             },
-            modifier = modifier.onGloballyPositioned { coords ->
+            modifier = Modifier.matchParentSize().alpha(videoAlpha).onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
                 onScreen = coords.isAttached && bounds.width > 0f && bounds.height > 0f &&
                     bounds.bottom > 0f && bounds.top < screenHeight
             },
         )
+    }
     }
     return true
 }
