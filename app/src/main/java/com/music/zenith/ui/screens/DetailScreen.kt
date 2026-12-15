@@ -2770,33 +2770,6 @@ private fun CircleIconButton(
             .then(if (enabled) Modifier.glassJelly() else Modifier)
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
-            .then(
-                if (glassOn) {
-                    // shadow() bawaan tembus ke fill 0,10 yang hampir bening dan tampak
-                    // sebagai segi delapan di dalam tombol; bayangan digambar hanya di luar lingkaran.
-                    Modifier.drawBehind {
-                        val r = this.size.minDimension / 2f
-                        val soft = 6.dp.toPx()
-                        val hole = androidx.compose.ui.graphics.Path().apply {
-                            addOval(androidx.compose.ui.geometry.Rect(center = center, radius = r))
-                        }
-                        clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    (r / (r + soft)) to Color.Black.copy(alpha = 0.14f),
-                                    1f to Color.Transparent,
-                                    center = center,
-                                    radius = r + soft,
-                                ),
-                                radius = r + soft,
-                                center = center,
-                            )
-                        }
-                    }
-                } else {
-                    Modifier
-                },
-            )
             .clip(CircleShape)
             .background(fill, CircleShape)
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
