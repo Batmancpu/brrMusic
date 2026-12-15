@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import com.music.zenith.ui.components.GLASS_JELLY_PRESS_WIDE
 import com.music.zenith.ui.components.PageChromeAccent
+import com.music.zenith.ui.theme.legibleOn
 import com.music.zenith.ui.components.PageChromeTint
 import com.music.zenith.ui.components.glassJelly
 import com.music.zenith.ui.components.liquidGlassRim
@@ -600,7 +601,11 @@ fun DetailScreen(
         } else {
             null
         }
-        SideEffect { PageChromeAccent.set(page.browseId, chromeAccentColor) }
+        val pageDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val legibleChromeAccent = remember(chromeAccentColor, palette.wash, pageDark) {
+            chromeAccentColor?.legibleOn(palette.wash, pageDark)
+        }
+        SideEffect { PageChromeAccent.set(page.browseId, legibleChromeAccent) }
 
         // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -868,8 +873,9 @@ fun DetailScreen(
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
-                        playColor = signature?.takeIf { it.framed }?.accent?.let { Color(it) }
-                            ?: appleArt?.keyColor?.let { Color(it) },
+                        playColor = (signature?.takeIf { it.framed }?.accent?.let { Color(it) }
+                            ?: appleArt?.keyColor?.let { Color(it) })
+                            ?.legibleOn(palette.wash, pageDark),
                     )
                     }
                 }
