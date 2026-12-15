@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.zenith.ui.components.MENU_FROST_ALPHA
 import com.music.zenith.ui.components.MenuFrostDark
 import com.music.zenith.ui.components.liveMenuFrost
 import com.music.zenith.ui.components.touchGlow
@@ -62,6 +61,14 @@ import dev.chrisbanes.haze.HazeState
 private val POPUP_CORNER = 30.dp
 internal val POPUP_SHAPE = RoundedCornerShape(POPUP_CORNER)
 internal val POPUP_MAX_WIDTH = 420.dp
+
+/**
+ * Tint kaca popup player: warna yang sama dengan tint gelap nav bar Liquid Glass
+ * dengan alpha rendah, sehingga artwork di belakang tembus sebagai warna
+ * dan popup tidak lagi terlihat seperti slab hitam.
+ */
+private val POPUP_GLASS_TINT = Color(0xFF121212)
+private const val POPUP_GLASS_ALPHA = 0.34f
 
 /** The stand-in trigger the card grows out of: the finger's point, as a small square. */
 private val POPUP_ORIGIN_SIZE = 44.dp
@@ -235,9 +242,9 @@ internal fun PlayerPopup(
                     when {
                         reduceDynamicBlur -> Modifier.background(MenuFrostDark)
                         frost != null -> with(frost) {
-                            Modifier.frostPanel(POPUP_SHAPE, MenuFrostDark.copy(alpha = MENU_FROST_ALPHA))
+                            Modifier.frostPanel(POPUP_SHAPE, POPUP_GLASS_TINT.copy(alpha = POPUP_GLASS_ALPHA))
                         }
-                        else -> Modifier.liveMenuFrost(hazeState, MenuFrostDark)
+                        else -> Modifier.liveMenuFrost(hazeState, POPUP_GLASS_TINT, POPUP_GLASS_ALPHA)
                     },
                 )
                 .then(frost?.let { with(it) { Modifier.frostRim(POPUP_SHAPE) } } ?: Modifier)
