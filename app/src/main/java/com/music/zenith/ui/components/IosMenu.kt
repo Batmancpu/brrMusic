@@ -164,6 +164,8 @@ fun Modifier.iosMenuPanel(
     glassRim: Boolean = true,
     /** Tint abu-abu netral ala Apple Music (hanya tema gelap dan saat frost aktif). */
     neutralTint: Boolean = false,
+    /** Tint netral versi gelap pekat untuk tema aplikasi gelap (abu terang dipakai di tema terang). */
+    darkNeutral: Boolean = false,
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val blurs = translucent && !reduceDynamicBlur
@@ -177,10 +179,20 @@ fun Modifier.iosMenuPanel(
     // Tint netral: pelat abu terang semi-transparan di atas frost yang saturasinya
     // diturunkan. Tanpa frost (blur dikurangi / still belum ada) slab tetap charcoal.
     val grayTint = neutralTint && colors.dark && fillOverride == null && (backdropFrost || hazeFrost)
-    val frostFill = if (grayTint) NeutralGlassFill else colors.fill
+    val frostFill = if (grayTint) {
+        if (darkNeutral) NeutralDarkGlassFill else NeutralGlassFill
+    } else {
+        colors.fill
+    }
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
         frostFill.copy(
-            alpha = frostAlpha ?: if (grayTint) 0.50f else if (colors.dark) 0.80f else 0.72f,
+            alpha = frostAlpha ?: if (grayTint) {
+                if (darkNeutral) 0.72f else 0.50f
+            } else if (colors.dark) {
+                0.80f
+            } else {
+                0.72f
+            },
         )
     } else {
         colors.fill
@@ -247,6 +259,9 @@ private val MENU_BLUR = 24.dp
 
 /** Abu-abu netral untuk tint menu ala Apple Music: pelat terang semi-transparan di atas frost. */
 private val NeutralGlassFill = Color(0xFF8E8E93)
+
+/** Versi gelap pekat dari tint netral, dipakai saat tema aplikasi gelap. */
+private val NeutralDarkGlassFill = Color(0xFF1C1C1E)
 
 /** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan menu cokelat atau biru. */
 private const val NEUTRAL_GLASS_SATURATION = 0.4f
@@ -524,6 +539,7 @@ fun <T : Any> IosMenuPopover(
     } else {
         IosMenuPopoverImpl(
             item = item,
+            darkNeutral = true,
             anchor = anchor,
             onDismiss = onDismiss,
             backdrop = backdrop,
@@ -555,6 +571,8 @@ private fun <T : Any> IosMenuPopoverImpl(
     frostAlpha: Float? = null,
     /** Tint abu-abu netral ala Apple Music, bukan tint warna sampul. */
     neutralTint: Boolean = false,
+    /** True bila tema aplikasi gelap: kaca netral dibuat lebih gelap dan pekat. */
+    darkNeutral: Boolean = false,
     /** Shifts an [IosMenuPlacement.AboveStart] panel sideways from the anchor's leading edge; negative is left. */
     startOffset: Dp = 0.dp,
     /** Kecepatan fade-in panel saat morph; null memakai bawaan. Makin kecil makin halus dari tombol. */
@@ -677,6 +695,7 @@ private fun <T : Any> IosMenuPopoverImpl(
                         frostAlpha = frostAlpha,
                         glassRim = glassRim,
                         neutralTint = neutralTint,
+                        darkNeutral = darkNeutral,
                     )
                     .touchGlow(),
                 propagateMinConstraints = true,
