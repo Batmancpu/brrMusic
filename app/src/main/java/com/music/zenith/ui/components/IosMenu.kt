@@ -187,7 +187,7 @@ fun Modifier.iosMenuPanel(
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
         frostFill.copy(
             alpha = frostAlpha ?: if (grayTint) {
-                if (darkNeutral) 0.72f else 0.50f
+                if (darkNeutral) 0.55f else 0.50f
             } else if (colors.dark) {
                 0.80f
             } else {
@@ -260,8 +260,8 @@ private val MENU_BLUR = 24.dp
 /** Abu-abu netral untuk tint menu ala Apple Music: pelat terang semi-transparan di atas frost. */
 private val NeutralGlassFill = Color(0xFF8E8E93)
 
-/** Versi gelap pekat dari tint netral, dipakai saat tema aplikasi gelap. */
-private val NeutralDarkGlassFill = Color(0xFF1C1C1E)
+/** Versi sedikit lebih gelap dari tint netral terang, dipakai saat tema aplikasi gelap. */
+private val NeutralDarkGlassFill = Color(0xFF5C5C61)
 
 /** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan menu cokelat atau biru. */
 private const val NEUTRAL_GLASS_SATURATION = 0.4f

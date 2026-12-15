@@ -87,13 +87,16 @@ const val PLAYER_GLASS_ALPHA = 0.50f
 /** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan panel cokelat atau biru. */
 const val PLAYER_GLASS_SATURATION = 0.4f
 
-/** Pekat slab charcoal untuk drawer dan popup player saat tema aplikasi gelap. */
-const val PLAYER_GLASS_ALPHA_DARK = 0.72f
+/** Tint kaca player saat tema aplikasi gelap: abu-abu sedikit lebih gelap dari versi terang. */
+val PlayerGlassTintDark = Color(0xFF5C5C61)
+
+/** Seberapa pekat [PlayerGlassTintDark] menutupi frost-nya. */
+const val PLAYER_GLASS_ALPHA_DARK = 0.55f
 
 /** Tint kaca player: abu-abu netral di tema terang, charcoal pekat di tema gelap. */
 @Composable
 fun playerGlassTint(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) MenuFrostDark else PlayerGlassTint
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) PlayerGlassTintDark else PlayerGlassTint
 
 /** Alpha tint kaca player sesuai tema aplikasi. */
 @Composable
