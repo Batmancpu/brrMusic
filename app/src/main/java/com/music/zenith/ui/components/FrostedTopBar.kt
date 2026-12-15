@@ -700,8 +700,26 @@ fun TopBarAccountButton(
     modifier: Modifier = Modifier,
 ) {
     val translation = remember { Animatable(0f) }
-    // Morph: ikon mengecil dan larut saat kartu akun tumbuh dari sini, lalu tumbuh
-    // kembali dan muncul saat kartu melipat masuk ke dalamnya (AccountPopupAnchor.morph).
+    // Gone at once as the card opens over it; back with a short fade as the card leaves.
+    val visibility = animateFloatAsState(
+        targetValue = if (hidden) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (hidden) 70 else 160,
+            // Held back until the card has folded down into the button.
+            delayMillis = if (hidden) 0 else 230,
+        ),
+        label = "accountButtonVisibility",
+    )
+    // The button springs back in once the card is gone, with a little bounce.
+    val popIn = remember { Animatable(1f) }
+    LaunchedEffect(hidden) {
+        if (hidden) {
+            popIn.snapTo(0.55f)
+        } else {
+            kotlinx.coroutines.delay(220)
+            popIn.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
+        }
+    }
     val pressSource = remember { MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
