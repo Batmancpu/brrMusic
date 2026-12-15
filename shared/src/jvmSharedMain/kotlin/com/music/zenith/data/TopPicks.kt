@@ -82,7 +82,8 @@ object TopPicks {
         val mixesAsync = async { findMixes(homeShelves) }
 
         val history = historyAsync.await()
-        val ranked = weightedSample(rankArtists(history, local.artists).take(ARTIST_POOL), ARTISTS)
+        val chart = rankArtists(history, local.artists)
+        val ranked = weightedSample(chart.take(ARTIST_POOL), ARTISTS)
         val pages = ranked.map { artist ->
             async { YtMusicRepository.artistLanding(artist.browseId!!).getOrNull() }
         }.awaitAll()
@@ -121,7 +122,7 @@ object TopPicks {
             }
             artists.getOrNull(2)?.let { andSimilar(it, photos) }?.let(::add)
             discoveryStation(mixes, artists, history)?.let(::add)
-            newMusicMix(mixes, artists)?.let(::add)
+            newMusicMix(mixes, artists, chart)?.let(::add)
             heavyRotationMix(local)?.let(::add)
         }.shuffled().let { shuffled ->
             // Slot 2 always carries real artwork: the New Release Mix's cover
@@ -369,6 +370,13 @@ object TopPicks {
     }
 
     private const val NEW_MUSIC_MIX = "New Music Mix"
+
+    /** How many artists' newest releases feed New Music Mix. */
+    private const val NEW_MUSIC_ARTISTS = 24
+    private const val NEW_MUSIC_AT_ONCE = 6
+
+    /** Fewer distinct artists than this and repeats are allowed to fill the mix. */
+    private const val NEW_MUSIC_MIN_TRACKS = 12
     private const val HEAVY_ROTATION_MIX = "Heavy Rotation Mix"
 
     private fun mixSubtitle(songs: List<Song>): String =
@@ -379,21 +387,45 @@ object TopPicks {
      * in turn so no single record fills the start of the list. When those pages
      * hold too few tracks it falls back to YouTube's own New Release Mix.
      */
-    private suspend fun newMusicMix(mixes: Map<Mix, ShelfItem>, artists: List<ArtistCard>): TopPick? = coroutineScope {
-        val releases = artists.mapNotNull { artist ->
-            artist.page.sections
+    private suspend fun newMusicMix(
+        mixes: Map<Mix, ShelfItem>,
+        artists: List<ArtistCard>,
+        chart: List<ArtistRef>,
+    ): TopPick? = coroutineScope {
+        // Like Apple Music, one new song from each of many artists: besides the
+        // cards' own artists, take the next of the chart and the ones fans also play.
+        val known = artists.map { it.browseId }.toSet()
+        val extraIds = (chart.take(ARTIST_POOL).mapNotNull { it.browseId } + artists.flatMap { it.related.values })
+            .distinct()
+            .filter { it !in known }
+            .take((NEW_MUSIC_ARTISTS - artists.size).coerceAtLeast(0))
+        val gate = Semaphore(NEW_MUSIC_AT_ONCE)
+        val extraPages = extraIds.map { id ->
+            async { gate.withPermit { YtMusicRepository.artistLanding(id).getOrNull() } }
+        }.awaitAll().filterNotNull()
+        val pages = (artists.map { it.page } + extraPages)
+            .distinctBy { normalizedArtistName(it.name.orEmpty()) }
+        val releases = pages.mapNotNull { page ->
+            page.sections
                 .mapNotNull { shelf -> shelf.items.firstOrNull()?.takeIf { it.browseId?.startsWith("MPRE") == true } }
                 .maxByOrNull { yearOf(it.subtitle) }
-        }
+        }.distinctBy { it.browseId }
         val tracks = releases.map { release ->
-            async { YtMusicRepository.browseSongs(release.browseId!!).getOrNull()?.songs.orEmpty() }
+            async { gate.withPermit { YtMusicRepository.browseSongs(release.browseId!!).getOrNull()?.songs.orEmpty() } }
         }.awaitAll()
         val longest = tracks.maxOfOrNull { it.size } ?: 0
-        val picked = (0 until longest)
+        val ordered = (0 until longest)
             .flatMap { index -> tracks.mapNotNull { it.getOrNull(index) } }
             .filter { it.videoId.isNotBlank() }
             .distinctBy { it.videoId }
-            .take(30)
+        // One song per artist; repeats only top up a mix that would be too short.
+        val onePerArtist = ordered.distinctBy { normalizedArtistName(it.artist).ifEmpty { it.videoId } }
+        val taken = onePerArtist.map { it.videoId }.toSet()
+        val picked = if (onePerArtist.size >= NEW_MUSIC_MIN_TRACKS) {
+            onePerArtist.take(30)
+        } else {
+            (onePerArtist + ordered.filter { it.videoId !in taken }).take(NEW_MUSIC_MIN_TRACKS)
+        }
         if (picked.size >= 3) {
             return@coroutineScope TopPick(
                 kind = TopPickKind.MADE_FOR_YOU_MIX,
