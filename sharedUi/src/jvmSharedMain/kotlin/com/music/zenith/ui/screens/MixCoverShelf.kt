@@ -174,6 +174,9 @@ private fun MixCoverCard(
 
 /** "Chill Mix" -> ("Chill", "Mix"); "My Mix 1" -> ("My Mix", "1"); lainnya apa adanya. */
 fun splitMixTitle(title: String): Pair<String, String?> {
+    // Apple Music: "New Music" dan "Heavy Rotation" tidak memakai kata "Mix" (juga untuk judul lama yang tersimpan).
+    if (title.trim().equals("New Music Mix", ignoreCase = true)) return "New Music" to null
+    if (title.trim().equals("Heavy Rotation Mix", ignoreCase = true)) return "Heavy Rotation" to null
     val words = title.trim().split(' ').filter { it.isNotEmpty() }
     if (words.size >= 2) {
         val last = words.last()

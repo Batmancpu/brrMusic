@@ -95,7 +95,7 @@ fun mixSeed(title: String): Float {
 fun mixDescription(title: String): String {
     val t = title.lowercase()
     return when {
-        "new music" in t || "new release" in t -> "Fresh releases picked for you, updated often."
+        "new music" in t || "new release" in t -> "Discover new music from artists we think you'll like."
         "chill" in t -> "Laid-back tracks to unwind to, picked from what you love."
         "friends" in t -> "Songs to share with friends, tuned to your taste."
         "get up" in t -> "High-energy tracks to get you moving."
@@ -143,12 +143,13 @@ fun MixCoverOverlay(title: String, subtitle: String, modifier: Modifier = Modifi
             Modifier.align(Alignment.Center).padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Tanpa kata "Mix" (New Music, Heavy Rotation): tiap kata satu baris, seperti Apple Music.
             Text(
-                text = name,
+                text = if (tail == null) name.replace(' ', '\n') else name,
                 color = Color.White,
                 style = style.copy(fontWeight = FontWeight.Bold),
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = if (tail == null) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (tail != null) {

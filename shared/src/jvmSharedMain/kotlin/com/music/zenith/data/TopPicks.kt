@@ -359,7 +359,7 @@ object TopPicks {
                 mix.watchTarget()?.let { watch ->
                     TopPick(
                         kind = TopPickKind.MADE_FOR_YOU_MIX,
-                        title = "New Music Mix",
+                        title = NEW_MUSIC_MIX,
                         subtitle = mix.subtitle,
                         watch = watch,
                     )
@@ -376,8 +376,8 @@ object TopPicks {
     private const val NEW_MUSIC_AT_ONCE = 6
 
     /** Fewer distinct artists than this and repeats are allowed to fill the mix. */
-    private const val NEW_MUSIC_MIN_TRACKS = 12
-    private const val HEAVY_ROTATION_MIX = "Heavy Rotation Mix"
+private const val NEW_MUSIC_MIX = "New Music"
+private const val HEAVY_ROTATION_MIX = "Heavy Rotation"
 
     private fun mixSubtitle(songs: List<Song>): String =
         songs.map { it.artist }.filter { it.isNotBlank() }.distinct().take(3).joinToString(", ")
