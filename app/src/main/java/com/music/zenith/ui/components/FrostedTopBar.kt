@@ -197,12 +197,7 @@ fun FrostedTopBar(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useFloatingChrome = artworkPageChrome ||
         (LocalLiquidGlassEnabled.current && isGlassSupported())
-    // Hilang seketika saat kartu membuka di atasnya; kembali dengan fade pendek saat kartu pergi.
-    val actionsAlpha by animateFloatAsState(
-        targetValue = if (actionsHidden) 0f else 1f,
-        animationSpec = tween(durationMillis = if (actionsHidden) 70 else 180),
-        label = "topBarActionsAlpha",
-    )
+    // Pil aksi ikut morph kartu akun (lihat AccountPopupAnchor.morph), bukan timer sendiri.
     val actionsCollapse by animateFloatAsState(
         targetValue = if (actionsCollapsed) 1f else 0f,
         animationSpec = spring(
@@ -390,8 +385,9 @@ fun FrostedTopBar(
                             hazeState = backButtonHazeState,
                             modifier = Modifier.graphicsLayer {
                                 val fold = actionsCollapse
-                                alpha = actionsAlpha * (1f - fold)
-                                val s = 1f - 0.35f * fold
+                                val away = if (actionsHidden) morphAway(AccountPopupAnchor.morph.floatValue) else 0f
+                                alpha = (1f - away) * (1f - fold)
+                                val s = (1f - 0.35f * fold) * (1f - 0.22f * away)
                                 scaleX = s
                                 scaleY = s
                                 translationY = -10.dp.toPx() * fold
@@ -704,26 +700,8 @@ fun TopBarAccountButton(
     modifier: Modifier = Modifier,
 ) {
     val translation = remember { Animatable(0f) }
-    // Gone at once as the card opens over it; back with a short fade as the card leaves.
-    val visibility = animateFloatAsState(
-        targetValue = if (hidden) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = if (hidden) 70 else 160,
-            // Held back until the card has folded down into the button.
-            delayMillis = if (hidden) 0 else 230,
-        ),
-        label = "accountButtonVisibility",
-    )
-    // The button springs back in once the card is gone, with a little bounce.
-    val popIn = remember { Animatable(1f) }
-    LaunchedEffect(hidden) {
-        if (hidden) {
-            popIn.snapTo(0.55f)
-        } else {
-            kotlinx.coroutines.delay(220)
-            popIn.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
-        }
-    }
+    // Morph: ikon mengecil dan larut saat kartu akun tumbuh dari sini, lalu tumbuh
+    // kembali dan muncul saat kartu melipat masuk ke dalamnya (AccountPopupAnchor.morph).
     val pressSource = remember { MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -755,8 +733,9 @@ fun TopBarAccountButton(
         modifier = modifier
             .graphicsLayer {
                 translationY = translation.value
-                alpha = visibility.value
-                val touchScale = pressScale * popIn.value
+                val away = if (hidden) morphAway(AccountPopupAnchor.morph.floatValue) else 0f
+                alpha = 1f - away
+                val touchScale = pressScale * (1f - 0.55f * away)
                 scaleX = touchScale
                 scaleY = touchScale
             }
