@@ -4,6 +4,7 @@ import android.content.Context
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
+import okio.Path.Companion.toOkioPath
 
 /**
  * The loader artist and album logos are drawn with: the app's own image loader
@@ -30,7 +31,7 @@ object LogoImageLoader {
         SingletonImageLoader.get(context).newBuilder()
             .diskCache {
                 DiskCache.Builder()
-                    .directory(context.noBackupFilesDir.resolve("logo_cache"))
+                    .directory(context.noBackupFilesDir.resolve("logo_cache").toOkioPath())
                     .maxSizeBytes(MAX_BYTES)
                     .build()
             }
