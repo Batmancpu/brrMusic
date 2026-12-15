@@ -2775,7 +2775,7 @@ private fun CircleIconButton(
                     // shadow() bawaan tembus ke fill 0,10 yang hampir bening dan tampak
                     // sebagai segi delapan di dalam tombol; bayangan digambar hanya di luar lingkaran.
                     Modifier.drawBehind {
-                        val r = size.minDimension / 2f
+                        val r = this.size.minDimension / 2f
                         val soft = 6.dp.toPx()
                         val hole = androidx.compose.ui.graphics.Path().apply {
                             addOval(androidx.compose.ui.geometry.Rect(center = center, radius = r))
@@ -2783,10 +2783,8 @@ private fun CircleIconButton(
                         clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        (r / (r + soft)) to Color.Black.copy(alpha = 0.14f),
-                                        1f to Color.Transparent,
-                                    ),
+                                    (r / (r + soft)) to Color.Black.copy(alpha = 0.14f),
+                                    1f to Color.Transparent,
                                     center = center,
                                     radius = r + soft,
                                 ),
