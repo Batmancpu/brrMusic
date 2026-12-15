@@ -7629,7 +7629,9 @@ private fun SongSort.localizedLabel(): String = when (this) {
 private fun String?.isDeviceFolder(): Boolean =
     this != null && startsWith("local:") &&
         !startsWith(Downloads.PLAYLIST_PREFIX) && !startsWith(LocalGroups.PREFIX) &&
-        !startsWith(OfflinePlaylists.PREFIX)
+        !startsWith(OfflinePlaylists.PREFIX) &&
+        // Made for You mixes (`local:mix:`) are release pages, not folders: no tabs.
+        !startsWith("local:mix:")
 
 /**
  * Whether [videoId] is the track playing, and is known to be playing YouTube's

@@ -92,7 +92,7 @@ fun mixSeed(title: String): Float {
 }
 
 /** Deskripsi singkat per jenis mix, dipakai kalau mix tidak punya subtitle (daftar artis). */
-private fun mixDescription(title: String): String {
+fun mixDescription(title: String): String {
     val t = title.lowercase()
     return when {
         "new music" in t || "new release" in t -> "Fresh releases picked for you, updated often."

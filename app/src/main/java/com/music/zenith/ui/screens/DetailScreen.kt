@@ -1677,6 +1677,23 @@ private fun ReleaseHeader(
             }
         }
 
+        // Halaman Made for You Mix: deskripsi di bawah Play dan Shuffle, seperti Apple Music.
+        page.mix?.let { mixTitle ->
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = mixDescription(mixTitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.onBackgroundVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .flightReveal(320, afterFlight = fullBleed)
+                    .lateReveal(160)
+                    .widthIn(max = RELEASE_ACTIONS_MAX_WIDTH)
+                    .fillMaxWidth()
+                    .padding(horizontal = HEADER_GUTTER),
+            )
+        }
+
         // Di luar blok "songs.isNotEmpty()" di atas: playlist yang baru dibuat
         // masih kosong, dan baris Shuffle/Play belum ada, tapi tombol ini harus.
         // Dengan lagu, tombol ini sudah ada di baris aksi (addSongsInRow); pil lebar
@@ -4142,44 +4159,7 @@ private fun MixHero(
                 ),
         )
 
-        // Nama mix di tengah area hero yang terlihat: di bawah bar, di atas blok judul
-        // yang menimpa kaki hero. Muncul setelah cover mendarat.
-        val (mixName, mixTail) = remember(mixTitle) { splitMixTitle(mixTitle) }
-        val mixTitleStyle = MaterialTheme.typography.headlineMedium.copy(
-            fontSize = 38.sp,
-            lineHeight = 40.sp,
-            letterSpacing = (-0.5).sp,
-            shadow = androidx.compose.ui.graphics.Shadow(Color(0x45000000), Offset(0f, 2f), 12f),
-        )
-        Box(
-            Modifier
-                .matchParentSize()
-                .padding(bottom = LIKED_HERO_OVERLAP, start = 24.dp, end = 24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier.flightReveal(delayMs = 0, rise = 0.dp, afterFlight = true),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = mixName,
-                    color = Color.White,
-                    style = mixTitleStyle.copy(fontWeight = FontWeight.Bold),
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (mixTail != null) {
-                    Text(
-                        text = mixTail,
-                        color = Color.White.copy(alpha = 0.92f),
-                        style = mixTitleStyle.copy(fontWeight = FontWeight.Normal),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+        // Judul mix tidak digambar di atas cover; ia ada di blok judul di bawahnya, seperti Apple Music.
     }
 }
 
