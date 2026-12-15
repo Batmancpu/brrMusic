@@ -527,9 +527,14 @@ fun DetailScreen(
         val backoff = listOf(0L, 5_000L, 15_000L, 30_000L)
         for (wait in backoff) {
             if (wait > 0) delay(wait)
-            signature = ArtistSignatureRepository.cached(page.title, base)
-                ?: ArtistSignatureRepository.signatureFor(page.title, base)
-                ?: signature
+            // Tiap halaman dibuka API ditanya sekali, supaya signature yang diganti di web
+            // ikut berganti. Signature dari cache disk sudah tampil sejak frame pertama.
+            val fresh = ArtistSignatureRepository.refresh(page.title, base)
+            if (fresh != null) {
+                signature = fresh.signature
+                return@LaunchedEffect
+            }
+            // API gagal (mis. belum bangun): bila cache sudah tampil, tidak perlu mengulang.
             if (signature != null) return@LaunchedEffect
         }
     }
@@ -714,12 +719,15 @@ fun DetailScreen(
         val backoff = listOf(0L, 5_000L, 15_000L, 30_000L)
         for (wait in backoff) {
             if (wait > 0) delay(wait)
-            albumLogo = AlbumLogoRepository.cached(page.title, credit, albumLogoBase)
-                ?: AlbumLogoRepository.logoFor(page.title, credit, albumLogoBase)
-                ?: albumLogo
-            if (albumLogo != null || AlbumLogoRepository.settled(page.title, credit, albumLogoBase)) {
+            // Tiap halaman dibuka API ditanya sekali, supaya logo yang diganti di web
+            // ikut berganti. Logo dari cache disk sudah tampil sejak frame pertama.
+            val fresh = AlbumLogoRepository.refresh(page.title, credit, albumLogoBase)
+            if (fresh != null) {
+                albumLogo = fresh.logo
                 return@LaunchedEffect
             }
+            // API gagal (mis. belum bangun): bila logo cache sudah tampil, tidak perlu mengulang.
+            if (albumLogo != null) return@LaunchedEffect
         }
     }
 
