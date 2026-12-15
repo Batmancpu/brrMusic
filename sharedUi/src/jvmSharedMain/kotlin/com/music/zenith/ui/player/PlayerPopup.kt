@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.zenith.ui.components.MenuFrostDark
 import com.music.zenith.ui.components.liveMenuFrost
-import com.music.zenith.ui.components.touchGlow
+import com.music.zenith.ui.components.glassGlow
 import com.music.zenith.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 
@@ -286,7 +286,7 @@ internal fun PlayerPopup(
                         }
                     }
                 }
-                .touchGlow()
+                .glassGlow(POPUP_SHAPE)
                 // Taps on the card are the card's, not the scrim's.
                 .clickable(
                     indication = null,

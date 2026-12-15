@@ -99,7 +99,7 @@ internal fun AudioPopupCard(
                     }
                 )
                 .liquidGlassRim(POPUP_CARD_SHAPE)
-                .touchGlow()
+                .glassGlow(POPUP_CARD_SHAPE)
                 // Swallows the tap before it reaches the scrim behind, so
                 // touching the card itself never dismisses it.
                 .clickable(
