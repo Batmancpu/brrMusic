@@ -956,6 +956,8 @@ private fun ZenithApp(
     var artistPopup by remember { mutableStateOf<ArtistPopupTarget?>(null) }
     /** Tempat nama artis itu berada, supaya popup tergantung tepat di atasnya. */
     var artistPopupAnchor by remember { mutableStateOf<Rect?>(null) }
+    /** True saat popup ditutup karena baris dipilih (tanpa animasi menyusut). */
+    var artistPopupInstant by remember { mutableStateOf(false) }
     /**
      * A still of the player for its ⋯ menu to blur — see the player's sheet
      * below. Up here so the tap that opens the menu can ask for it: asked any
@@ -3125,6 +3127,7 @@ private fun ZenithApp(
             onOpenArtist = { id, name ->
                 // Tidak langsung membuka halaman: mengetuk nama memunculkan popup kaca dulu.
                 artistPopupAnchor = MenuAnchor.consume()
+                artistPopupInstant = false
                 artistPopup = ArtistPopupTarget(id, name, song)
                 if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
             },
@@ -5876,6 +5879,7 @@ private fun ZenithApp(
                         neutralTint = true,
                         compact = true,
                         menuWidth = 216.dp,
+                        instantClose = artistPopupInstant,
                     ) { target ->
                         IosMenuRow(
                             label = context.getString(R.string.open_artist),
@@ -5885,6 +5889,7 @@ private fun ZenithApp(
                             onClick = {
                                 val artistId = target.id
                                 val artistName = target.name
+                                artistPopupInstant = true
                                 artistPopup = null
                                 dismissPlayer()
                                 if (artistId != null) {
@@ -5930,6 +5935,7 @@ private fun ZenithApp(
                                 compact = true,
                                 dense = true,
                                 onClick = {
+                                    artistPopupInstant = true
                                     artistPopup = null
                                     dismissPlayer()
                                     viewModel.openDetail(

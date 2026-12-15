@@ -506,6 +506,8 @@ fun <T : Any> IosMenuPopover(
     compact: Boolean = false,
     /** Lebar panel; menu kecil seperti popup artis memakai nilai lebih sempit. */
     menuWidth: Dp = IosMenuWidth,
+    /** True saat menutup karena sebuah baris dipilih: panel hilang seketika, tanpa animasi menyusut. */
+    instantClose: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -538,6 +540,7 @@ fun <T : Any> IosMenuPopover(
                 morphAlphaRamp = morphAlphaRamp,
                 compact = compact,
                 menuWidth = menuWidth,
+                instantClose = instantClose,
                 content = content,
             )
         }
@@ -558,6 +561,7 @@ fun <T : Any> IosMenuPopover(
             morphAlphaRamp = morphAlphaRamp,
             compact = compact,
             menuWidth = menuWidth,
+            instantClose = instantClose,
             content = content,
         )
     }
@@ -587,6 +591,7 @@ private fun <T : Any> IosMenuPopoverImpl(
     compact: Boolean = false,
     /** Lebar panel. */
     menuWidth: Dp = IosMenuWidth,
+    instantClose: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     var last by remember { mutableStateOf<Pair<T, Rect?>?>(null) }
@@ -641,7 +646,9 @@ private fun <T : Any> IosMenuPopoverImpl(
                 },
             )
         } else {
-            if (reduceMotion) {
+            if (instantClose) {
+                progress.snapTo(0f)
+            } else if (reduceMotion) {
                 progress.animateTo(0f, tween(durationMillis = 100, easing = FastOutSlowInEasing))
             } else {
                 progress.animateTo(0f, morphSpec.closeSpring)
