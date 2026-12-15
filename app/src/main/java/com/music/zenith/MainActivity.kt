@@ -5881,6 +5881,7 @@ private fun ZenithApp(
                             label = context.getString(R.string.open_artist),
                             description = target.name,
                             icon = SfIcons.Artist,
+                            dense = true,
                             onClick = {
                                 val artistId = target.id
                                 val artistName = target.name
@@ -5927,6 +5928,7 @@ private fun ZenithApp(
                                 description = liveSong.albumName,
                                 icon = SfIcons.Album,
                                 compact = true,
+                                dense = true,
                                 onClick = {
                                     artistPopup = null
                                     dismissPlayer()
@@ -5944,6 +5946,7 @@ private fun ZenithApp(
                                 label = context.getString(R.string.open_album),
                                 icon = SfIcons.Album,
                                 compact = true,
+                                dense = true,
                                 onClick = null,
                                 trailing = {
                                     androidx.compose.material3.CircularProgressIndicator(

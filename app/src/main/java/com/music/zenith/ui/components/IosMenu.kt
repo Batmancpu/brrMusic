@@ -384,6 +384,8 @@ fun IosMenuRow(
     enabled: Boolean = true,
     /** Baris lebih rapat (tinggi minimum 36dp) untuk menu pendek. */
     compact: Boolean = false,
+    /** Lebih rapat lagi dari [compact] (tinggi minimum 32dp). */
+    dense: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = iosMenuColors()
@@ -411,12 +413,12 @@ fun IosMenuRow(
                     Modifier
                 },
             )
-            .heightIn(min = if (compact) 36.dp else 44.dp)
+            .heightIn(min = if (dense) 32.dp else if (compact) 36.dp else 44.dp)
             .padding(
                 start = 12.dp,
                 end = 14.dp,
-                top = if (compact) 7.dp else 11.dp,
-                bottom = if (compact) 7.dp else 11.dp,
+                top = if (dense) 4.dp else if (compact) 7.dp else 11.dp,
+                bottom = if (dense) 4.dp else if (compact) 7.dp else 11.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
