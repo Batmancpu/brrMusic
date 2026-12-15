@@ -246,42 +246,6 @@ fun SongActionsMenu(
             ) { showingMore = false }
         }
 
-        // Menu player: Upgrade quality dan Convert to video memimpin daftar, paling depan.
-        if (showSleepTimer && !showingMore && (onRollbackToOriginal != null || onUpgradeQuality != null || onToggleAudioVersion != null)) {
-            if (startsGroup()) IosMenuSeparator()
-            (onRollbackToOriginal ?: onUpgradeQuality)?.let {
-                ActionRow(
-                    icon = if (onRollbackToOriginal != null) SfIcons.Revert else SfIcons.Upgrade,
-                    label = stringResource(
-                        if (onRollbackToOriginal != null) {
-                            R.string.revert_to_original
-                        } else {
-                            R.string.upgrade_quality
-                        },
-                    ),
-                    accent = palette.accent,
-                    enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
-                    onClick = it,
-                )
-            }
-            onToggleAudioVersion?.let {
-                ActionRow(
-                    icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
-                    label = stringResource(
-                        when {
-                            audioVersionMissing && isAudioVersion -> R.string.no_video_version
-                            audioVersionMissing -> R.string.no_audio_version
-                            isAudioVersion -> R.string.convert_to_video
-                            else -> R.string.convert_to_audio
-                        },
-                    ),
-                    accent = palette.accent,
-                    enabled = !audioVersionMissing,
-                    onClick = it,
-                )
-            }
-        }
-
         // Leads with the actions it is opened for most, as tiles: the rating
         // — kept up after a tap, so the new state shows in place — and Share.
         if (!showingMore && (canRate || shareAction != null)) {
@@ -439,16 +403,52 @@ fun SongActionsMenu(
 
         if (!showingMore) {
         if (startsGroup()) IosMenuSeparator()
-        // One line each, without the album or artist name: the player already shows both.
-        when (val id = song.albumId) {
-            null -> if (resolvingLinks) {
-                LoadingActionRow(SfIcons.Album, stringResource(R.string.open_album), palette)
+        if (showSleepTimer) {
+            // Di player, album dan artis dibuka lewat popup dari nama di bawah judul lagu;
+            // Upgrade quality dan Convert to video mengisi tempatnya di halaman utama.
+            (onRollbackToOriginal ?: onUpgradeQuality)?.let {
+                ActionRow(
+                    icon = if (onRollbackToOriginal != null) SfIcons.Revert else SfIcons.Upgrade,
+                    label = stringResource(
+                        if (onRollbackToOriginal != null) {
+                            R.string.revert_to_original
+                        } else {
+                            R.string.upgrade_quality
+                        },
+                    ),
+                    accent = palette.accent,
+                    enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
+                    onClick = it,
+                )
             }
-            else -> ActionRow(
-                SfIcons.Album,
-                stringResource(R.string.open_album),
-                accent = palette.accent,
-            ) { onOpenAlbum(id) }
+            onToggleAudioVersion?.let {
+                ActionRow(
+                    icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
+                    label = stringResource(
+                        when {
+                            audioVersionMissing && isAudioVersion -> R.string.no_video_version
+                            audioVersionMissing -> R.string.no_audio_version
+                            isAudioVersion -> R.string.convert_to_video
+                            else -> R.string.convert_to_audio
+                        },
+                    ),
+                    accent = palette.accent,
+                    enabled = !audioVersionMissing,
+                    onClick = it,
+                )
+            }
+        } else {
+            // One line each, without the album or artist name: the player already shows both.
+            when (val id = song.albumId) {
+                null -> if (resolvingLinks) {
+                    LoadingActionRow(SfIcons.Album, stringResource(R.string.open_album), palette)
+                }
+                else -> ActionRow(
+                    SfIcons.Album,
+                    stringResource(R.string.open_album),
+                    accent = palette.accent,
+                ) { onOpenAlbum(id) }
+            }
         }
         // Di player, artis dibuka lewat popup dari nama di bawah judul lagu.
         if (!showSleepTimer) {

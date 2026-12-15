@@ -5872,7 +5872,7 @@ private fun ZenithApp(
                         anchor = artistPopupAnchor,
                         onDismiss = { artistPopup = null },
                         backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
-                        placement = IosMenuPlacement.AboveStart,
+                        placement = IosMenuPlacement.BelowStart,
                         dimBackground = false,
                         neutralTint = true,
                         compact = true,
@@ -5917,6 +5917,24 @@ private fun ZenithApp(
                                 }
                             },
                         )
+                        target.song.albumId?.let { albumId ->
+                            IosMenuRow(
+                                label = context.getString(R.string.open_album),
+                                description = target.song.albumName,
+                                icon = SfIcons.Album,
+                                onClick = {
+                                    artistPopup = null
+                                    dismissPlayer()
+                                    viewModel.openDetail(
+                                        albumId,
+                                        target.song.albumName ?: target.song.title,
+                                        target.song.artist,
+                                        target.song.thumbnailUrl,
+                                        BrowseType.ALBUM,
+                                    )
+                                },
+                            )
+                        }
                     }
                     AddSongsDialog(
                         open = addSongsOpen,
