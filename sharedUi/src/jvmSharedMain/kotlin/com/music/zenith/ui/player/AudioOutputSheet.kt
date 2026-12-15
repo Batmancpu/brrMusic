@@ -122,13 +122,13 @@ internal fun AudioOutputSheet(
         menuJelly = true,
     ) {
         NowPlayingInfo(song = song, artworkUrl = artworkUrl)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(16.dp))
         val volumeInPill = outputs.any { it.isActive }
         // The playing output is the lit pill and carries the volume itself;
         // the rest sit flat beside it.
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             outputs.sortedByDescending { it.isActive }.forEach { device ->
                 if (device.isActive) {
@@ -186,15 +186,7 @@ internal fun AudioOutputSheet(
             VolumeRow(routeKey = outputs)
         }
 
-        Spacer(Modifier.height(12.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .height(0.5.dp)
-                .background(Color.White.copy(alpha = 0.10f)),
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         AudioPipelineRow(onClick = onOpenPipeline)
     }
 }
@@ -214,7 +206,8 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .clip(OUTPUT_CARD_SHAPE)
+            .background(OUTPUT_CARD_FILL)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -222,21 +215,20 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
                 haptics.play(Haptic.Select)
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.GraphicEq,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.55f),
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(14.dp))
+        OutputIconTile(icon = Icons.Rounded.GraphicEq, ink = Color.White)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(Res.string.audio_pipeline),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -260,6 +252,31 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
 /** Dark ink for text and glyphs on the lit (white) pill. */
 private val OUTPUT_INK = Color(0xFF1C1C1E)
 
+/** Bentuk kartu iOS 26 untuk setiap baris: pill besar dengan sudut lembut. */
+private val OUTPUT_CARD_SHAPE = RoundedCornerShape(24.dp)
+
+/** Isi kartu kaca tipis di atas frost popup. */
+private val OUTPUT_CARD_FILL = Color.White.copy(alpha = 0.10f)
+
+/** Ikon di dalam lingkaran kaca kecil, seperti baris Settings iOS 26. */
+@Composable
+private fun OutputIconTile(icon: ImageVector, ink: Color, active: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (active) ink.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = ink.copy(alpha = if (active) 1f else 0.92f),
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
 /** The song that is playing: its cover, title and artist, above the outputs. */
 @Composable
 private fun NowPlayingInfo(song: Song, artworkUrl: String?) {
@@ -271,8 +288,8 @@ private fun NowPlayingInfo(song: Song, artworkUrl: String?) {
     ) {
         Box(
             Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(56.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color.White.copy(alpha = 0.12f)),
         ) {
             AsyncImage(
@@ -287,15 +304,15 @@ private fun NowPlayingInfo(song: Song, artworkUrl: String?) {
             Text(
                 text = song.title,
                 color = Color.White,
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = song.artist,
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.60f),
+                fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -335,8 +352,8 @@ private fun ActiveVolumePill(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(CircleShape)
+            .height(56.dp)
+            .clip(OUTPUT_CARD_SHAPE)
             .onSizeChanged { pillWidth = it.width.toFloat() }
             .pointerInput(system) {
                 detectHorizontalDragGestures(
@@ -464,8 +481,8 @@ private fun OutputItem(
     val fill by animateColorAsState(
         targetValue = when {
             active -> Color.White
-            pressed -> Color.White.copy(alpha = 0.08f)
-            else -> Color.Transparent
+            pressed -> Color.White.copy(alpha = 0.18f)
+            else -> OUTPUT_CARD_FILL
         },
         animationSpec = tween(160),
         label = "outputItemFill",
@@ -475,7 +492,7 @@ private fun OutputItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .clip(OUTPUT_CARD_SHAPE)
             .background(fill)
             .clickable(
                 interactionSource = interaction,
@@ -485,17 +502,12 @@ private fun OutputItem(
                 haptics.play(Haptic.Select)
                 onClick()
             }
-            .heightIn(min = 54.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ink.copy(alpha = if (active) 1f else 0.72f),
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(14.dp))
+        OutputIconTile(icon = icon, ink = ink, active = active)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
