@@ -413,7 +413,7 @@ fun IosMenuRow(
                     Modifier
                 },
             )
-            .heightIn(min = if (dense) 28.dp else if (compact) 36.dp else 44.dp)
+            .heightIn(min = if (dense) 30.dp else if (compact) 36.dp else 44.dp)
             .padding(
                 start = 12.dp,
                 end = 14.dp,
@@ -428,7 +428,7 @@ fun IosMenuRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = (iconTint ?: foreground).copy(alpha = alpha),
-                    modifier = Modifier.size(if (dense) 19.dp else 21.dp),
+                    modifier = Modifier.size(if (dense) 20.dp else 21.dp),
                 )
             }
         }
@@ -438,8 +438,8 @@ fun IosMenuRow(
                 text = label,
                 color = foreground.copy(alpha = alpha),
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = if (dense) 15.sp else 17.sp,
-                    lineHeight = if (dense) 19.sp else 21.sp,
+                    fontSize = if (dense) 16.sp else 17.sp,
+                    lineHeight = if (dense) 20.sp else 21.sp,
                     letterSpacing = (-0.3).sp,
                 ),
                 maxLines = 2,
@@ -449,8 +449,8 @@ fun IosMenuRow(
                 Text(
                     text = description,
                     color = colors.secondaryLabel.copy(alpha = colors.secondaryLabel.alpha * alpha),
-                    fontSize = if (dense) 12.sp else 14.sp,
-                    lineHeight = if (dense) 15.sp else 17.sp,
+                    fontSize = if (dense) 13.sp else 14.sp,
+                    lineHeight = if (dense) 16.sp else 17.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
