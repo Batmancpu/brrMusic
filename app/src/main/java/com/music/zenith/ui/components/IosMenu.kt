@@ -498,7 +498,7 @@ fun <T : Any> IosMenuPopover(
     dimBackground: Boolean = true,
     glassRim: Boolean = true,
     frostAlpha: Float? = null,
-    neutralTint: Boolean = false,
+    neutralTint: Boolean = true,
     startOffset: Dp = 0.dp,
     morphAlphaRamp: Float? = null,
     compact: Boolean = false,
