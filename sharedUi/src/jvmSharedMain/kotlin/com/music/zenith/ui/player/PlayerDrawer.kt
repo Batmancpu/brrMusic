@@ -59,6 +59,8 @@ import com.music.zenith.ui.components.MenuFrostDark
 import com.music.zenith.ui.components.PLAYER_GLASS_ALPHA
 import com.music.zenith.ui.components.PLAYER_GLASS_SATURATION
 import com.music.zenith.ui.components.PlayerGlassTint
+import com.music.zenith.ui.components.playerGlassAlpha
+import com.music.zenith.ui.components.playerGlassTint
 import com.music.zenith.ui.components.liveMenuFrost
 import com.music.zenith.ui.components.glassGlow
 import com.music.zenith.ui.utils.containSheetGestures
@@ -245,11 +247,11 @@ fun PlayerDrawer(
                         frost != null -> with(frost) {
                             Modifier.frostPanel(
                                 DRAWER_SHAPE,
-                                PlayerGlassTint.copy(alpha = PLAYER_GLASS_ALPHA),
+                                playerGlassTint().copy(alpha = playerGlassAlpha()),
                                 PLAYER_GLASS_SATURATION,
                             )
                         }
-                        else -> Modifier.liveMenuFrost(hazeState, PlayerGlassTint, PLAYER_GLASS_ALPHA)
+                        else -> Modifier.liveMenuFrost(hazeState, playerGlassTint(), playerGlassAlpha())
                     }
                 )
                 .glassGlow(DRAWER_SHAPE)

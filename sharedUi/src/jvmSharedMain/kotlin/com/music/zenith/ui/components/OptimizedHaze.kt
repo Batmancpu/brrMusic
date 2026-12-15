@@ -1,7 +1,10 @@
 package com.music.zenith.ui.components
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeEffectScope
@@ -83,3 +86,16 @@ const val PLAYER_GLASS_ALPHA = 0.50f
 
 /** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan panel cokelat atau biru. */
 const val PLAYER_GLASS_SATURATION = 0.4f
+
+/** Pekat slab charcoal untuk drawer dan popup player saat tema aplikasi gelap. */
+const val PLAYER_GLASS_ALPHA_DARK = 0.72f
+
+/** Tint kaca player: abu-abu netral di tema terang, charcoal pekat di tema gelap. */
+@Composable
+fun playerGlassTint(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) MenuFrostDark else PlayerGlassTint
+
+/** Alpha tint kaca player sesuai tema aplikasi. */
+@Composable
+fun playerGlassAlpha(): Float =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) PLAYER_GLASS_ALPHA_DARK else PLAYER_GLASS_ALPHA

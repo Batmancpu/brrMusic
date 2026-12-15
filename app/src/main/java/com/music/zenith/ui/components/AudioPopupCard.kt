@@ -64,6 +64,8 @@ internal fun AudioPopupCard(
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = LocalPlayerFrost.current
+    val glassTint = playerGlassTint()
+    val glassAlpha = playerGlassAlpha()
     // onDismiss now fires once the exit has played; scrim, Back and Done all
     // go through the same reverse animation.
     val popup = rememberMacOSPopupState(onClosed = onDismiss)
@@ -95,11 +97,11 @@ internal fun AudioPopupCard(
                         frost != null -> with(frost) {
                             Modifier.frostPanel(
                                 POPUP_CARD_SHAPE,
-                                PlayerGlassTint.copy(alpha = PLAYER_GLASS_ALPHA),
+                                glassTint.copy(alpha = glassAlpha),
                                 PLAYER_GLASS_SATURATION,
                             )
                         }
-                        else -> Modifier.liveMenuFrost(hazeState, PlayerGlassTint, PLAYER_GLASS_ALPHA)
+                        else -> Modifier.liveMenuFrost(hazeState, glassTint, glassAlpha)
                     }
                 )
                 .liquidGlassRim(POPUP_CARD_SHAPE, strength = POPUP_RIM_STRENGTH)

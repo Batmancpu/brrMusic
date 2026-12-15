@@ -56,6 +56,8 @@ import com.music.zenith.ui.components.MenuFrostDark
 import com.music.zenith.ui.components.PLAYER_GLASS_ALPHA
 import com.music.zenith.ui.components.PLAYER_GLASS_SATURATION
 import com.music.zenith.ui.components.PlayerGlassTint
+import com.music.zenith.ui.components.playerGlassAlpha
+import com.music.zenith.ui.components.playerGlassTint
 import com.music.zenith.ui.components.liveMenuFrost
 import com.music.zenith.ui.components.glassGlow
 import com.music.zenith.ui.utils.containSheetGestures
@@ -247,11 +249,11 @@ internal fun PlayerPopup(
                         frost != null -> with(frost) {
                             Modifier.frostPanel(
                                 POPUP_SHAPE,
-                                POPUP_GLASS_TINT.copy(alpha = POPUP_GLASS_ALPHA),
+                                playerGlassTint().copy(alpha = playerGlassAlpha()),
                                 PLAYER_GLASS_SATURATION,
                             )
                         }
-                        else -> Modifier.liveMenuFrost(hazeState, POPUP_GLASS_TINT, POPUP_GLASS_ALPHA)
+                        else -> Modifier.liveMenuFrost(hazeState, playerGlassTint(), playerGlassAlpha())
                     },
                 )
                 .then(frost?.let { with(it) { Modifier.frostRim(POPUP_SHAPE) } } ?: Modifier)
