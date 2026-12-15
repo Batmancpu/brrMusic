@@ -33,6 +33,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.music.zenith.ui.components.menuAnchor
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.scaleIn
@@ -1883,6 +1884,8 @@ private fun CreditLine(
                     // The same shape a whole linked row presses with, so a name
                     // answers a finger the way the title above it does.
                     .clip(LinkPressShape)
+                    // Mencatat posisi nama supaya popup "Open artist" tergantung di atasnya.
+                    .menuAnchor()
                     // Tappable even with no channel behind it. YouTube links the
                     // credited artists inconsistently — the same album leaves
                     // one name linked and another not — so a name without an id

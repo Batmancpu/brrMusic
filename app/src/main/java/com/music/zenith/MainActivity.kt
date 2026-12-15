@@ -723,6 +723,9 @@ class MainActivity : AppCompatActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** Artis yang baru diketuk di bawah judul player; popup "Open artist" menunggu konfirmasi. */
+private data class ArtistPopupTarget(val id: String?, val name: String, val song: Song)
+
 @Composable
 private fun ZenithApp(
     darkTheme: Boolean,
@@ -949,6 +952,10 @@ private fun ZenithApp(
     var songMenuOrigin by remember { mutableStateOf<HeldItem?>(null) }
     /** The ⋮ or ⋯ the track menu was opened from, for [IosMenuPopover] to hang off. */
     var songMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    /** Artis di bawah judul player yang baru diketuk: popup "Open artist" muncul dulu. */
+    var artistPopup by remember { mutableStateOf<ArtistPopupTarget?>(null) }
+    /** Tempat nama artis itu berada, supaya popup tergantung tepat di atasnya. */
+    var artistPopupAnchor by remember { mutableStateOf<Rect?>(null) }
     /**
      * A still of the player for its ⋯ menu to blur — see the player's sheet
      * below. Up here so the tap that opens the menu can ask for it: asked any
@@ -3116,36 +3123,10 @@ private fun ZenithApp(
             // No artwork: this track's cover isn't the artist's
             // picture, and the page fills its own in once loaded.
             onOpenArtist = { id, name ->
-                dismissPlayer()
-                if (id != null) {
-                    viewModel.openDetail(
-                        id,
-                        name,
-                        context.getString(R.string.artist),
-                        null,
-                        BrowseType.ARTIST,
-                    )
-                } else {
-                    scope.launch {
-                        val found = YtMusicRepository.findArtistPageId(name).getOrNull()
-                            ?: YtMusicRepository.findArtistPageIdForTrack(name, song).getOrNull()
-                        if (found != null) {
-                            viewModel.openDetail(
-                                found,
-                                name,
-                                context.getString(R.string.artist),
-                                null,
-                                BrowseType.ARTIST,
-                            )
-                        } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.couldnt_find, name),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                }
+                // Tidak langsung membuka halaman: mengetuk nama memunculkan popup kaca dulu.
+                artistPopupAnchor = MenuAnchor.consume()
+                artistPopup = ArtistPopupTarget(id, name, song)
+                if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
             },
             onOpenPlaybackSource = openSource@{
                 val sourceType = displayedSong.playbackSourceType ?: PlaybackSourceType.QUEUE
@@ -5850,7 +5831,8 @@ private fun ZenithApp(
                     .onFailure { addSongsSuggestions = emptyList() }
             }
             val playerMenuUp = (songActions != null && songMenuOrigin == null && (menuFromPlayer || menuFromQueue)) ||
-                addSongsOpen || songInfoTarget != null || addonLeftOutOfDownload != null
+                addSongsOpen || songInfoTarget != null || addonLeftOutOfDownload != null ||
+                artistPopup != null
             LaunchedEffect(playerMenuUp, reduceDynamicBlur) {
                 if (!playerMenuUp || reduceDynamicBlur) {
                     delay(SNAPSHOT_RELEASE_DELAY_MS)
@@ -5883,6 +5865,58 @@ private fun ZenithApp(
                         neutralTint = true,
                     ) { song ->
                         songMenuBody(song)
+                    }
+                    // Popup "Open artist" dari nama artis di bawah judul lagu.
+                    IosMenuPopover(
+                        item = artistPopup,
+                        anchor = artistPopupAnchor,
+                        onDismiss = { artistPopup = null },
+                        backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
+                        placement = IosMenuPlacement.AboveStart,
+                        dimBackground = false,
+                        neutralTint = true,
+                        compact = true,
+                    ) { target ->
+                        IosMenuRow(
+                            label = context.getString(R.string.open_artist),
+                            description = target.name,
+                            icon = SfIcons.Artist,
+                            onClick = {
+                                val artistId = target.id
+                                val artistName = target.name
+                                artistPopup = null
+                                dismissPlayer()
+                                if (artistId != null) {
+                                    viewModel.openDetail(
+                                        artistId,
+                                        artistName,
+                                        context.getString(R.string.artist),
+                                        null,
+                                        BrowseType.ARTIST,
+                                    )
+                                } else {
+                                    scope.launch {
+                                        val found = YtMusicRepository.findArtistPageId(artistName).getOrNull()
+                                            ?: YtMusicRepository.findArtistPageIdForTrack(artistName, target.song).getOrNull()
+                                        if (found != null) {
+                                            viewModel.openDetail(
+                                                found,
+                                                artistName,
+                                                context.getString(R.string.artist),
+                                                null,
+                                                BrowseType.ARTIST,
+                                            )
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.couldnt_find, artistName),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            },
+                        )
                     }
                     AddSongsDialog(
                         open = addSongsOpen,
