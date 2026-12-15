@@ -2498,6 +2498,7 @@ fun SettingsScreen(
                 val loader = SingletonImageLoader.get(context)
                 loader.memoryCache?.clear()
                 loader.diskCache?.clear()
+                com.music.zenith.data.canvas.LogoImageLoader.get(context).diskCache?.clear()
                 Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
             },
         )

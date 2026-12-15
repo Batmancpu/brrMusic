@@ -235,6 +235,7 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
             SingletonImageLoader.get(this).let { loader ->
                 loader.memoryCache?.clear()
                 loader.diskCache?.clear()
+                com.music.zenith.data.canvas.LogoImageLoader.get(this).diskCache?.clear()
             }
         }
         // Initialize LastFM with saved settings if available

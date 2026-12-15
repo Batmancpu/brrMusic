@@ -184,6 +184,7 @@ import com.music.zenith.data.canvas.releaseDateText
 import com.music.zenith.data.canvas.appleCatalogue
 import com.music.zenith.data.canvas.AlbumLogo
 import com.music.zenith.data.canvas.AlbumLogoPaperTransformation
+import com.music.zenith.data.canvas.LogoImageLoader
 import com.music.zenith.data.canvas.AlbumLogoRepository
 import com.music.zenith.data.canvas.ArtistSignature
 import com.music.zenith.data.canvas.ArtistSignatureRepository
@@ -1980,6 +1981,7 @@ private fun ArtistHeader(
             ) {
             AsyncImage(
                 model = request,
+                imageLoader = LogoImageLoader.get(context),
                 contentDescription = page.title,
                 contentScale = ContentScale.Fit,
                 colorFilter = tint,
@@ -2198,6 +2200,7 @@ private fun AlbumTitleLogo(
     }
     AsyncImage(
         model = request,
+        imageLoader = LogoImageLoader.get(context),
         contentDescription = title,
         contentScale = ContentScale.Fit,
         colorFilter = if (isSvg) ColorFilter.tint(tint) else null,
@@ -2929,6 +2932,7 @@ private fun AboutSignature(
     ) {
         AsyncImage(
             model = request,
+            imageLoader = LogoImageLoader.get(context),
             contentDescription = name,
             contentScale = ContentScale.Fit,
             colorFilter = if (isSvg) ColorFilter.tint(Color.White) else null,
