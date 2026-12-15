@@ -177,12 +177,12 @@ internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
  * Di tema terang garis lebih jelas supaya kaca tetap terbaca di halaman putih.
  */
 @Composable
-fun Modifier.glassEdge(shape: CornerBasedShape): Modifier {
+fun Modifier.glassEdge(shape: CornerBasedShape, strength: Float = 1f): Modifier {
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val side = 0.45f
     val mid = if (isLight) 0.09f else 0.10f
-    val topShine = if (isLight) 0.60f else 0.32f
-    val bottomShine = if (isLight) 0.38f else 0.18f
+    val topShine = (if (isLight) 0.60f else 0.32f) * strength
+    val bottomShine = (if (isLight) 0.38f else 0.18f) * strength
     return drawWithContent {
         drawContent()
         val contact = 0.5.dp.toPx()
@@ -334,12 +334,19 @@ fun Modifier.lightweightLiquidGlass(
  * all while Liquid Glass is off or unsupported.
  */
 @Composable
-fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
+fun Modifier.liquidGlassRim(shape: CornerBasedShape, strength: Float = 1f): Modifier {
     if (!LocalLiquidGlassEnabled.current || !isGlassSupported()) return this
     val custom by AppSettings.glassCustom.collectAsStateWithLifecycle()
     val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return glassRimOrEdge(shape, isLightTheme, custom.rim).glassEdge(shape)
+    return glassRimOrEdge(shape, isLightTheme, custom.rim * strength).glassEdge(shape, strength)
 }
+
+/**
+ * How much of the app-wide glass rim a popup card keeps. A popup sits on a
+ * dimmed player, where the rim a button or bar wears at full strength reads as
+ * a bright white outline round the whole card.
+ */
+const val POPUP_RIM_STRENGTH = 0.45f
 
 /**
  * Renders this composable as a liquid glass surface sampling [LocalAppBackdrop]:
