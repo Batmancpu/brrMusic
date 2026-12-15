@@ -679,11 +679,12 @@ private fun QueueModeButton(
     val haptics = rememberHaptics()
     val lastTap = remember { LongArray(1) }
     var bounds by remember { mutableStateOf<Rect?>(null) }
+    val playerTint = LocalPlayerTint.current
     val container by animateColorAsState(
-        targetValue = if (highlighted) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.14f),
+        targetValue = if (highlighted) playerTint.copy(alpha = 0.88f) else playerTint.copy(alpha = 0.14f),
         label = "queueModeFill",
     )
-    val tint = if (highlighted) Color.Black.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.9f)
+    val tint = if (highlighted) Color.Black.copy(alpha = 0.82f) else playerTint.copy(alpha = 0.9f)
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
