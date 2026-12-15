@@ -154,6 +154,7 @@ import com.music.zenith.ui.components.enterReveal
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipPath
 import coil3.compose.LocalPlatformContext
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
@@ -2771,13 +2772,29 @@ private fun CircleIconButton(
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
             .then(
                 if (glassOn) {
-                    Modifier.shadow(
-                        elevation = 3.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.10f),
-                        spotColor = Color.Black.copy(alpha = 0.14f),
-                    )
+                    // shadow() bawaan tembus ke fill 0,10 yang hampir bening dan tampak
+                    // sebagai segi delapan di dalam tombol; bayangan digambar hanya di luar lingkaran.
+                    Modifier.drawBehind {
+                        val r = size.minDimension / 2f
+                        val soft = 6.dp.toPx()
+                        val hole = androidx.compose.ui.graphics.Path().apply {
+                            addOval(androidx.compose.ui.geometry.Rect(center = center, radius = r))
+                        }
+                        clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        (r / (r + soft)) to Color.Black.copy(alpha = 0.14f),
+                                        1f to Color.Transparent,
+                                    ),
+                                    center = center,
+                                    radius = r + soft,
+                                ),
+                                radius = r + soft,
+                                center = center,
+                            )
+                        }
+                    }
                 } else {
                     Modifier
                 },
