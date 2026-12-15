@@ -481,6 +481,75 @@ fun <T : Any> IosMenuPopover(
     hazeState: HazeState? = null,
     placement: IosMenuPlacement = IosMenuPlacement.Auto,
     dimBackground: Boolean = true,
+    glassRim: Boolean = true,
+    frostAlpha: Float? = null,
+    neutralTint: Boolean = false,
+    startOffset: Dp = 0.dp,
+    morphAlphaRamp: Float? = null,
+    compact: Boolean = false,
+    content: @Composable (T) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    // Tint netral ala Apple Music selalu bergaya gelap (teks putih, kaca abu-abu), juga saat
+    // tema aplikasi terang: isi menu memakai skema warna gelap selama panel terbuka.
+    // Catatan: dialog yang dibuka dari menu ini (mis. Song Info) ikut skema gelap itu.
+    if (neutralTint && scheme.background.luminance() >= 0.5f) {
+        MaterialTheme(
+            colorScheme = scheme.copy(
+                background = Color.Black,
+                onBackground = Color.White,
+                surface = Color(0xFF1C1C1E),
+                onSurface = Color.White,
+                surfaceVariant = Color(0xFF2C2C2E),
+                onSurfaceVariant = Color.White.copy(alpha = 0.70f),
+            ),
+        ) {
+            IosMenuPopoverImpl(
+                item = item,
+                anchor = anchor,
+                onDismiss = onDismiss,
+                backdrop = backdrop,
+                hazeState = hazeState,
+                placement = placement,
+                dimBackground = dimBackground,
+                glassRim = glassRim,
+                frostAlpha = frostAlpha,
+                neutralTint = neutralTint,
+                startOffset = startOffset,
+                morphAlphaRamp = morphAlphaRamp,
+                compact = compact,
+                content = content,
+            )
+        }
+    } else {
+        IosMenuPopoverImpl(
+            item = item,
+            anchor = anchor,
+            onDismiss = onDismiss,
+            backdrop = backdrop,
+            hazeState = hazeState,
+            placement = placement,
+            dimBackground = dimBackground,
+            glassRim = glassRim,
+            frostAlpha = frostAlpha,
+            neutralTint = neutralTint,
+            startOffset = startOffset,
+            morphAlphaRamp = morphAlphaRamp,
+            compact = compact,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun <T : Any> IosMenuPopoverImpl(
+    item: T?,
+    anchor: Rect?,
+    onDismiss: () -> Unit,
+    backdrop: Backdrop? = null,
+    hazeState: HazeState? = null,
+    placement: IosMenuPlacement = IosMenuPlacement.Auto,
+    dimBackground: Boolean = true,
     /** Menambah rim Liquid Glass app di tepi panel. */
     glassRim: Boolean = true,
     frostAlpha: Float? = null,

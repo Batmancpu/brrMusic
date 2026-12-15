@@ -93,9 +93,13 @@ internal fun AudioPopupCard(
                     when {
                         reduceDynamicBlur -> Modifier.background(MenuFrostDark)
                         frost != null -> with(frost) {
-                            Modifier.frostPanel(POPUP_CARD_SHAPE, MenuFrostDark.copy(alpha = MENU_FROST_ALPHA))
+                            Modifier.frostPanel(
+                                POPUP_CARD_SHAPE,
+                                PlayerGlassTint.copy(alpha = PLAYER_GLASS_ALPHA),
+                                PLAYER_GLASS_SATURATION,
+                            )
                         }
-                        else -> Modifier.liveMenuFrost(hazeState, MenuFrostDark)
+                        else -> Modifier.liveMenuFrost(hazeState, PlayerGlassTint, PLAYER_GLASS_ALPHA)
                     }
                 )
                 .liquidGlassRim(POPUP_CARD_SHAPE, strength = POPUP_RIM_STRENGTH)

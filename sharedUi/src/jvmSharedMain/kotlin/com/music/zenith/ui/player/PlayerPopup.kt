@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.zenith.ui.components.MenuFrostDark
+import com.music.zenith.ui.components.PLAYER_GLASS_ALPHA
+import com.music.zenith.ui.components.PLAYER_GLASS_SATURATION
+import com.music.zenith.ui.components.PlayerGlassTint
 import com.music.zenith.ui.components.liveMenuFrost
 import com.music.zenith.ui.components.glassGlow
 import com.music.zenith.ui.utils.containSheetGestures
@@ -67,8 +70,8 @@ internal val POPUP_MAX_WIDTH = 420.dp
  * dengan alpha rendah, sehingga artwork di belakang tembus sebagai warna
  * dan popup tidak lagi terlihat seperti slab hitam.
  */
-private val POPUP_GLASS_TINT = Color(0xFF121212)
-private const val POPUP_GLASS_ALPHA = 0.34f
+private val POPUP_GLASS_TINT = PlayerGlassTint
+private const val POPUP_GLASS_ALPHA = PLAYER_GLASS_ALPHA
 
 /** The stand-in trigger the card grows out of: the finger's point, as a small square. */
 private val POPUP_ORIGIN_SIZE = 44.dp
@@ -242,7 +245,11 @@ internal fun PlayerPopup(
                     when {
                         reduceDynamicBlur -> Modifier.background(MenuFrostDark)
                         frost != null -> with(frost) {
-                            Modifier.frostPanel(POPUP_SHAPE, POPUP_GLASS_TINT.copy(alpha = POPUP_GLASS_ALPHA))
+                            Modifier.frostPanel(
+                                POPUP_SHAPE,
+                                POPUP_GLASS_TINT.copy(alpha = POPUP_GLASS_ALPHA),
+                                PLAYER_GLASS_SATURATION,
+                            )
                         }
                         else -> Modifier.liveMenuFrost(hazeState, POPUP_GLASS_TINT, POPUP_GLASS_ALPHA)
                     },

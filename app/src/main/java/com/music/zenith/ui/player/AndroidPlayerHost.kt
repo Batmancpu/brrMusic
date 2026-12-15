@@ -410,6 +410,9 @@ private class BackdropPlayerFrost(private val backdrop: LayerBackdrop) : PlayerF
 
     override fun Modifier.frostPanel(shape: Shape, fill: Color): Modifier = menuBackdropFrost(backdrop, shape, fill)
 
+    override fun Modifier.frostPanel(shape: Shape, fill: Color, saturation: Float): Modifier =
+        menuBackdropFrost(backdrop, shape, fill, saturation)
+
     @Composable
     override fun Modifier.frostRim(shape: Shape): Modifier =
         if (shape is androidx.compose.foundation.shape.CornerBasedShape) {

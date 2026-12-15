@@ -74,3 +74,12 @@ const val MENU_FROST_ALPHA = 0.80f
 
 /** The menu panel's charcoal, and the player's — which is dark whatever the theme. */
 val MenuFrostDark = Color(0xFF1C1C1E)
+
+/** Tint kaca abu-abu netral ala Apple Music untuk drawer dan popup di atas player. */
+val PlayerGlassTint = Color(0xFF8E8E93)
+
+/** Seberapa pekat [PlayerGlassTint] menutupi frost-nya. */
+const val PLAYER_GLASS_ALPHA = 0.50f
+
+/** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan panel cokelat atau biru. */
+const val PLAYER_GLASS_SATURATION = 0.4f
