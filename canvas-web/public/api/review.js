@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
+const { readSession, isAdminUid } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -55,6 +56,11 @@ module.exports = async (req, res) => {
   const id = String((req.query && req.query.id) || "");
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !signed(id, String((req.query && req.query.sig) || ""))) {
     res.status(403).json({ error: "bad_link" });
+    return;
+  }
+  const session = readSession(req);
+  if (!session || !(await isAdminUid(session.uid))) {
+    res.status(403).json({ error: "admin_only" });
     return;
   }
   try {

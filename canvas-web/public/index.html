@@ -3418,13 +3418,18 @@ async function openReview(id, sig) {
   $("artBox").hidden = true;
   let art;
   try {
-    const res = await fetch("/api/review?id=" + encodeURIComponent(id) + "&sig=" + encodeURIComponent(sig));
+    const s = session();
+    const res = await fetch("/api/review?id=" + encodeURIComponent(id) + "&sig=" + encodeURIComponent(sig), {
+      headers: s ? { Authorization: "Bearer " + s.token } : {}
+    });
     art = await res.json();
     if (!res.ok) throw new Error(art.error || "HTTP " + res.status);
   } catch (error) {
     note.textContent = error.message === "not_found"
       ? "This artwork no longer exists."
-      : "Preview could not be loaded: " + error.message;
+      : error.message === "admin_only"
+        ? "Admins only. Sign in with an admin account, then open the link again."
+        : "Preview could not be loaded: " + error.message;
     return;
   }
   kind = art.kind;
