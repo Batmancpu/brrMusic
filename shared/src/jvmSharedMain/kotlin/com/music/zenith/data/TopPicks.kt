@@ -369,15 +369,16 @@ object TopPicks {
         return candidates.randomOrNull()
     }
 
-    private const val NEW_MUSIC_MIX = "New Music Mix"
+    /** Judul mix seperti di Apple Music (tanpa kata "Mix"). */
+    private const val NEW_MUSIC_MIX = "New Music"
+    private const val HEAVY_ROTATION_MIX = "Heavy Rotation"
 
-    /** How many artists' newest releases feed New Music Mix. */
+    /** How many artists' newest releases feed New Music. */
     private const val NEW_MUSIC_ARTISTS = 24
     private const val NEW_MUSIC_AT_ONCE = 6
 
     /** Fewer distinct artists than this and repeats are allowed to fill the mix. */
-private const val NEW_MUSIC_MIX = "New Music"
-private const val HEAVY_ROTATION_MIX = "Heavy Rotation"
+    private const val NEW_MUSIC_MIN_TRACKS = 20
 
     private fun mixSubtitle(songs: List<Song>): String =
         songs.map { it.artist }.filter { it.isNotBlank() }.distinct().take(3).joinToString(", ")
