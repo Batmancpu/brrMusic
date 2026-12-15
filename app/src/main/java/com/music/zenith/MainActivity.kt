@@ -244,6 +244,7 @@ import com.music.zenith.ui.components.macOSPopupMorph
 import com.music.zenith.ui.components.IosMenuPlacement
 import com.music.zenith.ui.components.IosMenuPopover
 import com.music.zenith.ui.components.IosMenuRow
+import com.music.zenith.ui.components.iosMenuPanel
 import com.music.zenith.ui.components.SourceMenuRequest
 import com.music.zenith.ui.components.SongActionsMenu
 import com.music.zenith.ui.components.HeldContextMenu
@@ -7513,14 +7514,50 @@ private fun PopMenuHost(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 /** The scrim and frosted panel both top-bar menus are drawn on. */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun FrostedMenuPanel(
     hazeState: HazeState,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    // Sama seperti IosMenuPopover (menu ⋯): isi menu selalu bergaya gelap
+    // (teks putih, kaca abu-abu), juga saat tema aplikasi terang.
+    val scheme = MaterialTheme.colorScheme
+    if (scheme.background.luminance() >= 0.5f) {
+        MaterialTheme(
+            colorScheme = scheme.copy(
+                background = Color.Black,
+                onBackground = Color.White,
+                surface = Color(0xFF1C1C1E),
+                onSurface = Color.White,
+                surfaceVariant = Color(0xFF2C2C2E),
+                onSurfaceVariant = Color.White.copy(alpha = 0.70f),
+            ),
+        ) {
+            FrostedMenuPanelBody(
+                hazeState = hazeState,
+                onDismiss = onDismiss,
+                darkNeutral = false,
+                content = content,
+            )
+        }
+    } else {
+        FrostedMenuPanelBody(
+            hazeState = hazeState,
+            onDismiss = onDismiss,
+            darkNeutral = true,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun FrostedMenuPanelBody(
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+    darkNeutral: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val shape = MaterialTheme.shapes.extraLarge
     val touch = rememberJellyMenuTouch()
     val pop = LocalMenuPop.current
@@ -7554,17 +7591,13 @@ private fun FrostedMenuPanel(
                 .iosMenuJelly(touch, 1f, 0f)
                 .width(IntrinsicSize.Max)
                 .clip(shape)
-                .then(
-                    if (reduceDynamicBlur) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.thin(MaterialTheme.colorScheme.surface),
-                        )
-                    },
+                .iosMenuPanel(
+                    translucent = true,
+                    hazeState = hazeState,
+                    frostAlpha = 0.55f,
+                    neutralTint = true,
+                    darkNeutral = darkNeutral,
                 )
-                .liquidGlassRim(shape)
                 .clickable(onClick = {}),
         ) {
             JellyMenuBody(touch, content = content)
