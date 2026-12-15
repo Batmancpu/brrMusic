@@ -5878,7 +5878,7 @@ private fun ZenithApp(
                         placement = IosMenuPlacement.AboveStart,
                         neutralTint = true,
                         compact = true,
-                        menuWidth = 216.dp,
+                        menuWidth = 200.dp,
                         instantClose = artistPopupInstant,
                     ) { target ->
                         IosMenuRow(
