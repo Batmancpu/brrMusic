@@ -1988,6 +1988,23 @@ object AppSettings {
     }
 
     /**
+     * Whether the on-disk image cache has to be wiped. Coil keeps the raw bytes
+     * the network served, keyed by URL, and every transformation carries its own
+     * versioned cache key, so a new build does not make them stale: only a bump
+     * of [IMAGE_CACHE_FORMAT] does. Wiping on every update re-downloaded every
+     * cover and artist/album logo after each release.
+     *
+     * A build that has never recorded a format (stored 0) adopts the current one
+     * without wiping: what is on disk was written by the same scheme.
+     */
+    fun consumeImageCacheFormat(): Boolean {
+        val stored = prefs.getInt(KEY_IMAGE_CACHE_FORMAT, 0)
+        if (stored == IMAGE_CACHE_FORMAT) return false
+        prefs.edit().putInt(KEY_IMAGE_CACHE_FORMAT, IMAGE_CACHE_FORMAT).apply()
+        return stored != 0
+    }
+
+    /**
      * A ceiling saved when there was only one applies to both connections.
      * Someone who picked Low to protect a data plan would not thank us for
      * quietly putting Wi-Fi *and* mobile back on High.
@@ -3914,6 +3931,7 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_DOWNLOAD_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
+        KEY_IMAGE_CACHE_FORMAT,
         KEY_ONBOARDING_COMPLETE,
     )
 
@@ -3921,6 +3939,9 @@ object AppSettings {
     const val MAX_CACHE_LIMIT_BYTES = 10L * 1024 * 1024 * 1024
 
     const val DEFAULT_CANVAS_CACHE_LIMIT_BYTES = 256L * 1024 * 1024
+
+    /** Bump only when the bytes Coil keeps on disk would be wrong for a new build; see [consumeImageCacheFormat]. */
+    const val IMAGE_CACHE_FORMAT = 1
     const val MIN_CANVAS_CACHE_LIMIT_BYTES = 128L * 1024 * 1024
     const val MAX_CANVAS_CACHE_LIMIT_BYTES = 5L * 1024 * 1024 * 1024
 
@@ -4169,6 +4190,7 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+    private const val KEY_IMAGE_CACHE_FORMAT = "image_cache_format"
 }
 
 

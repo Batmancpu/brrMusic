@@ -219,17 +219,19 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // suspend call chain that reaches it (a track's canvas lookup) has
         // one to hand — see SpotifyToken's doc for why.
         SpotifyToken.init(this)
-        // A sideloaded update is just a new APK over the old one, so app data —
-        // including whatever the old build left in the image cache — survives
-        // it untouched. Wipe that on the first launch of a higher versionCode so
-        // a format change between builds can't serve stale bytes.
+        // A sideloaded update is just a new APK over the old one, so app data
+        // survives it untouched, the image cache included. Coil keeps the raw
+        // bytes the network served, keyed by URL (transformations carry their own
+        // versioned cache keys), so a new build does not make them stale. Wiping
+        // it on every update re-downloaded every cover and artist/album logo; it
+        // is wiped only when AppSettings.IMAGE_CACHE_FORMAT is bumped.
         //
         // The song cache is deliberately *not* wiped here any more. It is the
         // Cached songs folder and what plays offline, and clearing it on every
         // update is what made the whole folder disappear overnight whenever a
         // new build was installed. A build that really does change its keys or
         // its bytes says so through AudioCache's own cache format instead.
-        if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
+        if (AppSettings.consumeImageCacheFormat()) {
             SingletonImageLoader.get(this).let { loader ->
                 loader.memoryCache?.clear()
                 loader.diskCache?.clear()
@@ -270,13 +272,20 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
             .addInterceptor { chain ->
                 val response = chain.proceed(chain.request())
                 val type = response.header("Content-Type").orEmpty()
+                // Supabase artwork (artist/album logos) is named by a UUID and never
+                // overwritten, so it stays valid for as long as the server says (a
+                // year). Revalidating it after 30 days only buys a 304 per logo.
+                val sent = chain.request()
+                val immutableArt = sent.url.host.endsWith(".supabase.co") &&
+                    sent.url.encodedPath.contains("/storage/v1/object/public/")
+                val maxAgeSeconds = if (immutableArt) 31_536_000 else 2_592_000
                 if (response.isSuccessful && (type.isEmpty() || type.startsWith("image/"))) {
                     response.newBuilder()
                         .removeHeader("Pragma")
                         .removeHeader("Vary")
                         .removeHeader("Expires")
                         .removeHeader("Age")
-                        .header("Cache-Control", "public, max-age=2592000")
+                        .header("Cache-Control", "public, max-age=$maxAgeSeconds")
                         .build()
                 } else {
                     response
