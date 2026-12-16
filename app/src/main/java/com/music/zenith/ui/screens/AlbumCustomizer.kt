@@ -47,6 +47,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -357,17 +365,24 @@ internal fun AlbumCustomizerHost(browseId: String) {
     }
     BackHandler { AlbumCustomizer.cancel(context) }
     var tab by remember { mutableIntStateOf(0) }
+    var hidden by remember { mutableStateOf(false) }
     val panel: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
         val d = AlbumCustomizer.draft
         val shape = RoundedCornerShape(28.dp)
         val jelly = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
         val jellyEnabled = jellyOn()
+        val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+        val progress = animateFloatAsState(
+            targetValue = if (hidden) 0f else 1f,
+            animationSpec = if (reduce) snap() else spring(dampingRatio = 0.85f, stiffness = 380f),
+            label = "customizerMorph",
+        )
+        val circleIcon = rememberVectorPainter(Icons.Rounded.Tune)
         Column(
             Modifier
                 .navigationBarsPadding()
                 .padding(12.dp)
-                .fillMaxWidth()
                 .graphicsLayer {
                     val o = jelly.value
                     val fx = (kotlin.math.abs(o.x) / size.width.coerceAtLeast(1f)).coerceAtMost(0.25f)
@@ -387,7 +402,36 @@ internal fun AlbumCustomizerHost(browseId: String) {
                     },
                 )
                 .clip(shape)
-                .pointerInput(Unit) { detectTapGestures { } }
+                .then(
+                    if (hidden) {
+                        Modifier.clickable { hidden = false }
+                    } else {
+                        Modifier.pointerInput(Unit) { detectTapGestures { } }
+                    },
+                )
+                .drawWithContent {
+                    drawContent()
+                    val alpha = (1f - progress.value).coerceIn(0f, 1f)
+                    val side = 24.dp.toPx()
+                    translate((size.width - side) / 2f, (size.height - side) / 2f) {
+                        with(circleIcon) {
+                            draw(Size(side, side), alpha = alpha, colorFilter = ColorFilter.tint(Color.White))
+                        }
+                    }
+                }
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    val p = progress.value.coerceIn(0f, 1f)
+                    val circle = 56.dp.roundToPx()
+                    val width = circle + ((placeable.width - circle) * p).toInt()
+                    val height = circle + ((placeable.height - circle) * p).toInt()
+                    layout(width, height) {
+                        if (p > 0.02f) {
+                            placeable.placeWithLayer((width - placeable.width) / 2, 0) { this.alpha = p }
+                        }
+                    }
+                }
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             if (jellyEnabled) JellyHandle(jelly)
@@ -439,7 +483,10 @@ internal fun AlbumCustomizerHost(browseId: String) {
                 else -> ColorEditor(d.pageColor) { AlbumCustomizer.draft = AlbumCustomizer.draft.copy(pageColor = it) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { AlbumCustomizer.draft = AlbumCustom() }) { Text("Reset") }
+                Row {
+                    TextButton(onClick = { AlbumCustomizer.draft = AlbumCustom() }) { Text("Reset") }
+                    TextButton(onClick = { hidden = true }) { Text("Hide") }
+                }
                 Row {
                     TextButton(onClick = { AlbumCustomizer.cancel(context) }) { Text("Cancel") }
                     TextButton(onClick = { AlbumCustomizer.save(context) }) { Text("Save") }
