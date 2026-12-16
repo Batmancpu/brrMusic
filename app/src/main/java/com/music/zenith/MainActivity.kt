@@ -764,6 +764,17 @@ private fun ZenithApp(
     // Local backdrop for the Search tab: records the mood grid so the fixed
     // header above it can draw a blurred copy of what scrolls underneath.
     val searchBackdrop = rememberLayerBackdrop()
+    // The nav bar and mini player are drawn outside the page the app backdrop records,
+    // so glass above them (the album customizer) never saw them. They are recorded
+    // here, and only while the customizer is open: a layer clips what a bar paints
+    // past its bounds, such as its shadow.
+    val barsBackdrop = rememberLayerBackdrop()
+    val customizerOpen = com.music.zenith.ui.screens.AlbumCustomizer.panel != null
+    val barsRecord = if (glassSamplesBackdrop && customizerOpen) {
+        Modifier.layerBackdrop(barsBackdrop)
+    } else {
+        Modifier
+    }
     // What folds [GlassNavBar] between its expanded and inline shapes. Held here
     // rather than inside the bar because the page's scroll is what drives it,
     // and the page is a sibling of the bar rather than a child.
@@ -5154,6 +5165,7 @@ private fun ZenithApp(
                         .fillMaxWidth()
                         // Lifts the whole stack, mini player included, above the keyboard.
                         .offset { IntOffset(0, -imeInsets.getBottom(this)) }
+                        .then(barsRecord)
                         .onSizeChanged {
                             floatingBarsHeight.intValue = it.height
                             searchStackHeightPx = it.height
@@ -5274,6 +5286,7 @@ private fun ZenithApp(
                         .align(Alignment.BottomCenter)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                         .fillMaxWidth()
+                        .then(barsRecord)
                         .onSizeChanged { floatingBarsHeight.intValue = it.height },
                 ) {
                     QueueActionNoticeHost(queueNotice)
@@ -6391,7 +6404,14 @@ private fun ZenithApp(
             )
         }
 
-        com.music.zenith.ui.screens.AlbumCustomizer.Overlay()
+        // The customizer's glass reflects the page and the floating bars together.
+        val customizerBackdrop = com.music.zenith.ui.components.backdrop.backdrops.rememberStackedBackdrop(
+            LocalAppBackdrop.current,
+            barsBackdrop,
+        )
+        CompositionLocalProvider(LocalAppBackdrop provides customizerBackdrop) {
+            com.music.zenith.ui.screens.AlbumCustomizer.Overlay()
+        }
 
         // ---- Album / playlist actions ----
         // Opened by holding a card on any tab, or from the release page's own
