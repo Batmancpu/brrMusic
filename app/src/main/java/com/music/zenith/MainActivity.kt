@@ -4416,7 +4416,7 @@ private fun ZenithApp(
                 // off the same way, from the first pixel of scroll rather than
                 // partway through, since the wordmark is the top of its heading.
                 val artistListState = detail
-                    ?.takeIf { isDetailVisible && it.type == BrowseType.ARTIST }
+                    ?.takeIf { isDetailVisible && (it.type == BrowseType.ARTIST || it.type == BrowseType.ALBUM) }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
                 val homeHeadingVisible = route == null && detail == null && selectedTab == TAB_HOME
                 // Search's large heading is up (field empty, unfocused, nothing searched):
