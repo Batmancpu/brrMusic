@@ -1504,7 +1504,13 @@ private fun ReleaseHeader(
         // Ikon tombol samping mengikuti warna logo; null berarti warna bawaan.
         val sideTint = playColor.takeIf { custom?.iconColor != null || (logoColor != null && titleLogo != null) }
         if (custom?.logo != null) {
-            CustomAlbumLogo(browseId = page.browseId, data = custom, title = page.title)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .flightReveal(150, afterFlight = fullBleed),
+            ) {
+                CustomAlbumLogo(browseId = page.browseId, data = custom, title = page.title)
+            }
         } else Box(contentAlignment = Alignment.Center) {
             if (titleLogo != null) {
                 AlbumTitleLogo(
