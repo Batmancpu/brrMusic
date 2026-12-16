@@ -97,6 +97,8 @@ internal data class SavedLogo(
     val scale: Float = 1f,
     val x: Float = 0f,
     val y: Float = 0f,
+    val iconColor: Int? = null,
+    val pageColor: Int? = null,
 )
 
 object AlbumCustomizer {
@@ -200,6 +202,8 @@ object AlbumCustomizer {
                     scale = o.optDouble("scale", 1.0).toFloat(),
                     x = o.optDouble("x", 0.0).toFloat(),
                     y = o.optDouble("y", 0.0).toFloat(),
+                    iconColor = if (o.has("icon")) o.getInt("icon") else null,
+                    pageColor = if (o.has("page")) o.getInt("page") else null,
                 )
             }
             library.clear()
@@ -217,7 +221,11 @@ object AlbumCustomizer {
                     .put("strength", it.strength.toDouble())
                     .put("scale", it.scale.toDouble())
                     .put("x", it.x.toDouble())
-                    .put("y", it.y.toDouble()),
+                    .put("y", it.y.toDouble())
+                    .apply {
+                        it.iconColor?.let { c -> put("icon", c) }
+                        it.pageColor?.let { c -> put("page", c) }
+                    },
             )
         }
         context.getSharedPreferences(LIB_PREFS, Context.MODE_PRIVATE).edit()
@@ -235,7 +243,9 @@ object AlbumCustomizer {
             runCatching { File(path).copyTo(dst) }
         }
         if (!dst.isFile) return path
-        val entry = SavedLogo(dst.absolutePath, d.removeBg, d.strength, d.scale, d.x, d.y)
+        val entry = SavedLogo(
+            dst.absolutePath, d.removeBg, d.strength, d.scale, d.x, d.y, d.iconColor, d.pageColor,
+        )
         val i = library.indexOfFirst { it.path == entry.path }
         when {
             i < 0 -> library.add(0, entry)
@@ -642,6 +652,8 @@ private fun SavedLogoThumb(logo: SavedLogo, selected: Boolean) {
                         scale = logo.scale,
                         x = logo.x,
                         y = logo.y,
+                        iconColor = logo.iconColor,
+                        pageColor = logo.pageColor,
                     )
                 }
             },
