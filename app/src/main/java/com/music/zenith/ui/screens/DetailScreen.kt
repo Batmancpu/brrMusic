@@ -728,10 +728,10 @@ fun DetailScreen(
     // Halaman album: back, tab aktif, dan mini player ikut warna ikon custom edit,
     // atau warna logo dari API (manual di web, atau dibaca dari logo), seperti halaman artis.
     val albumChromeAccent = if (page.type == BrowseType.ALBUM) {
-        albumCustom?.iconColor?.let { Color(it) }
+        (albumCustom?.iconColor?.let { Color(it) }
             ?: albumLogo.takeIf { albumCustom?.logo == null }
-                ?.let { logoInkOf(it) }
-                ?.legibleOn(palette.wash, pageDark)
+                ?.let { logoInkOf(it) })
+            ?.legibleOn(palette.wash, pageDark)
     } else {
         null
     }
@@ -1502,14 +1502,17 @@ private fun ReleaseHeader(
         }
         val custom = if (isCatalogAlbum) AlbumCustomizer.effective(LocalContext.current, page.browseId) else null
         // White until the logo's colour is read, and wherever there is no logo.
+        val pageDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         val playColor by animateColorAsState(
-            // Slightly paler than the logo's ink so the buttons don't glare.
-            targetValue = custom?.iconColor?.let { Color(it) } ?: logoColor?.takeIf { titleLogo != null }
+            // Slightly paler than the logo's ink so the buttons don't glare. Custom and
+            // logo colours are then made legible on the page, like the artist page.
+            targetValue = (custom?.iconColor?.let { Color(it) } ?: logoColor?.takeIf { titleLogo != null }
                 ?.let { ink ->
-                    // A manual colour from the web is used exactly as set.
+                    // A manual colour from the web keeps its hue and is not lightened.
                     if (albumLogo?.accent != null) ink
                     else androidx.compose.ui.graphics.lerp(ink, Color(0xFFD8D8D8), 0.25f)
-                }
+                })
+                ?.legibleOn(palette.wash, pageDark)
                 ?: Color.White,
             animationSpec = tween(260),
             label = "albumPlayColor",
