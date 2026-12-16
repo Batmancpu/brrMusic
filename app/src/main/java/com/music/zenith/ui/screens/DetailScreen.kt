@@ -2452,15 +2452,7 @@ private fun PageBackground(
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.65f to palette.wash.copy(alpha = 0.30f),
-                            0.82f to palette.wash.copy(alpha = 0.72f),
-                            0.94f to palette.wash.copy(alpha = 0.95f),
-                            1.00f to palette.wash,
-                        ),
-                    ),
+                    .background(easedFade(from = 0.28f, to = 0.99f, color = palette.wash)),
             )
         }
     }
@@ -2529,10 +2521,18 @@ private fun Modifier.rocklyHeroScroll(scrolled: () -> Float): Modifier {
 }
 
 /** Where the blurred copy starts to show and where it has fully taken over. */
-private val SOFT_FOOT_MASK = Brush.verticalGradient(
-    0.55f to Color.Transparent,
-    0.85f to Color.Black,
-)
+private val SOFT_FOOT_MASK = easedFade(from = 0.38f, to = 0.92f, color = Color.Black)
+
+/** Smootherstep fade: the slope is zero at both ends, so neither end draws a line. */
+private fun easedFade(from: Float, to: Float, color: Color): Brush {
+    val steps = 24
+    val stops = Array(steps + 1) { i ->
+        val t = i / steps.toFloat()
+        val eased = t * t * t * (t * (t * 6f - 15f) + 10f)
+        (from + (to - from) * t) to color.copy(alpha = eased)
+    }
+    return Brush.verticalGradient(*stops)
+}
 
 /**
  * Wide enough that no shapes survive where the blurred copy is at full
@@ -4096,20 +4096,7 @@ private fun AlbumHero(
         Box(
             Modifier
                 .matchParentSize()
-                .drawBehind {
-                    val base = palette.background
-                    drawRect(
-                        Brush.verticalGradient(
-                            0.00f to base.copy(alpha = 0f),
-                            0.58f to base.copy(alpha = 0f),
-                            0.68f to base.copy(alpha = 0.25f),
-                            0.78f to base.copy(alpha = 0.60f),
-                            0.88f to base.copy(alpha = 0.88f),
-                            0.95f to base.copy(alpha = 0.97f),
-                            1.00f to base,
-                        ),
-                    )
-                },
+                .background(easedFade(from = 0.45f, to = 0.99f, color = palette.background)),
         )
 
         // Sedikit gelap di atas supaya ikon bar kaca tetap terbaca.
