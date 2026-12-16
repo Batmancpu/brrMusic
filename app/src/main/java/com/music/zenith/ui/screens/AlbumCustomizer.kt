@@ -49,12 +49,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.layout.layout
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.material3.Icon
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -367,21 +365,21 @@ internal fun AlbumCustomizerHost(browseId: String) {
     var tab by remember { mutableIntStateOf(0) }
     var hidden by remember { mutableStateOf(false) }
     val panel: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        Box(Modifier.fillMaxSize().zIndex(1f), contentAlignment = Alignment.BottomEnd) {
         val d = AlbumCustomizer.draft
         val shape = RoundedCornerShape(28.dp)
         val jelly = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
         val jellyEnabled = jellyOn()
         val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-        val progress = animateFloatAsState(
-            targetValue = if (hidden) 0f else 1f,
+        val lift by animateDpAsState(
+            targetValue = if (hidden) 140.dp else 0.dp,
             animationSpec = if (reduce) snap() else spring(dampingRatio = 0.85f, stiffness = 380f),
-            label = "customizerMorph",
+            label = "customizerLift",
         )
-        val circleIcon = rememberVectorPainter(Icons.Rounded.Tune)
-        Column(
+        Box(
             Modifier
                 .navigationBarsPadding()
+                .padding(bottom = lift.coerceAtLeast(0.dp))
                 .padding(12.dp)
                 .graphicsLayer {
                     val o = jelly.value
@@ -402,35 +400,22 @@ internal fun AlbumCustomizerHost(browseId: String) {
                     },
                 )
                 .clip(shape)
-                .then(
-                    if (hidden) {
-                        Modifier.clickable { hidden = false }
-                    } else {
-                        Modifier.pointerInput(Unit) { detectTapGestures { } }
-                    },
-                )
-                .drawWithContent {
-                    drawContent()
-                    val alpha = (1f - progress.value).coerceIn(0f, 1f)
-                    val side = 24.dp.toPx()
-                    translate((size.width - side) / 2f, (size.height - side) / 2f) {
-                        with(circleIcon) {
-                            draw(Size(side, side), alpha = alpha, colorFilter = ColorFilter.tint(Color.White))
-                        }
-                    }
-                }
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                    val p = progress.value.coerceIn(0f, 1f)
-                    val circle = 56.dp.roundToPx()
-                    val width = circle + ((placeable.width - circle) * p).toInt()
-                    val height = circle + ((placeable.height - circle) * p).toInt()
-                    layout(width, height) {
-                        if (p > 0.02f) {
-                            placeable.placeWithLayer((width - placeable.width) / 2, 0) { this.alpha = p }
-                        }
-                    }
-                }
+                .pointerInput(Unit) { detectTapGestures { } }
+                .animateContentSize(
+                    animationSpec = if (reduce) snap() else spring(dampingRatio = 0.85f, stiffness = 380f),
+                ),
+        ) {
+        if (hidden) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clickable { hidden = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Tune, contentDescription = "Show customizer", tint = Color.White)
+            }
+        } else Column(
+            Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
@@ -492,6 +477,7 @@ internal fun AlbumCustomizerHost(browseId: String) {
                     TextButton(onClick = { AlbumCustomizer.save(context) }) { Text("Save") }
                 }
             }
+        }
         }
         }
     }
