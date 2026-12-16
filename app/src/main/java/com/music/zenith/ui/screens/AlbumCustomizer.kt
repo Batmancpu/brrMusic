@@ -531,6 +531,13 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                             .graphicsLayer {
                                 val f = focus.coerceIn(0f, 1f)
                                 val s = mixFloat(if (custom) item.scale else 1f, 0.6f * (1f - 0.35f * near), f)
+                                if (custom) {
+                                    // Scale around the image, which sits above its slot.
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                                        0.5f,
+                                        1f - 48.dp.toPx() / size.height.coerceAtLeast(1f),
+                                    )
+                                }
                                 scaleX = s
                                 scaleY = s
                                 translationX = mixFloat(
@@ -701,6 +708,9 @@ internal fun CustomAlbumLogo(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // Takes the same room as an API logo and draws upward over the cover.
+            .height(ALBUM_LOGO_SLOT_DP.dp)
+            .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             .height(96.dp)
             .then(
                 if (editing) {

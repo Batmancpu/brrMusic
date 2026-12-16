@@ -350,7 +350,7 @@ private const val ALBUM_LOGO_MAX_HEIGHT_DP = 96
 private const val ALBUM_GIF_MAX_HEIGHT_DP = 200
 
 /** Height the header reserves for a framed logo (one title line); the logo itself overflows upward. */
-private const val ALBUM_LOGO_SLOT_DP = 40
+internal const val ALBUM_LOGO_SLOT_DP = 40
 
 private const val ALBUM_GIF_TRIM_BOTTOM = 0.08f
 
