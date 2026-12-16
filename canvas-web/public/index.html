@@ -493,19 +493,30 @@
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
         <div id="accRow" hidden>
           <label class="optRow"><span>Custom button color</span><input id="optAccentOn" type="checkbox"></label>
-          <div id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><div class="accCtl"><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB" aria-label="Hex color"><input id="optAccent" class="accInput" type="color" value="#ffffff"></div></div>
+          <div id="accPick" class="pgPick" hidden>
+            <button type="button" class="pgHide" aria-expanded="true">Hide</button>
+            <div id="acSw" class="pgSw"></div>
+            <label>Hue<input id="acHue" type="range" min="0" max="359" value="0"></label>
+            <label>Intensity<input id="acSat" type="range" min="0" max="100" value="0"></label>
+            <label>Brightness<input id="acLit" type="range" min="0" max="100" value="100"></label>
+            <label class="optRow"><span>HEX</span><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB"></label>
+            <input id="optAccent" type="hidden" value="#ffffff">
+          </div>
         </div>
         <label class="optRow"><span>Custom page color</span><input id="optPageOn" type="checkbox"></label>
         <div id="pagePick" class="pgPick" hidden>
           <style>
             .pgPick { padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; }
             .pgPick[hidden] { display: none; }
+            .pgPick .pgHide { align-self: flex-end; padding: 6px 16px; border-radius: 999px; font-size: 13px; color: var(--accent); background: var(--card2); }
+            .pgPick.min > :not(.pgHide) { display: none; }
             .pgSw { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
             .pgSw button { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
             .pgSw button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
             .pgPick input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 999px; margin: 6px 0; }
             .pgPick input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,0.5); }
           </style>
+          <button type="button" class="pgHide" aria-expanded="true">Hide</button>
           <div id="pgSw" class="pgSw"></div>
           <label>Hue<input id="pgHue" type="range" min="0" max="359" value="310"></label>
           <label>Intensity<input id="pgSat" type="range" min="0" max="58" value="45"></label>
@@ -1713,6 +1724,7 @@ function applyPage() {
 function applyAccent() {
   applyPage();
   $("accPick").hidden = !$("optAccentOn").checked;
+  syncAccentPicker();
   const phones = [$("apPhone"), $("sgPhone")];
   const hex = accentValue() || appleKeyHex();
   if (hex) {
@@ -1774,6 +1786,62 @@ try {
   const saved = localStorage.getItem("zenithPageColor");
   if (/^#[0-9a-f]{6}$/.test(saved || "")) $("optPage").value = saved;
 } catch (e) {}
+
+var accShown = "";
+function syncAccentPicker() {
+  const hex = $("optAccent").value.toLowerCase();
+  if (hex !== accShown) {
+    const [h, s, l] = rgbHsl(...hexRgb(hex));
+    $("acHue").value = Math.round(h);
+    $("acSat").value = Math.round(s * 100);
+    $("acLit").value = Math.round(l * 100);
+    accShown = hex;
+  }
+  const h = +$("acHue").value;
+  const s = +$("acSat").value / 100;
+  const l = +$("acLit").value / 100;
+  $("acHue").style.background = "linear-gradient(90deg," + [0, 60, 120, 180, 240, 300, 359].map((d) => hslHex(d, 0.9, 0.55)).join(",") + ")";
+  $("acSat").style.background = "linear-gradient(90deg," + hslHex(h, 0, 0.5) + "," + hslHex(h, 1, 0.5) + ")";
+  $("acLit").style.background = "linear-gradient(90deg,#000000," + hslHex(h, s, 0.5) + ",#ffffff)";
+  for (const b of $("acSw").children) b.classList.toggle("on", b.dataset.hex === hex);
+}
+function saveAccent() {
+  try { localStorage.setItem("zenithButtonColor", $("optAccent").value); } catch (e) {}
+}
+function setButtonColor(hex, fromSlider) {
+  $("optAccent").value = hex;
+  if (fromSlider) accShown = hex;
+  $("optAccentHex").value = hex.toUpperCase();
+  $("optAccentHex").classList.remove("bad");
+  saveAccent();
+  applyAccent();
+}
+$("acHue").oninput = $("acSat").oninput = $("acLit").oninput = () =>
+  setButtonColor(hslHex(+$("acHue").value, +$("acSat").value / 100, +$("acLit").value / 100), true);
+$("optAccentHex").addEventListener("input", saveAccent);
+for (const hex of ["#ffffff", "#000000", "#fa586a", "#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#40c8e0", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f"]) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.hex = hex;
+  b.style.background = hex;
+  b.setAttribute("aria-label", hex);
+  b.onclick = () => setButtonColor(hex);
+  $("acSw").appendChild(b);
+}
+try {
+  const last = localStorage.getItem("zenithButtonColor");
+  if (/^#[0-9a-f]{6}$/.test(last || "")) {
+    $("optAccent").value = last;
+    $("optAccentHex").value = last.toUpperCase();
+  }
+} catch (e) {}
+for (const btn of document.querySelectorAll(".pgHide")) {
+  btn.onclick = () => {
+    const min = btn.parentElement.classList.toggle("min");
+    btn.textContent = min ? "Show" : "Hide";
+    btn.setAttribute("aria-expanded", String(!min));
+  };
+}
 function normHex(raw) {
   let s = String(raw || "").trim().replace(/^#/, "");
   if (/^[0-9a-fA-F]{3}$/.test(s)) s = s.split("").map((c) => c + c).join("");
