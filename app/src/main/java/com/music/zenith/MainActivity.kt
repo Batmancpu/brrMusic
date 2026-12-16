@@ -6459,6 +6459,14 @@ private fun ZenithApp(
                         )
                     },
                 ),
+                onCustomize = target.browseId
+                    ?.takeIf { remote && !target.fromCard && target.type == BrowseType.ALBUM }
+                    ?.let { id ->
+                        {
+                            browseActions = null
+                            com.music.zenith.ui.screens.AlbumCustomizer.start(context, id)
+                        }
+                    },
                 onRenameInSheet = {
                     browseRenameInSheet = true
                     browseMenuOrigin = null

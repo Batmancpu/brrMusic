@@ -1,0 +1,403 @@
+package com.music.zenith.ui.screens
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+internal data class AlbumCustom(
+    val logo: String? = null,
+    val removeBg: Boolean = true,
+    val strength: Float = 0.25f,
+    val scale: Float = 1f,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val iconColor: Int? = null,
+    val pageColor: Int? = null,
+)
+
+object AlbumCustomizer {
+    private const val PREFS = "album_customization"
+    private val saved = mutableStateMapOf<String, AlbumCustom>()
+    private var loaded = false
+    internal var editingId by mutableStateOf<String?>(null)
+        private set
+    internal var draft by mutableStateOf(AlbumCustom())
+
+    @Synchronized
+    private fun ensure(context: Context) {
+        if (loaded) return
+        loaded = true
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.forEach { (id, raw) ->
+            runCatching {
+                val o = JSONObject(raw as String)
+                saved[id] = AlbumCustom(
+                    logo = o.optString("logo").takeIf { it.isNotBlank() },
+                    removeBg = o.optBoolean("removeBg", true),
+                    strength = o.optDouble("strength", 0.25).toFloat(),
+                    scale = o.optDouble("scale", 1.0).toFloat(),
+                    x = o.optDouble("x", 0.0).toFloat(),
+                    y = o.optDouble("y", 0.0).toFloat(),
+                    iconColor = if (o.has("icon")) o.getInt("icon") else null,
+                    pageColor = if (o.has("page")) o.getInt("page") else null,
+                )
+            }
+        }
+    }
+
+    internal fun effective(context: Context, id: String): AlbumCustom? {
+        ensure(context)
+        return if (editingId == id) draft else saved[id]
+    }
+
+    fun start(context: Context, id: String) {
+        ensure(context)
+        draft = saved[id] ?: AlbumCustom()
+        editingId = id
+    }
+
+    internal fun cancel(context: Context) {
+        editingId = null
+        clean(context)
+    }
+
+    internal fun save(context: Context) {
+        val id = editingId ?: return
+        val d = draft
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (d == AlbumCustom()) {
+            saved.remove(id)
+            editor.remove(id)
+        } else {
+            saved[id] = d
+            val o = JSONObject()
+                .put("removeBg", d.removeBg)
+                .put("strength", d.strength.toDouble())
+                .put("scale", d.scale.toDouble())
+                .put("x", d.x.toDouble())
+                .put("y", d.y.toDouble())
+            d.logo?.let { o.put("logo", it) }
+            d.iconColor?.let { o.put("icon", it) }
+            d.pageColor?.let { o.put("page", it) }
+            editor.putString(id, o.toString())
+        }
+        editor.apply()
+        editingId = null
+        clean(context)
+    }
+
+    private fun dir(context: Context) = File(context.filesDir, "album_custom").apply { mkdirs() }
+
+    private fun clean(context: Context) {
+        val used = saved.values.mapNotNull { it.logo }.toSet()
+        dir(context).listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
+    }
+
+    internal suspend fun importLogo(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1200) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: return@runCatching null
+            val file = File(dir(context), "${UUID.randomUUID()}.png")
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            file.absolutePath
+        }.getOrNull()
+    }
+}
+
+private val customLogoCache = LruCache<String, ImageBitmap>(8)
+
+private fun removeLogoBackground(src: Bitmap, strength: Float): Bitmap {
+    val w = src.width
+    val h = src.height
+    val px = IntArray(w * h)
+    src.getPixels(px, 0, w, 0, 0, w, h)
+    val border = ArrayList<Int>((w + h) * 2)
+    for (i in 0 until w) {
+        border.add(i)
+        border.add((h - 1) * w + i)
+    }
+    for (j in 0 until h) {
+        border.add(j * w)
+        border.add(j * w + w - 1)
+    }
+    val opaque = border.filter { (px[it] ushr 24) > 128 }
+    if (opaque.size < border.size / 2) return src
+    val dominant = opaque.groupBy { px[it] and 0xF0F0F0 }.maxByOrNull { it.value.size }!!.value
+    val r = dominant.sumOf { (px[it] shr 16) and 0xFF } / dominant.size
+    val g = dominant.sumOf { (px[it] shr 8) and 0xFF } / dominant.size
+    val b = dominant.sumOf { px[it] and 0xFF } / dominant.size
+    val limit = 20f + strength * 220f
+    val limitSq = limit * limit
+    val seen = BooleanArray(px.size)
+    val stack = IntArray(px.size)
+    var top = 0
+    fun visit(i: Int) {
+        if (seen[i]) return
+        seen[i] = true
+        val p = px[i]
+        val dr = ((p shr 16) and 0xFF) - r
+        val dg = ((p shr 8) and 0xFF) - g
+        val db = (p and 0xFF) - b
+        if ((p ushr 24) < 16 || dr * dr + dg * dg + db * db <= limitSq) {
+            px[i] = p and 0x00FFFFFF
+            stack[top++] = i
+        }
+    }
+    border.forEach(::visit)
+    while (top > 0) {
+        val i = stack[--top]
+        val x = i % w
+        if (x > 0) visit(i - 1)
+        if (x < w - 1) visit(i + 1)
+        if (i >= w) visit(i - w)
+        if (i < px.size - w) visit(i + w)
+    }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(px, 0, w, 0, 0, w, h) }
+}
+
+@Composable
+internal fun CustomAlbumLogo(browseId: String, data: AlbumCustom, title: String) {
+    val path = data.logo ?: return
+    val key = "$path|${data.removeBg}|${if (data.removeBg) data.strength else 0f}"
+    val image by produceState(customLogoCache.get(key), key) {
+        value = customLogoCache.get(key) ?: withContext(Dispatchers.Default) {
+            runCatching {
+                val src = BitmapFactory.decodeFile(path) ?: return@runCatching null
+                val out = if (data.removeBg) removeLogoBackground(src, data.strength) else src
+                out.asImageBitmap()
+            }.getOrNull()
+        }?.also { customLogoCache.put(key, it) }
+    }
+    val editing = AlbumCustomizer.editingId == browseId
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .then(
+                if (editing) {
+                    Modifier
+                        .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .pointerInput(browseId) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val d = AlbumCustomizer.draft
+                                AlbumCustomizer.draft = d.copy(
+                                    scale = (d.scale * zoom).coerceIn(0.3f, 4f),
+                                    x = (d.x + pan.x / density).coerceIn(-240f, 240f),
+                                    y = (d.y + pan.y / density).coerceIn(-460f, 140f),
+                                )
+                            }
+                        }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        image?.let {
+            Image(
+                bitmap = it,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        scaleX = data.scale
+                        scaleY = data.scale
+                        translationX = data.x.dp.toPx()
+                        translationY = data.y.dp.toPx()
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AlbumCustomizerHost(browseId: String) {
+    val context = LocalContext.current
+    DisposableEffect(browseId) {
+        onDispose {
+            if (AlbumCustomizer.editingId == browseId) AlbumCustomizer.cancel(context)
+        }
+    }
+    if (AlbumCustomizer.editingId != browseId) return
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                AlbumCustomizer.importLogo(context, uri)?.let {
+                    AlbumCustomizer.draft = AlbumCustomizer.draft.copy(logo = it, scale = 1f, x = 0f, y = 0f)
+                }
+            }
+        }
+    }
+    BackHandler { AlbumCustomizer.cancel(context) }
+    var tab by remember { mutableIntStateOf(0) }
+    Popup(alignment = Alignment.BottomCenter, properties = PopupProperties(focusable = false)) {
+        val d = AlbumCustomizer.draft
+        Column(
+            Modifier
+                .navigationBarsPadding()
+                .padding(12.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xE61C1C1E))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("Logo", "Icon color", "Page color").forEachIndexed { index, label ->
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (tab == index) 0.18f else 0f))
+                            .clickable { tab = index }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            when (tab) {
+                0 -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = {
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { Text(if (d.logo == null) "Choose logo" else "Change logo") }
+                        if (d.logo != null) {
+                            TextButton(onClick = { AlbumCustomizer.draft = d.copy(logo = null) }) { Text("Remove logo") }
+                        }
+                    }
+                    if (d.logo != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Auto remove background", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Switch(checked = d.removeBg, onCheckedChange = { AlbumCustomizer.draft = d.copy(removeBg = it) })
+                        }
+                        if (d.removeBg) {
+                            var strength by remember(d.logo, d.strength) { mutableFloatStateOf(d.strength) }
+                            CustomSlider("Strength", strength, 0f..1f, { strength = it }) {
+                                AlbumCustomizer.draft = AlbumCustomizer.draft.copy(strength = strength)
+                            }
+                        }
+                        CustomSlider("Size", d.scale, 0.3f..4f, { AlbumCustomizer.draft = d.copy(scale = it) })
+                        CustomSlider("X", d.x, -240f..240f, { AlbumCustomizer.draft = d.copy(x = it) })
+                        CustomSlider("Y", d.y, -460f..140f, { AlbumCustomizer.draft = d.copy(y = it) })
+                    }
+                }
+                1 -> ColorEditor(d.iconColor) { AlbumCustomizer.draft = AlbumCustomizer.draft.copy(iconColor = it) }
+                else -> ColorEditor(d.pageColor) { AlbumCustomizer.draft = AlbumCustomizer.draft.copy(pageColor = it) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { AlbumCustomizer.draft = AlbumCustom() }) { Text("Reset") }
+                Row {
+                    TextButton(onClick = { AlbumCustomizer.cancel(context) }) { Text("Cancel") }
+                    TextButton(onClick = { AlbumCustomizer.save(context) }) { Text("Save") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit = {},
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.width(72.dp))
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onFinished,
+            valueRange = range,
+            modifier = Modifier.weight(1f).height(38.dp),
+        )
+    }
+}
+
+@Composable
+private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
+    val hsv = remember {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(color ?: 0xFF25BDF8.toInt(), it) }
+    }
+    var h by remember { mutableFloatStateOf(hsv[0]) }
+    var s by remember { mutableFloatStateOf(hsv[1]) }
+    var v by remember { mutableFloatStateOf(hsv[2]) }
+    fun emit() = onChange(Color.hsv(h, s, v).toArgb())
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(0xFF25BDF8, 0xFFFF375F, 0xFFFF9F0A, 0xFF30D158, 0xFFBF5AF2, 0xFFFFFFFF, 0xFF1C2E40).forEach { raw ->
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(raw))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .clickable {
+                        val out = FloatArray(3)
+                        android.graphics.Color.colorToHSV(raw.toInt(), out)
+                        h = out[0]
+                        s = out[1]
+                        v = out[2]
+                        onChange(raw.toInt())
+                    },
+            )
+        }
+    }
+    CustomSlider("Hue", h, 0f..360f, { h = it; emit() })
+    CustomSlider("Saturation", s, 0f..1f, { s = it; emit() })
+    CustomSlider("Brightness", v, 0f..1f, { v = it; emit() })
+    TextButton(onClick = { onChange(null) }) { Text(if (color == null) "Auto (active)" else "Use auto") }
+}

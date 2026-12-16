@@ -546,7 +546,12 @@ fun DetailScreen(
     val likedTint = if (isLikedPage) rememberMostPlayedTint(likedCovers, LIKED_COLORS) else null
     // The album logo loads further down, so its colour is handed back up here.
     var albumPageColor by remember(page.browseId) { mutableStateOf<Int?>(null) }
-    val customPageColor = (if (isArtist) signature?.pageColor ?: signature?.companion?.pageColor else albumPageColor)
+    val albumCustom = if (page.type == BrowseType.ALBUM && !page.browseId.startsWith("local:")) {
+        AlbumCustomizer.effective(LocalContext.current, page.browseId)
+    } else {
+        null
+    }
+    val customPageColor = (if (isArtist) signature?.pageColor ?: signature?.companion?.pageColor else albumCustom?.pageColor ?: albumPageColor)
         ?.let { Color(it) }
     val palette = rememberArtworkPalette(
         // Folder perangkat (Local, Downloads, Cached) tidak punya sampul sendiri:
@@ -616,7 +621,10 @@ fun DetailScreen(
         val legibleChromeAccent = remember(chromeAccentColor, palette.wash, pageDark) {
             chromeAccentColor?.legibleOn(palette.wash, pageDark)
         }
-        SideEffect { PageChromeAccent.set(page.browseId, legibleChromeAccent) }
+        SideEffect {
+            PageChromeAccent.set(page.browseId, albumCustom?.iconColor?.let { Color(it) } ?: legibleChromeAccent)
+        }
+        if (page.type == BrowseType.ALBUM) AlbumCustomizerHost(page.browseId)
 
         // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -1479,10 +1487,11 @@ private fun ReleaseHeader(
         var logoColor by remember(albumLogo?.imageUrl, albumLogo?.accent) {
             mutableStateOf(albumLogo?.let { logoInkOf(it) })
         }
+        val custom = if (isCatalogAlbum) AlbumCustomizer.effective(LocalContext.current, page.browseId) else null
         // White until the logo's colour is read, and wherever there is no logo.
         val playColor by animateColorAsState(
             // Slightly paler than the logo's ink so the buttons don't glare.
-            targetValue = logoColor?.takeIf { titleLogo != null }
+            targetValue = custom?.iconColor?.let { Color(it) } ?: logoColor?.takeIf { titleLogo != null }
                 ?.let { ink ->
                     // A manual colour from the web is used exactly as set.
                     if (albumLogo?.accent != null) ink
@@ -1493,8 +1502,10 @@ private fun ReleaseHeader(
             label = "albumPlayColor",
         )
         // Ikon tombol samping mengikuti warna logo; null berarti warna bawaan.
-        val sideTint = playColor.takeIf { logoColor != null && titleLogo != null }
-        Box(contentAlignment = Alignment.Center) {
+        val sideTint = playColor.takeIf { custom?.iconColor != null || (logoColor != null && titleLogo != null) }
+        if (custom?.logo != null) {
+            CustomAlbumLogo(browseId = page.browseId, data = custom, title = page.title)
+        } else Box(contentAlignment = Alignment.Center) {
             if (titleLogo != null) {
                 AlbumTitleLogo(
                     logo = titleLogo,
