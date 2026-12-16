@@ -622,7 +622,7 @@ fun DetailScreen(
             chromeAccentColor?.legibleOn(palette.wash, pageDark)
         }
         SideEffect {
-            PageChromeAccent.set(page.browseId, albumCustom?.iconColor?.let { Color(it) } ?: legibleChromeAccent)
+            if (page.type != BrowseType.ALBUM) PageChromeAccent.set(page.browseId, legibleChromeAccent)
         }
         if (page.type == BrowseType.ALBUM) AlbumCustomizerHost(page.browseId)
 
@@ -725,6 +725,19 @@ fun DetailScreen(
         )
     }
     SideEffect { albumPageColor = albumLogo?.pageColor }
+    // Halaman album: back, tab aktif, dan mini player ikut warna ikon custom edit,
+    // atau warna logo dari API (manual di web, atau dibaca dari logo), seperti halaman artis.
+    val albumChromeAccent = if (page.type == BrowseType.ALBUM) {
+        albumCustom?.iconColor?.let { Color(it) }
+            ?: albumLogo.takeIf { albumCustom?.logo == null }
+                ?.let { logoInkOf(it) }
+                ?.legibleOn(palette.wash, pageDark)
+    } else {
+        null
+    }
+    SideEffect {
+        if (page.type == BrowseType.ALBUM) PageChromeAccent.set(page.browseId, albumChromeAccent)
+    }
     LaunchedEffect(page.browseId, page.title, credit, songsLoading, albumLogoBase) {
         if (!isCatalogAlbumPage || songsLoading || credit.isBlank()) return@LaunchedEffect
         if (albumLogoBase == null) {

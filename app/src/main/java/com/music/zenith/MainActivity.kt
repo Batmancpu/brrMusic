@@ -4396,7 +4396,10 @@ private fun ZenithApp(
                 // Aksen dari server untuk halaman artis yang punya logo (Apple Music
                 // atau komunitas); null di halaman lain, sehingga warna bawaan dipakai.
                 val chromeAccent = detail
-                    ?.takeIf { isDetailVisible && route == null && it.type == BrowseType.ARTIST }
+                    ?.takeIf {
+                        isDetailVisible && route == null &&
+                            (it.type == BrowseType.ARTIST || it.type == BrowseType.ALBUM)
+                    }
                     ?.let { PageChromeAccent.of(it.browseId) }
                 androidx.compose.runtime.SideEffect { PageChromeAccent.active = chromeAccent }
                 // Apple's scroll edge: what passes up under the status bar and the
