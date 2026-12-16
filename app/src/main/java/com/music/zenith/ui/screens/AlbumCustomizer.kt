@@ -6,6 +6,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.music.zenith.ui.components.IosSlider
+import com.music.zenith.ui.components.IosSwitch
+import com.music.zenith.ui.components.LocalLiquidGlassEnabled
+import com.music.zenith.ui.components.isGlassSupported
+import com.music.zenith.ui.components.liquidGlass
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +76,12 @@ object AlbumCustomizer {
     internal var editingId by mutableStateOf<String?>(null)
         private set
     internal var draft by mutableStateOf(AlbumCustom())
+    internal var panel by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    @Composable
+    fun Overlay() {
+        panel?.invoke()
+    }
 
     @Synchronized
     private fun ensure(context: Context) {
@@ -158,6 +170,9 @@ object AlbumCustomizer {
 }
 
 private val customLogoCache = LruCache<String, ImageBitmap>(8)
+
+@Composable
+private fun glassOn(): Boolean = LocalLiquidGlassEnabled.current && isGlassSupported()
 
 private fun removeLogoBackground(src: Bitmap, strength: Float): Bitmap {
     val w = src.width
@@ -286,16 +301,26 @@ internal fun AlbumCustomizerHost(browseId: String) {
     }
     BackHandler { AlbumCustomizer.cancel(context) }
     var tab by remember { mutableIntStateOf(0) }
-    Popup(alignment = Alignment.BottomCenter, properties = PopupProperties(focusable = false)) {
+    val panel: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val d = AlbumCustomizer.draft
+        val shape = RoundedCornerShape(28.dp)
         Column(
             Modifier
                 .navigationBarsPadding()
                 .padding(12.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xE61C1C1E))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
+                .then(
+                    if (glassOn()) {
+                        Modifier.liquidGlass(shape, surfaceTint = Color.Black.copy(alpha = 0.45f))
+                    } else {
+                        Modifier
+                            .background(Color(0xE61C1C1E), shape)
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                    },
+                )
+                .clip(shape)
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -325,7 +350,11 @@ internal fun AlbumCustomizerHost(browseId: String) {
                     if (d.logo != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Auto remove background", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Switch(checked = d.removeBg, onCheckedChange = { AlbumCustomizer.draft = d.copy(removeBg = it) })
+                            if (glassOn()) {
+                                IosSwitch(checked = d.removeBg, onCheckedChange = { AlbumCustomizer.draft = AlbumCustomizer.draft.copy(removeBg = it) })
+                            } else {
+                                Switch(checked = d.removeBg, onCheckedChange = { AlbumCustomizer.draft = d.copy(removeBg = it) })
+                            }
                         }
                         if (d.removeBg) {
                             var strength by remember(d.logo, d.strength) { mutableFloatStateOf(d.strength) }
@@ -349,6 +378,15 @@ internal fun AlbumCustomizerHost(browseId: String) {
                 }
             }
         }
+        }
+    }
+    val latestPanel by rememberUpdatedState(panel)
+    DisposableEffect(Unit) {
+        val host: @Composable () -> Unit = { latestPanel() }
+        AlbumCustomizer.panel = host
+        onDispose {
+            if (AlbumCustomizer.panel === host) AlbumCustomizer.panel = null
+        }
     }
 }
 
@@ -362,13 +400,27 @@ private fun CustomSlider(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.width(72.dp))
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            onValueChangeFinished = onFinished,
-            valueRange = range,
-            modifier = Modifier.weight(1f).height(38.dp),
-        )
+        if (glassOn()) {
+            val finished by rememberUpdatedState(onFinished)
+            LaunchedEffect(value) {
+                kotlinx.coroutines.delay(250)
+                finished()
+            }
+            IosSlider(
+                value = value,
+                onValueChange = onChange,
+                valueRange = range,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Slider(
+                value = value,
+                onValueChange = onChange,
+                onValueChangeFinished = onFinished,
+                valueRange = range,
+                modifier = Modifier.weight(1f).height(38.dp),
+            )
+        }
     }
 }
 
@@ -417,7 +469,17 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
             drawCircle(Color.White, radius = 13.dp.toPx(), center = thumb, style = Stroke(3.dp.toPx()))
         }
         Spacer(Modifier.height(16.dp))
-        Canvas(
+        if (glassOn()) {
+            IosSlider(
+                value = v,
+                onValueChange = {
+                    v = it
+                    emit()
+                },
+                valueRange = 0f..1f,
+                activeColor = Color.hsv(h, s, 1f),
+            )
+        } else Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(32.dp)

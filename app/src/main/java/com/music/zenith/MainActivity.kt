@@ -6386,6 +6386,8 @@ private fun ZenithApp(
             )
         }
 
+        com.music.zenith.ui.screens.AlbumCustomizer.Overlay()
+
         // ---- Album / playlist actions ----
         // Opened by holding a card on any tab, or from the release page's own
         // overflow. What a track's long-press menu is to one song, this is to
