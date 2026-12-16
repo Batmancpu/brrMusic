@@ -650,14 +650,31 @@ private fun removeLogoBackground(src: Bitmap, strength: Float): Bitmap {
             stack[top++] = i
         }
     }
+    fun spread() {
+        while (top > 0) {
+            val i = stack[--top]
+            val x = i % w
+            if (x > 0) visit(i - 1)
+            if (x < w - 1) visit(i + 1)
+            if (i >= w) visit(i - w)
+            if (i < px.size - w) visit(i + w)
+        }
+    }
     border.forEach(::visit)
-    while (top > 0) {
-        val i = stack[--top]
-        val x = i % w
-        if (x > 0) visit(i - 1)
-        if (x < w - 1) visit(i + 1)
-        if (i >= w) visit(i - w)
-        if (i < px.size - w) visit(i + w)
+    spread()
+    // Areas closed off by the artwork, such as the inside of O or A. They must be
+    // closer to the background colour than the edge fill needs, to spare details.
+    val holeLimitSq = limitSq / 4f
+    for (i in px.indices) {
+        if (seen[i]) continue
+        val p = px[i]
+        val dr = ((p shr 16) and 0xFF) - r
+        val dg = ((p shr 8) and 0xFF) - g
+        val db = (p and 0xFF) - b
+        if (dr * dr + dg * dg + db * db <= holeLimitSq) {
+            visit(i)
+            spread()
+        }
     }
     return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(px, 0, w, 0, 0, w, h) }
 }
