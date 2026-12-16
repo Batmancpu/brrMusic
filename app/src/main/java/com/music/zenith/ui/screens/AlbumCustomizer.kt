@@ -6,6 +6,17 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateValueAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.zenith.data.settings.AppSettings
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.music.zenith.ui.components.IosSlider
 import com.music.zenith.ui.components.IosSwitch
@@ -174,6 +185,51 @@ private val customLogoCache = LruCache<String, ImageBitmap>(8)
 @Composable
 private fun glassOn(): Boolean = LocalLiquidGlassEnabled.current && isGlassSupported()
 
+@Composable
+private fun jellyOn(): Boolean {
+    val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    return glassOn() && !reduce
+}
+
+@Composable
+private fun JellyHandle(offset: Animatable<Offset, *>) {
+    val scope = rememberCoroutineScope()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .pointerInput(offset) {
+                var raw = Offset.Zero
+                val release: () -> Unit = {
+                    scope.launch {
+                        offset.animateTo(Offset.Zero, spring(dampingRatio = 0.38f, stiffness = 380f))
+                    }
+                }
+                detectDragGestures(
+                    onDragStart = { raw = Offset.Zero },
+                    onDragEnd = release,
+                    onDragCancel = release,
+                ) { change, amount ->
+                    change.consume()
+                    raw += amount
+                    val limit = 90.dp.toPx()
+                    val target = Offset(
+                        raw.x / (1f + kotlin.math.abs(raw.x) / limit),
+                        raw.y / (1f + kotlin.math.abs(raw.y) / limit),
+                    )
+                    scope.launch { offset.snapTo(target) }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 38.dp, height = 5.dp)
+                .background(Color.White.copy(alpha = 0.35f), CircleShape),
+        )
+    }
+}
+
 private fun removeLogoBackground(src: Bitmap, strength: Float): Bitmap {
     val w = src.width
     val h = src.height
@@ -305,11 +361,22 @@ internal fun AlbumCustomizerHost(browseId: String) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val d = AlbumCustomizer.draft
         val shape = RoundedCornerShape(28.dp)
+        val jelly = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+        val jellyEnabled = jellyOn()
         Column(
             Modifier
                 .navigationBarsPadding()
                 .padding(12.dp)
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val o = jelly.value
+                    val fx = (kotlin.math.abs(o.x) / size.width.coerceAtLeast(1f)).coerceAtMost(0.25f)
+                    val fy = (kotlin.math.abs(o.y) / size.height.coerceAtLeast(1f)).coerceAtMost(0.25f)
+                    translationX = o.x
+                    translationY = o.y
+                    scaleX = 1f + fx * 0.5f - fy * 0.35f
+                    scaleY = 1f + fy * 0.5f - fx * 0.35f
+                }
                 .then(
                     if (glassOn()) {
                         Modifier.liquidGlass(shape, surfaceTint = Color.Black.copy(alpha = 0.45f))
@@ -323,6 +390,7 @@ internal fun AlbumCustomizerHost(browseId: String) {
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
+            if (jellyEnabled) JellyHandle(jelly)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf("Logo", "Icon color", "Page color").forEachIndexed { index, label ->
                     Text(
@@ -434,6 +502,21 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
     var v by remember { mutableFloatStateOf(hsv[2]) }
     val change by rememberUpdatedState(onChange)
     fun emit() = change(Color.hsv(h, s, v).toArgb())
+    val jelly = jellyOn()
+    var pressed by remember { mutableStateOf(false) }
+    val rad = Math.toRadians(h.toDouble())
+    val thumbTarget = Offset(kotlin.math.cos(rad).toFloat() * s, kotlin.math.sin(rad).toFloat() * s)
+    val thumbPos by animateValueAsState(
+        targetValue = thumbTarget,
+        typeConverter = Offset.VectorConverter,
+        animationSpec = if (jelly) spring(dampingRatio = 0.5f, stiffness = 650f) else snap(),
+        label = "wheelThumb",
+    )
+    val lift by animateFloatAsState(
+        targetValue = if (pressed && jelly) 1.35f else 1f,
+        animationSpec = spring(dampingRatio = 0.4f, stiffness = 500f),
+        label = "wheelLift",
+    )
 
     Column(
         Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -442,6 +525,14 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
         Canvas(
             Modifier
                 .size(190.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            pressed = event.changes.any { it.pressed }
+                        }
+                    }
+                }
                 .pointerInput(Unit) {
                     trackTouch { p ->
                         val radius = size.width / 2f
@@ -463,10 +554,17 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
             )
             drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), radius = radius))
             drawCircle(Color.Black.copy(alpha = 1f - v))
-            val rad = Math.toRadians(h.toDouble())
-            val thumb = center + Offset(kotlin.math.cos(rad).toFloat(), kotlin.math.sin(rad).toFloat()) * (s * radius)
-            drawCircle(Color.hsv(h, s, v), radius = 13.dp.toPx(), center = thumb)
-            drawCircle(Color.White, radius = 13.dp.toPx(), center = thumb, style = Stroke(3.dp.toPx()))
+            val thumb = center + thumbPos * radius
+            val lag = (thumbTarget - thumbPos) * radius
+            val stretch = (lag.getDistance() / 60.dp.toPx()).coerceAtMost(0.45f)
+            val angle = Math.toDegrees(kotlin.math.atan2(lag.y, lag.x).toDouble()).toFloat()
+            withTransform({
+                rotate(angle, pivot = thumb)
+                scale(lift * (1f + stretch), lift * (1f - stretch * 0.5f), pivot = thumb)
+            }) {
+                drawCircle(Color.hsv(h, s, v), radius = 13.dp.toPx(), center = thumb)
+                drawCircle(Color.White, radius = 13.dp.toPx(), center = thumb, style = Stroke(3.dp.toPx()))
+            }
         }
         Spacer(Modifier.height(16.dp))
         if (glassOn()) {
