@@ -7,6 +7,19 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.Job
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateValueAsState
@@ -114,9 +127,46 @@ object AlbumCustomizer {
     /** Logos saved before, newest first. Kept apart from [dir], which is wiped of anything unused. */
     internal val library = mutableStateListOf<SavedLogo>()
 
+    internal var picker by mutableStateOf<LogoPicker?>(null)
+
     @Composable
     fun Overlay() {
         panel?.invoke()
+        picker?.let { key(it) { LogoPickerOverlay(it) } }
+    }
+
+    internal fun openPicker(
+        context: Context,
+        id: String,
+        title: String,
+        anchor: Offset,
+        original: @Composable () -> Unit,
+    ): Boolean {
+        if (editingId != null || picker != null) return false
+        ensure(context)
+        saved[id]?.let { s -> s.logo?.let { keepLogo(context, it, s) } }
+        if (library.isEmpty()) return false
+        val current = saved[id] ?: AlbumCustom()
+        val currentName = current.logo?.let { File(it).name }
+        val first = if (current.logo == null) current else AlbumCustom()
+        val logos = library.map { e ->
+            if (File(e.path).name == currentName) {
+                current
+            } else {
+                AlbumCustom(e.path, e.removeBg, e.strength, e.scale, e.x, e.y, e.iconColor, e.pageColor)
+            }
+        }
+        val items = listOf(first) + logos
+        val start = items.indexOfFirst { it === current }.coerceAtLeast(0)
+        picker = LogoPicker(id, title, items, start, original, anchor)
+        return true
+    }
+
+    internal fun commit(context: Context, p: LogoPicker, index: Int) {
+        if (index == p.start) return
+        editingId = p.albumId
+        draft = p.items[index]
+        save(context)
     }
 
     @Synchronized
@@ -143,6 +193,7 @@ object AlbumCustomizer {
 
     internal fun effective(context: Context, id: String): AlbumCustom? {
         ensure(context)
+        picker?.takeIf { it.albumId == id }?.let { return it.preview() }
         return if (editingId == id) draft else saved[id]
     }
 
@@ -291,6 +342,229 @@ object AlbumCustomizer {
 
 private val customLogoCache = LruCache<String, ImageBitmap>(8)
 
+internal class LogoPicker(
+    val albumId: String,
+    val title: String,
+    val items: List<AlbumCustom>,
+    val start: Int,
+    val original: @Composable () -> Unit,
+    anchor: Offset,
+) {
+    var anchor by mutableStateOf(anchor)
+    var position by mutableFloatStateOf(start.toFloat())
+    var target by mutableStateOf<Int?>(null)
+    val shown: Int get() = target ?: start
+
+    private val low: Int get() = position.toInt().coerceIn(0, items.lastIndex)
+    private val high: Int get() = (low + 1).coerceAtMost(items.lastIndex)
+
+    fun preview(): AlbumCustom {
+        target?.let { return items[it] }
+        val t = (position - low).coerceIn(0f, 1f)
+        val near = items[position.roundToInt().coerceIn(0, items.lastIndex)]
+        fun blend(a: Int?, b: Int?, fallback: Int?): Int? =
+            if (a != null && b != null) {
+                androidx.compose.ui.graphics.lerp(Color(a), Color(b), t).toArgb()
+            } else {
+                fallback
+            }
+        return items[start].copy(
+            iconColor = blend(items[low].iconColor, items[high].iconColor, near.iconColor),
+            pageColor = blend(items[low].pageColor, items[high].pageColor, near.pageColor),
+        )
+    }
+
+    fun tintFollowsDrag(): Boolean =
+        target == null && items[low].iconColor != null && items[high].iconColor != null
+}
+
+internal class LogoPickerHandle(val anchor: Modifier, val press: Modifier)
+
+@Composable
+internal fun rememberLogoPickerHandle(
+    browseId: String,
+    enabled: Boolean,
+    title: String,
+    original: @Composable () -> Unit,
+): LogoPickerHandle {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val latest by rememberUpdatedState(original)
+    val center = remember(browseId) { arrayOf(Offset.Zero) }
+    if (!enabled) return LogoPickerHandle(Modifier, Modifier)
+    val anchor = Modifier
+        .onGloballyPositioned { c ->
+            center[0] = c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f)
+            AlbumCustomizer.picker?.takeIf { it.albumId == browseId }?.anchor = center[0]
+        }
+        .graphicsLayer { alpha = if (AlbumCustomizer.picker?.albumId == browseId) 0f else 1f }
+    val press = Modifier.pointerInput(browseId, title) {
+        detectTapGestures(
+            onLongPress = {
+                val opened = AlbumCustomizer.openPicker(
+                    context = context,
+                    id = browseId,
+                    title = title,
+                    anchor = center[0],
+                    original = { latest() },
+                )
+                if (opened) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            },
+        )
+    }
+    return LogoPickerHandle(anchor, press)
+}
+
+private fun mixFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+@Composable
+private fun LogoPickerOverlay(picker: LogoPicker) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    var focus by remember { mutableFloatStateOf(0f) }
+    var origin by remember { mutableStateOf<Offset?>(null) }
+    var width by remember { mutableFloatStateOf(1f) }
+    var settle by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(Unit) {
+        if (reduce) {
+            focus = 1f
+        } else {
+            animate(0f, 1f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f)) { v, _ -> focus = v }
+        }
+    }
+
+    fun moveTo(index: Int) {
+        if (picker.target != null) return
+        val to = index.coerceIn(0, picker.items.lastIndex).toFloat()
+        settle?.cancel()
+        settle = scope.launch {
+            if (reduce) {
+                picker.position = to
+            } else {
+                animate(picker.position, to, animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f)) { v, _ ->
+                    picker.position = v
+                }
+            }
+        }
+    }
+
+    fun close() {
+        if (picker.target != null) return
+        settle?.cancel()
+        val index = picker.position.roundToInt().coerceIn(0, picker.items.lastIndex)
+        picker.target = index
+        AlbumCustomizer.commit(context, picker, index)
+        scope.launch {
+            val from = picker.position
+            val startFocus = focus
+            if (!reduce) {
+                animate(0f, 1f, animationSpec = tween(280)) { v, _ ->
+                    picker.position = mixFloat(from, index.toFloat(), v)
+                    focus = startFocus * (1f - v)
+                }
+            }
+            AlbumCustomizer.picker = null
+        }
+    }
+
+    BackHandler { close() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .zIndex(2f)
+            .onGloballyPositioned {
+                origin = it.positionInRoot()
+                width = it.size.width.toFloat().coerceAtLeast(1f)
+            }
+            .background(Color.Black.copy(alpha = 0.25f * focus.coerceIn(0f, 1f)))
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    if (picker.target == null) {
+                        picker.position = (picker.position - delta / (width * 0.36f))
+                            .coerceIn(0f, picker.items.lastIndex.toFloat())
+                    }
+                },
+                orientation = Orientation.Horizontal,
+                onDragStarted = { settle?.cancel() },
+                onDragStopped = { velocity ->
+                    moveTo((picker.position - velocity / (width * 0.36f) * 0.12f).roundToInt())
+                },
+            )
+            .pointerInput(picker) {
+                detectTapGestures { tap ->
+                    val center = picker.anchor - (origin ?: Offset.Zero)
+                    val dx = tap.x - center.x
+                    val onRow = abs(tap.y - center.y) < 90.dp.toPx()
+                    if (onRow && abs(dx) > width * 0.21f) {
+                        moveTo(picker.position.roundToInt() + if (dx > 0f) 1 else -1)
+                    } else {
+                        close()
+                    }
+                }
+            },
+    ) {
+        picker.items.forEachIndexed { i, item ->
+            val d = i - picker.position
+            val isShown = i == picker.shown
+            if (abs(d) < 2.5f || isShown) {
+                key(i) {
+                    val near = abs(d).coerceAtMost(1f)
+                    val custom = item.logo != null
+                    Box(
+                        Modifier
+                            .zIndex(-abs(d))
+                            .layout { measurable, constraints ->
+                                val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                                val o = origin
+                                layout(constraints.maxWidth, constraints.maxHeight) {
+                                    if (o != null) {
+                                        val c = picker.anchor - o
+                                        p.place(
+                                            (c.x - p.width / 2f).roundToInt(),
+                                            (c.y - p.height / 2f).roundToInt(),
+                                        )
+                                    }
+                                }
+                            }
+                            .graphicsLayer {
+                                val f = focus.coerceIn(0f, 1f)
+                                val s = mixFloat(if (custom) item.scale else 1f, 0.6f * (1f - 0.35f * near), f)
+                                scaleX = s
+                                scaleY = s
+                                translationX = mixFloat(
+                                    if (custom) item.x.dp.toPx() else 0f,
+                                    d * size.width * 0.36f,
+                                    f,
+                                )
+                                translationY = mixFloat(
+                                    if (custom) item.y.dp.toPx() else 0f,
+                                    abs(d).coerceAtMost(2f) * 28.dp.toPx(),
+                                    f,
+                                )
+                                val row = if (abs(d) > 2f) 0f else 1f - 0.5f * near
+                                alpha = if (isShown) mixFloat(1f, row, f) else row * f
+                            },
+                    ) {
+                        if (custom) {
+                            CustomAlbumLogo(
+                                browseId = "",
+                                data = item.copy(scale = 1f, x = 0f, y = 0f),
+                                title = picker.title,
+                            )
+                        } else {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                picker.original()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun glassOn(): Boolean = LocalLiquidGlassEnabled.current && isGlassSupported()
 
@@ -389,7 +663,12 @@ private fun removeLogoBackground(src: Bitmap, strength: Float): Bitmap {
 }
 
 @Composable
-internal fun CustomAlbumLogo(browseId: String, data: AlbumCustom, title: String) {
+internal fun CustomAlbumLogo(
+    browseId: String,
+    data: AlbumCustom,
+    title: String,
+    imageModifier: Modifier = Modifier,
+) {
     val path = data.logo ?: return
     val key = "$path|${data.removeBg}|${if (data.removeBg) data.strength else 0f}"
     val image by produceState(customLogoCache.get(key), key) {
@@ -439,7 +718,8 @@ internal fun CustomAlbumLogo(browseId: String, data: AlbumCustom, title: String)
                         scaleY = data.scale
                         translationX = data.x.dp.toPx()
                         translationY = data.y.dp.toPx()
-                    },
+                    }
+                    .then(if (editing) Modifier else imageModifier),
             )
         }
     }
@@ -451,6 +731,7 @@ internal fun AlbumCustomizerHost(browseId: String) {
     DisposableEffect(browseId) {
         onDispose {
             if (AlbumCustomizer.editingId == browseId) AlbumCustomizer.cancel(context)
+            if (AlbumCustomizer.picker?.albumId == browseId) AlbumCustomizer.picker = null
         }
     }
     if (AlbumCustomizer.editingId != browseId) return

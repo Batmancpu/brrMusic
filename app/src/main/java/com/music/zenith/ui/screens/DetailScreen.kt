@@ -1514,20 +1514,59 @@ private fun ReleaseHeader(
                 })
                 ?.legibleOn(palette.wash, pageDark)
                 ?: Color.White,
-            animationSpec = tween(260),
+            animationSpec = if (AlbumCustomizer.picker?.tintFollowsDrag() == true) {
+                androidx.compose.animation.core.snap()
+            } else {
+                tween(260)
+            },
             label = "albumPlayColor",
         )
         // Ikon tombol samping mengikuti warna logo; null berarti warna bawaan.
         val sideTint = playColor.takeIf { custom?.iconColor != null || (logoColor != null && titleLogo != null) }
+        val logoHandle = rememberLogoPickerHandle(
+            browseId = page.browseId,
+            enabled = isCatalogAlbum,
+            title = page.title,
+        ) {
+            if (titleLogo != null) {
+                AlbumTitleLogo(
+                    logo = titleLogo,
+                    title = page.title,
+                    tint = palette.onBackground,
+                    onShown = {},
+                    onFailed = {},
+                    modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                )
+            } else {
+                Text(
+                    text = page.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                )
+            }
+        }
         if (custom?.logo != null) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .flightReveal(150, afterFlight = fullBleed),
+                    .flightReveal(150, afterFlight = fullBleed)
+                    .then(logoHandle.anchor),
             ) {
-                CustomAlbumLogo(browseId = page.browseId, data = custom, title = page.title)
+                CustomAlbumLogo(
+                    browseId = page.browseId,
+                    data = custom,
+                    title = page.title,
+                    imageModifier = logoHandle.press,
+                )
             }
-        } else Box(contentAlignment = Alignment.Center) {
+        } else Box(
+            modifier = logoHandle.anchor.then(logoHandle.press),
+            contentAlignment = Alignment.Center,
+        ) {
             if (titleLogo != null) {
                 AlbumTitleLogo(
                     logo = titleLogo,
