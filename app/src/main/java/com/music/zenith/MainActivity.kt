@@ -4418,8 +4418,10 @@ private fun ZenithApp(
                 // HOME_TITLE_LIFT, and at rest the fade washed it out. It is held
                 // off the same way, from the first pixel of scroll rather than
                 // partway through, since the wordmark is the top of its heading.
+                // Every detail page whose cover or photo runs up under the status bar
+                // (artist, album, playlist, device folder) holds the blur off at rest.
                 val artistListState = detail
-                    ?.takeIf { isDetailVisible && (it.type == BrowseType.ARTIST || it.type == BrowseType.ALBUM) }
+                    ?.takeIf { isDetailVisible || isLocalDetail }
                     ?.let { detailListStates.getOrPut(it.browseId) { LazyListState() } }
                 val homeHeadingVisible = route == null && detail == null && selectedTab == TAB_HOME
                 // Search's large heading is up (field empty, unfocused, nothing searched):
