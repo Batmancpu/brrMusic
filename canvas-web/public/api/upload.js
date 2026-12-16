@@ -654,7 +654,8 @@ async function notifyArtwork(docId, item) {
       (item.kind === "album" ? "<b>Album:</b> <code>" + esc(item.album) + "</code>\n" : "") +
       "<b>Uploader:</b> <code>" + esc(item.uname || "-") + "</code>\n" +
       "<b>Size:</b> " + item.width + "x" + item.height + "\n" +
-      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "");
+      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "") +
+      (item.pageColor ? "<b>Page color:</b> <code>" + esc(item.pageColor) + "</code>\n" : "");
     const common = {
       chat_id: process.env.TELEGRAM_CHAT_ID,
       parse_mode: "HTML",
@@ -727,6 +728,9 @@ async function artworkAction(body, session, used, res, role, limit, credits) {
     const album = kind === "album" ? String(body.album || "").trim() : "";
     const accent = (kind === "album" || logoStyle) && /^#[0-9a-fA-F]{6}$/.test(String(body.accent || ""))
       ? String(body.accent).toLowerCase()
+      : "";
+    const pageColor = (kind === "album" || kind === "signature") && /^#[0-9a-fA-F]{6}$/.test(String(body.pageColor || ""))
+      ? String(body.pageColor).toLowerCase()
       : "";
     if (!artist || artist.length >= 120 || (kind === "album" && (!album || album.length >= 120))) {
       res.status(400).json({ error: "bad_text" });
@@ -830,6 +834,7 @@ async function artworkAction(body, session, used, res, role, limit, credits) {
           uid: { stringValue: session.uid },
           uname: { stringValue: String(session.name || "") },
           ...(accent ? { accent: { stringValue: accent } } : {}),
+          ...(pageColor ? { pageColor: { stringValue: pageColor } } : {}),
           ...(Number.isSafeInteger(body.appleId) && body.appleId > 0 ? { appleId: { integerValue: String(body.appleId) } } : {}),
           ...(kind === "album" ? albumFallback(body) : {})
         }
@@ -843,7 +848,7 @@ async function artworkAction(body, session, used, res, role, limit, credits) {
     const createdDoc = await created.json();
     const docId = String(createdDoc.name || "").split("/").pop();
     if (docId) {
-      await notifyArtwork(docId, { kind, artist, album, url, accent, style: logoStyle ? "logo" : "", width: dims.width, height: dims.height, uname: session.name });
+      await notifyArtwork(docId, { kind, artist, album, url, accent, pageColor, style: logoStyle ? "logo" : "", width: dims.width, height: dims.height, uname: session.name });
     }
     res.status(200).json({ ok: true });
     return;

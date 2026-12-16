@@ -25,6 +25,8 @@ data class AlbumLogo(
     val framed: Boolean = false,
     /** Manual button colour (opaque ARGB) set on the web; null means read it from the logo. */
     val accent: Int? = null,
+    /** Manual page colour (opaque ARGB) set on the web. */
+    val pageColor: Int? = null,
 )
 
 /**
@@ -101,6 +103,7 @@ object AlbumLogoRepository {
             format = item.optString("format"),
             framed = item.optBoolean("framed"),
             accent = if (item.has("accent")) item.optInt("accent") else null,
+            pageColor = if (item.has("pageColor")) item.optInt("pageColor") else null,
         )
     }
 
@@ -111,6 +114,7 @@ object AlbumLogoRepository {
         put("format", logo.format)
         put("framed", logo.framed)
         logo.accent?.let { put("accent", it) }
+        logo.pageColor?.let { put("pageColor", it) }
     }
 
     /**
@@ -220,7 +224,9 @@ object AlbumLogoRepository {
             val framed = item.optJSONObject("license")?.optString("name") == "Community upload"
             val accent = item.optString("accent").takeIf { ACCENT_HEX.matches(it) }
                 ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() }
-            return AlbumLogo(imageUrl = url, aspect = aspect, format = format, framed = framed, accent = accent)
+            val pageColor = item.optString("pageColor").takeIf { ACCENT_HEX.matches(it) }
+                ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() }
+            return AlbumLogo(imageUrl = url, aspect = aspect, format = format, framed = framed, accent = accent, pageColor = pageColor)
         }
         return null
     }

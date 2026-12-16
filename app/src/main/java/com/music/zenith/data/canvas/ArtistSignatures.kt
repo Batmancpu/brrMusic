@@ -33,6 +33,8 @@ data class ArtistSignature(
     val framed: Boolean = false,
     /** Manual button colour (opaque ARGB) set on the web; null means none. */
     val accent: Int? = null,
+    /** Manual page colour (opaque ARGB) set on the web; null means take it from the artwork. */
+    val pageColor: Int? = null,
     /** For an Apple Music style logo: the artist's regular signature, shown in About instead. */
     val companion: ArtistSignature? = null,
 )
@@ -117,6 +119,7 @@ object ArtistSignatureRepository {
             format = item.optString("format"),
             framed = item.optBoolean("framed"),
             accent = if (item.has("accent")) item.optInt("accent") else null,
+            pageColor = if (item.has("pageColor")) item.optInt("pageColor") else null,
             companion = item.optJSONObject("companion")?.let { storedSignature(it) },
         )
     }
@@ -127,6 +130,7 @@ object ArtistSignatureRepository {
         put("format", signature.format)
         put("framed", signature.framed)
         signature.accent?.let { put("accent", it) }
+        signature.pageColor?.let { put("pageColor", it) }
         signature.companion?.let { put("companion", storeJson(it)) }
     }
 
@@ -278,6 +282,7 @@ object ArtistSignatureRepository {
                         format = extractFormat(sig, url),
                         framed = true,
                         accent = accentOf(sig),
+                        pageColor = pageColorOf(sig),
                     )
                 }
                 continue
@@ -294,6 +299,7 @@ object ArtistSignatureRepository {
                     aspect = extractAspect(sig),
                     format = extractFormat(sig, url),
                     framed = sig.optString("style") == "logo",
+                    pageColor = pageColorOf(sig),
                     accent = sig.optString("accent").takeIf { ACCENT_HEX.matches(it) }
                         ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() },
                 )
@@ -301,6 +307,10 @@ object ArtistSignatureRepository {
         }
         return logo?.copy(companion = best) ?: best
     }
+
+    private fun pageColorOf(sig: JSONObject): Int? =
+        sig.optString("pageColor").takeIf { ACCENT_HEX.matches(it) }
+            ?.let { (0xFF000000L or it.substring(1).toLong(16)).toInt() }
 
     private fun accentOf(sig: JSONObject): Int? =
         sig.optString("accent").takeIf { ACCENT_HEX.matches(it) }

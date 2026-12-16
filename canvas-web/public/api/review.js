@@ -84,6 +84,7 @@ module.exports = async (req, res) => {
       url: text("url"),
       format: text("format"),
       accent: text("accent"),
+      pageColor: text("pageColor"),
       appleId: Number((f.appleId && f.appleId.integerValue) || 0),
       cover: text("cover"),
       albumColors: text("albumColors"),

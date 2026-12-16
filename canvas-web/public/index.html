@@ -495,6 +495,8 @@
           <label class="optRow"><span>Custom button color</span><input id="optAccentOn" type="checkbox"></label>
           <div id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><div class="accCtl"><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB" aria-label="Hex color"><input id="optAccent" class="accInput" type="color" value="#ffffff"></div></div>
         </div>
+        <label class="optRow"><span>Custom page color</span><input id="optPageOn" type="checkbox"></label>
+        <div id="pagePick" class="optRow" hidden><span>Page color</span><div class="accCtl"><input id="optPage" class="accInput" type="color" value="#5a2350"></div></div>
         <div id="artEdit" hidden>
           <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
           <div id="posRow" class="optRow"><span>Position</span><div class="chips"><button id="artCenter" type="button">Center</button><button id="artReset" type="button">Reset</button><button id="artGridBtn" type="button" class="on">Grid</button></div></div>
@@ -1272,6 +1274,7 @@ function setArtPreview(blob) {
 }
 
 function resetUpload() {
+  $("optPageOn").checked = false;
   $("optAccentOn").checked = false;
   applyAccent();
   $("file").value = "";
@@ -1670,7 +1673,29 @@ $("optHoles").onchange = () => { artBgState.holes = $("optHoles").checked; repro
 function accentValue() {
   return framed(kind) && $("optAccentOn").checked ? $("optAccent").value.toLowerCase() : "";
 }
+function pageValue() {
+  return (kind === "album" || kind === "signature") && $("optPageOn").checked ? $("optPage").value.toLowerCase() : "";
+}
+// Set on the phones, not on #artBox, so turning it off brings the automatic colours back.
+function applyPage() {
+  $("pagePick").hidden = !$("optPageOn").checked;
+  const hex = pageValue();
+  const pal = hex ? applePalette({ bg: hex }) : null;
+  for (const phone of [$("apPhone"), $("sgPhone")]) {
+    if (pal) {
+      phone.style.setProperty("--apWash", pal.wash);
+      phone.style.setProperty("--apElev", pal.elevated);
+      phone.style.background = pal.wash;
+    } else {
+      phone.style.removeProperty("--apWash");
+      phone.style.removeProperty("--apElev");
+      phone.style.removeProperty("background");
+    }
+  }
+}
+
 function applyAccent() {
+  applyPage();
   $("accPick").hidden = !$("optAccentOn").checked;
   const phones = [$("apPhone"), $("sgPhone")];
   const hex = accentValue() || appleKeyHex();
@@ -1689,6 +1714,8 @@ function applyAccent() {
   }
 }
 $("optAccentOn").onchange = applyAccent;
+$("optPageOn").onchange = applyPage;
+$("optPage").oninput = applyPage;
 function normHex(raw) {
   let s = String(raw || "").trim().replace(/^#/, "");
   if (/^[0-9a-fA-F]{3}$/.test(s)) s = s.split("").map((c) => c + c).join("");
@@ -2186,6 +2213,7 @@ async function sendArtwork() {
       artist: info.artist,
       album: kind === "album" ? info.album : "",
       accent: accentValue(),
+      pageColor: pageValue(),
       style: sigStyle(),
       appleId: previewAppleId(),
       cover: kind === "album" ? info.cover : "",
@@ -3439,6 +3467,8 @@ async function openReview(id, sig) {
   $("artBox").hidden = false;
   $("artBox").classList.toggle("sigLogo", sigLogo);
   $("apTitleText").textContent = sigLogo ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
+  $("optPageOn").checked = !!art.pageColor;
+  if (art.pageColor) $("optPage").value = art.pageColor;
   if (art.accent) {
     $("optAccentOn").checked = true;
     $("optAccent").value = art.accent;

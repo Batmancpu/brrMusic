@@ -544,6 +544,10 @@ fun DetailScreen(
     val isLikedPage = page.isLikedMusic()
     val likedCovers = if (isLikedPage) rememberLikedCovers(page.browseId, songs) else emptyList()
     val likedTint = if (isLikedPage) rememberMostPlayedTint(likedCovers, LIKED_COLORS) else null
+    // The album logo loads further down, so its colour is handed back up here.
+    var albumPageColor by remember(page.browseId) { mutableStateOf<Int?>(null) }
+    val customPageColor = (if (isArtist) signature?.pageColor ?: signature?.companion?.pageColor else albumPageColor)
+        ?.let { Color(it) }
     val palette = rememberArtworkPalette(
         // Folder perangkat (Local, Downloads, Cached) tidak punya sampul sendiri:
         // warnanya diambil dari cover lagu pertama, sama dengan hero, supaya
@@ -554,7 +558,9 @@ fun DetailScreen(
             appleArt?.heroUrl ?: page.thumbnailUrl
                 ?: if (page.isFolderCover()) songs.firstOrNull { it.thumbnailUrl != null }?.thumbnailUrl else null
         },
-        keyColors = appleArt?.keyColors() ?: page.mix?.let { mixKeyColors(it) }
+        keyColors = customPageColor?.let {
+            com.music.zenith.ui.theme.ArtworkKeyColors(background = it, accent = appleArt?.keyColors()?.accent ?: it)
+        } ?: appleArt?.keyColors() ?: page.mix?.let { mixKeyColors(it) }
             ?: likedTint?.let { com.music.zenith.ui.theme.ArtworkKeyColors(background = it[1], accent = it[2]) },
     )
     // Fade atas/bawah di level app memakai warna yang sama dengan halaman ini.
@@ -710,6 +716,7 @@ fun DetailScreen(
             if (isCatalogAlbumPage) AlbumLogoRepository.cached(page.title, credit, albumLogoBase) else null,
         )
     }
+    SideEffect { albumPageColor = albumLogo?.pageColor }
     LaunchedEffect(page.browseId, page.title, credit, songsLoading, albumLogoBase) {
         if (!isCatalogAlbumPage || songsLoading || credit.isBlank()) return@LaunchedEffect
         if (albumLogoBase == null) {
