@@ -4765,7 +4765,7 @@ private fun ZenithApp(
                                             contentDescription = stringResource(
                                                 if (detailSearching) R.string.close_search else R.string.search_this_list,
                                             ),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -4782,7 +4782,7 @@ private fun ZenithApp(
                                         contentDescription = stringResource(
                                             if (isLocalDetail) R.string.sort_music else R.string.sort_songs,
                                         ),
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                                 }
@@ -4811,7 +4811,7 @@ private fun ZenithApp(
                                         Icon(
                                             SfIcons.Share,
                                             contentDescription = stringResource(R.string.share),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -4851,7 +4851,7 @@ private fun ZenithApp(
                                         Icon(
                                             Icons.Rounded.MoreHoriz,
                                             contentDescription = stringResource(R.string.more),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -4866,7 +4866,7 @@ private fun ZenithApp(
                                         Icon(
                                             SfIcons.Close,
                                             contentDescription = stringResource(R.string.close),
-                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
