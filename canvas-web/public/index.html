@@ -496,7 +496,22 @@
           <div id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><div class="accCtl"><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB" aria-label="Hex color"><input id="optAccent" class="accInput" type="color" value="#ffffff"></div></div>
         </div>
         <label class="optRow"><span>Custom page color</span><input id="optPageOn" type="checkbox"></label>
-        <div id="pagePick" class="optRow" hidden><span>Page color</span><div class="accCtl"><input id="optPage" class="accInput" type="color" value="#5a2350"></div></div>
+        <div id="pagePick" class="pgPick" hidden>
+          <style>
+            .pgPick { padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+            .pgPick[hidden] { display: none; }
+            .pgSw { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+            .pgSw button { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+            .pgSw button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+            .pgPick input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 999px; margin: 6px 0; }
+            .pgPick input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,0.5); }
+          </style>
+          <div id="pgSw" class="pgSw"></div>
+          <label>Hue<input id="pgHue" type="range" min="0" max="359" value="310"></label>
+          <label>Intensity<input id="pgSat" type="range" min="0" max="58" value="45"></label>
+          <label class="optRow"><span>HEX</span><input id="pgHex" class="hexInput" type="text" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#RRGGBB"></label>
+          <input id="optPage" type="hidden" value="#4a1c41">
+        </div>
         <div id="artEdit" hidden>
           <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
           <div id="posRow" class="optRow"><span>Position</span><div class="chips"><button id="artCenter" type="button">Center</button><button id="artReset" type="button">Reset</button><button id="artGridBtn" type="button" class="on">Grid</button></div></div>
@@ -1679,6 +1694,7 @@ function pageValue() {
 // Set on the phones, not on #artBox, so turning it off brings the automatic colours back.
 function applyPage() {
   $("pagePick").hidden = !$("optPageOn").checked;
+  syncPagePicker();
   const hex = pageValue();
   const pal = hex ? applePalette({ bg: hex }) : null;
   for (const phone of [$("apPhone"), $("sgPhone")]) {
@@ -1715,7 +1731,49 @@ function applyAccent() {
 }
 $("optAccentOn").onchange = applyAccent;
 $("optPageOn").onchange = applyPage;
-$("optPage").oninput = applyPage;
+var pageShown = "";
+// Moves the controls only for a colour that came from elsewhere, so dragging never jumps.
+function syncPagePicker() {
+  const hex = $("optPage").value.toLowerCase();
+  if (hex !== pageShown) {
+    const [h, s] = rgbHsl(...hexRgb(hex));
+    $("pgHue").value = Math.round(h);
+    $("pgSat").value = Math.round(s * 100);
+    pageShown = hex;
+  }
+  if (document.activeElement !== $("pgHex")) $("pgHex").value = hex.toUpperCase();
+  const h = +$("pgHue").value;
+  const s = +$("pgSat").value / 100;
+  $("pgHue").style.background = "linear-gradient(90deg," + [0, 60, 120, 180, 240, 300, 359].map((d) => hslHex(d, 0.55, 0.35)).join(",") + ")";
+  $("pgSat").style.background = "linear-gradient(90deg," + hslHex(h, 0, 0.2) + "," + hslHex(h, 0.58, 0.25) + ")";
+  for (const b of $("pgSw").children) b.classList.toggle("on", b.dataset.hex === hex);
+  for (const id of ["pgHue", "pgSat"]) $(id).setAttribute("aria-valuetext", id === "pgHue" ? h + " degrees" : Math.round(s * 100) + " percent");
+}
+function setPageColor(hex, fromSlider) {
+  $("optPage").value = hex;
+  if (fromSlider) pageShown = hex;
+  try { localStorage.setItem("zenithPageColor", hex); } catch (e) {}
+  applyPage();
+}
+$("pgHue").oninput = $("pgSat").oninput = () => setPageColor(hslHex(+$("pgHue").value, +$("pgSat").value / 100, 0.2), true);
+$("pgHex").oninput = () => {
+  const hex = normHex($("pgHex").value);
+  if (hex) setPageColor(hex.toLowerCase());
+};
+$("pgHex").onblur = syncPagePicker;
+for (const hex of ["#511515", "#512e15", "#4a4215", "#1f4a1c", "#15484a", "#152e51", "#1f1c4a", "#35154f", "#4a1c41", "#511530", "#333333", "#141414"]) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.hex = hex;
+  b.style.background = hex;
+  b.setAttribute("aria-label", hex);
+  b.onclick = () => setPageColor(hex);
+  $("pgSw").appendChild(b);
+}
+try {
+  const saved = localStorage.getItem("zenithPageColor");
+  if (/^#[0-9a-f]{6}$/.test(saved || "")) $("optPage").value = saved;
+} catch (e) {}
 function normHex(raw) {
   let s = String(raw || "").trim().replace(/^#/, "");
   if (/^[0-9a-fA-F]{3}$/.test(s)) s = s.split("").map((c) => c + c).join("");
