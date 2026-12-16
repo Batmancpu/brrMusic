@@ -541,7 +541,7 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
         }
     }
 
-    fun close() {
+    fun close(edit: Boolean = false) {
         if (picker.target != null) return
         settle?.cancel()
         val index = picker.position.roundToInt().coerceIn(0, picker.items.lastIndex)
@@ -557,6 +557,7 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                 }
             }
             AlbumCustomizer.picker = null
+            if (edit) AlbumCustomizer.start(context, picker.albumId)
         }
     }
 
@@ -597,6 +598,35 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                 }
             },
     ) {
+        val buttonOrigin = origin
+        if (buttonOrigin != null) {
+            val settled = (1f - abs(picker.position - picker.position.roundToInt()) * 3f).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .zIndex(1f)
+                    .offset {
+                        val c = picker.anchor - buttonOrigin
+                        androidx.compose.ui.unit.IntOffset(
+                            (c.x - 20.dp.toPx()).roundToInt(),
+                            (c.y - 145.dp.toPx()).roundToInt(),
+                        )
+                    }
+                    .size(40.dp)
+                    .graphicsLayer { alpha = settled * focus.coerceIn(0f, 1f) }
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .clickable(enabled = settled > 0.5f) { close(edit = true) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Tune,
+                    contentDescription = "Edit logo",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         picker.items.forEachIndexed { i, item ->
             val d = i - picker.position
             val isShown = i == picker.shown
