@@ -544,14 +544,14 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
             .draggable(
                 state = rememberDraggableState { delta ->
                     if (picker.target == null) {
-                        picker.position = (picker.position - delta / (width * 0.41f))
+                        picker.position = (picker.position - delta / (width * 0.385f))
                             .coerceIn(0f, picker.items.lastIndex.toFloat())
                     }
                 },
                 orientation = Orientation.Horizontal,
                 onDragStarted = { settle?.cancel() },
                 onDragStopped = { velocity ->
-                    moveTo((picker.position - velocity / (width * 0.41f) * 0.12f).roundToInt())
+                    moveTo((picker.position - velocity / (width * 0.385f) * 0.12f).roundToInt())
                 },
             )
             .pointerInput(picker) {
@@ -559,7 +559,7 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                     val center = picker.anchor - (origin ?: Offset.Zero)
                     val dx = tap.x - center.x
                     val onRow = abs(tap.y - (center.y - 40.dp.toPx())) < 90.dp.toPx()
-                    if (onRow && abs(dx) > width * 0.28f) {
+                    if (onRow && abs(dx) > width * 0.27f) {
                         moveTo(picker.position.roundToInt() + if (dx > 0f) 1 else -1)
                     } else {
                         close()
@@ -593,10 +593,13 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                             }
                             .graphicsLayer {
                                 val f = focus.coerceIn(0f, 1f)
-                                val shrink = mixFloat(1f, if (custom) 0.5f else 0.52f, near)
+                                // Fades without an offscreen buffer, which would clip the
+                                // parts of a logo drawn outside its slot.
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                                val shrink = mixFloat(1f, 0.42f, near)
                                 val rowY = -40.dp.toPx()
                                 val arc = abs(d).coerceAtMost(2f) * 28.dp.toPx()
-                                val slideX = d * size.width * 0.41f
+                                val slideX = d * size.width * 0.385f
                                 if (custom) {
                                     var fill = 1f
                                     var offX = 0f
@@ -604,7 +607,7 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                                     bounds?.let { b ->
                                         val fit = minOf(size.width * 0.7f / b.width, 96.dp.toPx() / b.height)
                                         fill = minOf(
-                                            size.width * 0.56f / ((b.right - b.left) * fit),
+                                            size.width * 0.54f / ((b.right - b.left) * fit),
                                             110.dp.toPx() / ((b.bottom - b.top) * fit),
                                         )
                                         offX = ((b.left + b.right) / 2f - b.width / 2f) * fit
