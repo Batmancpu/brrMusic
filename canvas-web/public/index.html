@@ -491,6 +491,10 @@
         <label class="optRow keyRow" hidden><span>Remove background</span><input id="optBg" type="checkbox" checked></label>
         <label class="optRow keyRow" hidden><span>Strength</span><input id="optTol" type="range" min="0" max="100" value="35"></label>
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
+        <div id="inkRow" hidden>
+          <label class="optRow"><span>Solid logo color</span><input id="optInkOn" type="checkbox"></label>
+          <label id="inkPick" class="optRow" hidden><span>Logo color</span><input id="optInk" type="color" value="#ffffff"></label>
+        </div>
         <div id="accRow" hidden>
           <label class="optRow"><span>Custom button color</span><input id="optAccentOn" type="checkbox"></label>
           <div id="accPick" class="pgPick" hidden>
@@ -1303,6 +1307,8 @@ function resetUpload() {
   $("optPageOn").checked = false;
   $("optAccentOn").checked = false;
   applyAccent();
+  $("optInkOn").checked = false;
+  $("inkPick").hidden = true;
   $("file").value = "";
   $("artFile").value = "";
   $("checks").innerHTML = "";
@@ -1335,6 +1341,7 @@ function applyKind(next) {
   $("artRules").textContent = art ? ui.hint : "";
   $("artOpts").hidden = !art;
   $("accRow").hidden = !framed(next);
+  $("inkRow").hidden = !framed(next);
   $("sigStyleRow").hidden = next !== "signature";
   for (const row of document.querySelectorAll(".keyRow")) row.hidden = !art;
   $("keyNote").textContent = "";
@@ -1565,7 +1572,7 @@ async function svgImage(file) {
 }
 
 async function processArtwork(file, forKind) {
-  const srcKey = [file.name, file.size, file.lastModified, forKind, framed(forKind), artBgState.on, artBgState.tol, artBgState.holes].join("|");
+  const srcKey = [file.name, file.size, file.lastModified, forKind, framed(forKind), artBgState.on, artBgState.tol, artBgState.holes, inkValue(forKind)].join("|");
   if (framed(forKind) && artSrc && srcKey === artSrcKey) return composeArt();
   if (forKind === "signature" && !framed(forKind) && sigSrc && srcKey === sigKey) return composeSig();
   const img = isSvg(file) ? await svgImage(file) : await readImage(file);
@@ -1589,6 +1596,14 @@ async function processArtwork(file, forKind) {
     ? "No solid background found, so nothing was removed."
     : "Background removed (" + keyed + "% of the image).";
   ctx.putImageData(frame, 0, 0);
+  const ink = inkValue(forKind);
+  if (ink) {
+    // Paints every visible pixel, keeping its transparency so edges stay smooth.
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = ink;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+  }
   const cropped = cropToInk(cv);
   if (!cropped) throw new Error("empty");
   if (cropped.coverage < 0.004) throw new Error("sparse");
@@ -1681,6 +1696,15 @@ $("artFile").onchange = async () => {
 };
 
 const artBgState = { on: true, tol: 35, holes: false };
+
+function inkValue(forKind) {
+  return framed(forKind) && $("optInkOn").checked ? $("optInk").value.toLowerCase() : "";
+}
+$("optInkOn").onchange = () => {
+  $("inkPick").hidden = !$("optInkOn").checked;
+  reprocessArt();
+};
+$("optInk").oninput = () => reprocessArt();
 let artReDelay = 0;
 
 // Runs the same file through the pipeline again with the new options.
@@ -1877,6 +1901,7 @@ function setSigStyle(on) {
   $("apTitleText").textContent = on ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
   $("artRules").textContent = on ? SIG_LOGO_HINT : KIND_UI.signature.hint;
   $("accRow").hidden = !framed(kind);
+  $("inkRow").hidden = !framed(kind);
   $("optAccentOn").checked = false;
   applyAccent();
   sigZoom = 1;
