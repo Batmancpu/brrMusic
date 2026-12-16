@@ -187,7 +187,7 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // Hasil lookup logo album dan signature artis juga disimpan di disk, supaya halaman
         // langsung menampilkan logo tanpa menunggu API. API tetap dicek ulang tiap halaman dibuka.
         com.music.zenith.data.canvas.AlbumLogoRepository.init(noBackupFilesDir.resolve("album_logo_meta_v1.json"))
-        com.music.zenith.data.canvas.ArtistSignatureRepository.init(noBackupFilesDir.resolve("artist_signature_meta_v2.json"))
+        com.music.zenith.data.canvas.ArtistSignatureRepository.init(noBackupFilesDir.resolve("artist_signature_meta_v3.json"))
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.zenith.playback.audio.LosslessOutput.init(this)
