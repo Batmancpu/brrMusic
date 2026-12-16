@@ -1527,6 +1527,7 @@ private fun ReleaseHeader(
             browseId = page.browseId,
             enabled = isCatalogAlbum,
             title = page.title,
+            originalFramed = titleLogo != null && (titleLogo.format == "gif" || titleLogo.framed),
         ) {
             if (titleLogo != null) {
                 AlbumTitleLogo(

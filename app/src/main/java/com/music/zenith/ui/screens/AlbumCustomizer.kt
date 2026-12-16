@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.Job
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateValueAsState
@@ -353,6 +354,7 @@ internal class LogoPicker(
     var anchor by mutableStateOf(anchor)
     var position by mutableFloatStateOf(start.toFloat())
     var target by mutableStateOf<Int?>(null)
+    var originalFramed by mutableStateOf(false)
     val shown: Int get() = target ?: start
 
     private val low: Int get() = position.toInt().coerceIn(0, items.lastIndex)
@@ -385,8 +387,10 @@ internal fun rememberLogoPickerHandle(
     browseId: String,
     enabled: Boolean,
     title: String,
+    originalFramed: Boolean,
     original: @Composable () -> Unit,
 ): LogoPickerHandle {
+    val latestFramed by rememberUpdatedState(originalFramed)
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val latest by rememberUpdatedState(original)
@@ -408,7 +412,10 @@ internal fun rememberLogoPickerHandle(
                     anchor = center[0],
                     original = { latest() },
                 )
-                if (opened) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (opened) {
+                    AlbumCustomizer.picker?.originalFramed = latestFramed
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
             },
         )
     }
@@ -416,6 +423,61 @@ internal fun rememberLogoPickerHandle(
 }
 
 private fun mixFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+/** Size of a logo's bitmap and the box around its visible pixels. */
+private class LogoBounds(
+    val width: Int,
+    val height: Int,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+)
+
+private fun logoBounds(bitmap: Bitmap): LogoBounds {
+    val w = bitmap.width
+    val h = bitmap.height
+    val row = IntArray(w)
+    var left = w
+    var top = h
+    var right = 0
+    var bottom = 0
+    for (y in 0 until h) {
+        bitmap.getPixels(row, 0, w, 0, y, w, 1)
+        for (x in 0 until w) {
+            if ((row[x] ushr 24) > 16) {
+                if (x < left) left = x
+                if (x >= right) right = x + 1
+                if (y < top) top = y
+                if (y >= bottom) bottom = y + 1
+            }
+        }
+    }
+    return if (right > left && bottom > top) {
+        LogoBounds(w, h, left, top, right, bottom)
+    } else {
+        LogoBounds(w, h, 0, 0, w, h)
+    }
+}
+
+@Composable
+private fun rememberLogoBounds(data: AlbumCustom): LogoBounds? {
+    val path = data.logo ?: return null
+    val bounds by produceState<LogoBounds?>(null, path, data.removeBg, data.strength) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val key = "$path|${data.removeBg}|${if (data.removeBg) data.strength else 0f}"
+                val image = customLogoCache.get(key) ?: run {
+                    val src = BitmapFactory.decodeFile(path) ?: return@runCatching null
+                    val out = if (data.removeBg) removeLogoBackground(src, data.strength) else src
+                    out.asImageBitmap().also { customLogoCache.put(key, it) }
+                }
+                logoBounds(image.asAndroidBitmap())
+            }.getOrNull()
+        }
+    }
+    return bounds
+}
 
 @Composable
 private fun LogoPickerOverlay(picker: LogoPicker) {
@@ -482,22 +544,22 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
             .draggable(
                 state = rememberDraggableState { delta ->
                     if (picker.target == null) {
-                        picker.position = (picker.position - delta / (width * 0.36f))
+                        picker.position = (picker.position - delta / (width * 0.41f))
                             .coerceIn(0f, picker.items.lastIndex.toFloat())
                     }
                 },
                 orientation = Orientation.Horizontal,
                 onDragStarted = { settle?.cancel() },
                 onDragStopped = { velocity ->
-                    moveTo((picker.position - velocity / (width * 0.36f) * 0.12f).roundToInt())
+                    moveTo((picker.position - velocity / (width * 0.41f) * 0.12f).roundToInt())
                 },
             )
             .pointerInput(picker) {
                 detectTapGestures { tap ->
                     val center = picker.anchor - (origin ?: Offset.Zero)
                     val dx = tap.x - center.x
-                    val onRow = abs(tap.y - center.y) < 90.dp.toPx()
-                    if (onRow && abs(dx) > width * 0.21f) {
+                    val onRow = abs(tap.y - (center.y - 40.dp.toPx())) < 90.dp.toPx()
+                    if (onRow && abs(dx) > width * 0.28f) {
                         moveTo(picker.position.roundToInt() + if (dx > 0f) 1 else -1)
                     } else {
                         close()
@@ -512,6 +574,7 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                 key(i) {
                     val near = abs(d).coerceAtMost(1f)
                     val custom = item.logo != null
+                    val bounds = if (custom) rememberLogoBounds(item) else null
                     Box(
                         Modifier
                             .zIndex(-abs(d))
@@ -530,26 +593,49 @@ private fun LogoPickerOverlay(picker: LogoPicker) {
                             }
                             .graphicsLayer {
                                 val f = focus.coerceIn(0f, 1f)
-                                val s = mixFloat(if (custom) item.scale else 1f, 0.6f * (1f - 0.35f * near), f)
+                                val shrink = mixFloat(1f, if (custom) 0.5f else 0.52f, near)
+                                val rowY = -40.dp.toPx()
+                                val arc = abs(d).coerceAtMost(2f) * 28.dp.toPx()
+                                val slideX = d * size.width * 0.41f
                                 if (custom) {
-                                    // Scale around the image, which sits above its slot.
+                                    var fill = 1f
+                                    var offX = 0f
+                                    var offY = 0f
+                                    bounds?.let { b ->
+                                        val fit = minOf(size.width * 0.7f / b.width, 96.dp.toPx() / b.height)
+                                        fill = minOf(
+                                            size.width * 0.56f / ((b.right - b.left) * fit),
+                                            110.dp.toPx() / ((b.bottom - b.top) * fit),
+                                        )
+                                        offX = ((b.left + b.right) / 2f - b.width / 2f) * fit
+                                        offY = ((b.top + b.bottom) / 2f - b.height / 2f) * fit
+                                    }
+                                    val end = fill * shrink
+                                    // The image sits above its slot, so scale around the image.
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                         0.5f,
                                         1f - 48.dp.toPx() / size.height.coerceAtLeast(1f),
                                     )
+                                    scaleX = mixFloat(item.scale, end, f)
+                                    scaleY = scaleX
+                                    translationX = mixFloat(item.x.dp.toPx(), slideX - end * offX, f)
+                                    translationY = mixFloat(
+                                        item.y.dp.toPx(),
+                                        rowY + 28.dp.toPx() - end * offY + arc,
+                                        f,
+                                    )
+                                } else {
+                                    // A framed API logo is drawn upward from its slot.
+                                    val lift = if (picker.originalFramed) 54.dp.toPx() else 0f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                                        0.5f,
+                                        0.5f - lift / size.height.coerceAtLeast(1f),
+                                    )
+                                    scaleX = mixFloat(1f, 0.62f * shrink, f)
+                                    scaleY = scaleX
+                                    translationX = mixFloat(0f, slideX, f)
+                                    translationY = mixFloat(0f, lift + rowY + arc, f)
                                 }
-                                scaleX = s
-                                scaleY = s
-                                translationX = mixFloat(
-                                    if (custom) item.x.dp.toPx() else 0f,
-                                    d * size.width * 0.36f,
-                                    f,
-                                )
-                                translationY = mixFloat(
-                                    if (custom) item.y.dp.toPx() else 0f,
-                                    abs(d).coerceAtMost(2f) * 28.dp.toPx(),
-                                    f,
-                                )
                                 val row = if (abs(d) > 2f) 0f else 1f - 0.5f * near
                                 alpha = if (isShown) mixFloat(1f, row, f) else row * f
                             },
