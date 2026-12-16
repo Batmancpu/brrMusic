@@ -2857,23 +2857,39 @@ private fun StatChip(icon: ImageVector, text: String, palette: ArtworkPalette) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .lightweightLiquidGlass(
-                shape = CircleShape,
-                fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+            .clip(CircleShape)
+            // Tinted by the page's own text colour, so the artwork wash shows through.
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        palette.onBackground.copy(alpha = 0.18f),
+                        palette.onBackground.copy(alpha = 0.08f),
+                    ),
+                ),
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        palette.onBackground.copy(alpha = 0.40f),
+                        palette.onBackground.copy(alpha = 0.10f),
+                    ),
+                ),
+                shape = CircleShape,
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = palette.onBackgroundVariant,
+            tint = palette.onBackground,
             modifier = Modifier.size(15.dp),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = palette.onBackgroundVariant,
+            color = palette.onBackground,
         )
     }
 }
