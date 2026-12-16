@@ -164,12 +164,12 @@ Join the discussion, share feedback or ask for help on [r/ZenithMusic](https://w
 
 <p align="center">
   <a href="https://ko-fi.com/zeuxxi"><img src="https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&amp;logo=kofi&amp;logoColor=white" alt="Support on Ko-fi" /></a>
-  <a href="https://www.paypal.com/ncp/payment/5SL3BAY8LEEB2"><img src="https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="Support on PayPal" /></a>
+  <a href="https://sociabuzz.com/zeuxxi/tribe"><img src="https://www.google.com/s2/favicons?domain=sociabuzz.com&amp;sz=64" height="28" alt="SociaBuzz icon" /><img src="https://img.shields.io/badge/SociaBuzz-5BB32C?style=for-the-badge" alt="Support on SociaBuzz" /></a>
   <a href="https://saweria.co/Zeuxxi"><img src="https://img.shields.io/badge/Saweria-FAA43A?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Support on Saweria" /></a>
 </p>
 
 <p align="center">
-  <sub>🇮🇩 Saweria supports QRIS and local e-wallets · 🌍 Ko-fi and PayPal for international supporters</sub>
+  <sub>🇮🇩 Saweria supports QRIS and local e-wallets · 🌍 Ko-fi and SociaBuzz for international supporters</sub>
 </p>
 
 ---
