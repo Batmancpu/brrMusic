@@ -113,6 +113,8 @@ internal data class SavedLogo(
     val y: Float = 0f,
     val iconColor: Int? = null,
     val pageColor: Int? = null,
+    /** browseId of the album that owns this entry; empty for an unclaimed old one. */
+    val album: String = "",
 )
 
 object AlbumCustomizer {
@@ -145,12 +147,12 @@ object AlbumCustomizer {
     ): Boolean {
         if (editingId != null || picker != null) return false
         ensure(context)
-        saved[id]?.let { s -> s.logo?.let { keepLogo(context, it, s) } }
-        if (library.isEmpty()) return false
+        saved[id]?.let { s -> s.logo?.let { keepLogo(context, it, s, id) } }
+        if (library.none { it.album == id }) return false
         val current = saved[id] ?: AlbumCustom()
         val currentName = current.logo?.let { File(it).name }
         val first = if (current.logo == null) current else AlbumCustom()
-        val logos = library.map { e ->
+        val logos = library.filter { it.album == id }.map { e ->
             if (File(e.path).name == currentName) {
                 current
             } else {
@@ -190,6 +192,30 @@ object AlbumCustomizer {
                 )
             }
         }
+        adoptOldLogos(context)
+    }
+
+    /** Hands logos from the old shared library to the albums that are using them. */
+    private fun adoptOldLogos(context: Context) {
+        if (library.none { it.album.isEmpty() }) return
+        val adopted = library.toList().flatMap { e ->
+            val owners = if (e.album.isEmpty()) {
+                saved.filterValues { s -> s.logo?.let { File(it).name } == File(e.path).name }
+            } else {
+                emptyMap()
+            }
+            if (owners.isEmpty()) {
+                listOf(e)
+            } else {
+                owners.map { (id, s) ->
+                    SavedLogo(e.path, s.removeBg, s.strength, s.scale, s.x, s.y, s.iconColor, s.pageColor, id)
+                }
+            }
+        }.distinctBy { it.album to it.path }
+        if (adopted == library.toList()) return
+        library.clear()
+        library.addAll(adopted)
+        persistLibrary(context)
     }
 
     internal fun effective(context: Context, id: String): AlbumCustom? {
@@ -202,7 +228,7 @@ object AlbumCustomizer {
         ensure(context)
         // A logo saved before the library existed is kept in it too, so it stays
         // available once another logo replaces it on this album.
-        saved[id]?.let { s -> s.logo?.let { keepLogo(context, it, s) } }
+        saved[id]?.let { s -> s.logo?.let { keepLogo(context, it, s, id) } }
         draft = saved[id] ?: AlbumCustom()
         editingId = id
     }
@@ -214,7 +240,7 @@ object AlbumCustomizer {
 
     internal fun save(context: Context) {
         val id = editingId ?: return
-        val d = draft.let { cur -> cur.logo?.let { cur.copy(logo = keepLogo(context, it, cur)) } ?: cur }
+        val d = draft.let { cur -> cur.logo?.let { cur.copy(logo = keepLogo(context, it, cur, id)) } ?: cur }
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (d == AlbumCustom()) {
             saved.remove(id)
@@ -249,6 +275,7 @@ object AlbumCustomizer {
                 if (path.isBlank() || !File(path).isFile) return@mapNotNull null
                 SavedLogo(
                     path = path,
+                    album = o.optString("album"),
                     removeBg = o.optBoolean("removeBg", true),
                     strength = o.optDouble("strength", 0.25).toFloat(),
                     scale = o.optDouble("scale", 1.0).toFloat(),
@@ -269,6 +296,7 @@ object AlbumCustomizer {
             arr.put(
                 JSONObject()
                     .put("path", it.path)
+                    .put("album", it.album)
                     .put("removeBg", it.removeBg)
                     .put("strength", it.strength.toDouble())
                     .put("scale", it.scale.toDouble())
@@ -289,16 +317,16 @@ object AlbumCustomizer {
      * Puts [path] in the library folder (copied once, under the same file name) and records
      * the settings it is saved with. Returns the library path, or [path] if the copy failed.
      */
-    private fun keepLogo(context: Context, path: String, d: AlbumCustom): String {
+    private fun keepLogo(context: Context, path: String, d: AlbumCustom, album: String): String {
         val dst = File(libDir(context), File(path).name)
         if (dst.absolutePath != File(path).absolutePath && !dst.exists()) {
             runCatching { File(path).copyTo(dst) }
         }
         if (!dst.isFile) return path
         val entry = SavedLogo(
-            dst.absolutePath, d.removeBg, d.strength, d.scale, d.x, d.y, d.iconColor, d.pageColor,
+            dst.absolutePath, d.removeBg, d.strength, d.scale, d.x, d.y, d.iconColor, d.pageColor, album,
         )
-        val i = library.indexOfFirst { it.path == entry.path }
+        val i = library.indexOfFirst { it.path == entry.path && it.album == album }
         when {
             i < 0 -> library.add(0, entry)
             library[i] != entry -> library[i] = entry
@@ -309,10 +337,12 @@ object AlbumCustomizer {
     }
 
     /** Drops a logo from the library; its file goes too unless an album or the open draft still uses it. */
-    internal fun removeFromLibrary(context: Context, path: String) {
-        library.removeAll { it.path == path }
+    internal fun removeFromLibrary(context: Context, logo: SavedLogo) {
+        library.removeAll { it.path == logo.path && it.album == logo.album }
         persistLibrary(context)
-        if (saved.values.none { it.logo == path } && draft.logo != path) File(path).delete()
+        val path = logo.path
+        val unused = library.none { it.path == path } && saved.values.none { it.logo == path }
+        if (unused && draft.logo != path) File(path).delete()
     }
 
     private fun dir(context: Context) = File(context.filesDir, "album_custom").apply { mkdirs() }
@@ -994,7 +1024,7 @@ internal fun AlbumCustomizerHost(browseId: String) {
 
 @Composable
 private fun SavedLogoRow(current: AlbumCustom) {
-    val items = AlbumCustomizer.library
+    val items = AlbumCustomizer.library.filter { it.album == AlbumCustomizer.editingId }
     if (items.isEmpty()) return
     Text(
         text = "Saved logos",
@@ -1071,7 +1101,7 @@ private fun SavedLogoThumb(logo: SavedLogo, selected: Boolean) {
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .clip(CircleShape)
-                .clickable { AlbumCustomizer.removeFromLibrary(context, logo.path) }
+                .clickable { AlbumCustomizer.removeFromLibrary(context, logo) }
                 .padding(horizontal = 7.dp, vertical = 1.dp),
         )
     }
