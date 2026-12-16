@@ -33,6 +33,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -372,9 +380,67 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
     var h by remember { mutableFloatStateOf(hsv[0]) }
     var s by remember { mutableFloatStateOf(hsv[1]) }
     var v by remember { mutableFloatStateOf(hsv[2]) }
-    fun emit() = onChange(Color.hsv(h, s, v).toArgb())
+    val change by rememberUpdatedState(onChange)
+    fun emit() = change(Color.hsv(h, s, v).toArgb())
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(
+            Modifier
+                .size(190.dp)
+                .pointerInput(Unit) {
+                    trackTouch { p ->
+                        val radius = size.width / 2f
+                        val dx = p.x - radius
+                        val dy = p.y - radius
+                        val angle = Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()).toFloat()
+                        h = (angle + 360f) % 360f
+                        s = (kotlin.math.hypot(dx, dy) / radius).coerceIn(0f, 1f)
+                        if (v < 0.15f) v = 1f
+                        emit()
+                    }
+                },
+        ) {
+            val radius = size.minDimension / 2f
+            drawCircle(
+                Brush.sweepGradient(
+                    listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red),
+                ),
+            )
+            drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), radius = radius))
+            drawCircle(Color.Black.copy(alpha = 1f - v))
+            val rad = Math.toRadians(h.toDouble())
+            val thumb = center + Offset(kotlin.math.cos(rad).toFloat(), kotlin.math.sin(rad).toFloat()) * (s * radius)
+            drawCircle(Color.hsv(h, s, v), radius = 13.dp.toPx(), center = thumb)
+            drawCircle(Color.White, radius = 13.dp.toPx(), center = thumb, style = Stroke(3.dp.toPx()))
+        }
+        Spacer(Modifier.height(16.dp))
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .pointerInput(Unit) {
+                    trackTouch { p ->
+                        val r = size.height / 2f
+                        v = ((p.x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
+                        emit()
+                    }
+                },
+        ) {
+            val r = size.height / 2f
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.hsv(h, s, 1f))),
+                cornerRadius = CornerRadius(r),
+            )
+            val thumb = Offset(r + v * (size.width - 2 * r), r)
+            drawCircle(Color.hsv(h, s, v), radius = r - 2.dp.toPx(), center = thumb)
+            drawCircle(Color.White, radius = r - 2.dp.toPx(), center = thumb, style = Stroke(3.dp.toPx()))
+        }
+    }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -391,13 +457,25 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
                         h = out[0]
                         s = out[1]
                         v = out[2]
-                        onChange(raw.toInt())
+                        change(raw.toInt())
                     },
             )
         }
     }
-    CustomSlider("Hue", h, 0f..360f, { h = it; emit() })
-    CustomSlider("Saturation", s, 0f..1f, { s = it; emit() })
-    CustomSlider("Brightness", v, 0f..1f, { v = it; emit() })
-    TextButton(onClick = { onChange(null) }) { Text(if (color == null) "Auto (active)" else "Use auto") }
+    TextButton(onClick = { change(null) }) { Text(if (color == null) "Auto (active)" else "Use auto") }
+}
+
+private suspend fun PointerInputScope.trackTouch(onTouch: PointerInputScope.(Offset) -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        down.consume()
+        onTouch(down.position)
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            change.consume()
+            onTouch(change.position)
+        }
+    }
 }
