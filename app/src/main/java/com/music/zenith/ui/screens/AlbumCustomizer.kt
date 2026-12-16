@@ -27,6 +27,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +73,7 @@ import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -86,6 +89,16 @@ internal data class AlbumCustom(
     val pageColor: Int? = null,
 )
 
+/** A logo kept in the library folder, with the settings it was saved with. */
+internal data class SavedLogo(
+    val path: String,
+    val removeBg: Boolean = true,
+    val strength: Float = 0.25f,
+    val scale: Float = 1f,
+    val x: Float = 0f,
+    val y: Float = 0f,
+)
+
 object AlbumCustomizer {
     private const val PREFS = "album_customization"
     private val saved = mutableStateMapOf<String, AlbumCustom>()
@@ -94,6 +107,10 @@ object AlbumCustomizer {
         private set
     internal var draft by mutableStateOf(AlbumCustom())
     internal var panel by mutableStateOf<(@Composable () -> Unit)?>(null)
+    private const val LIB_PREFS = "album_logo_library_meta"
+
+    /** Logos saved before, newest first. Kept apart from [dir], which is wiped of anything unused. */
+    internal val library = mutableStateListOf<SavedLogo>()
 
     @Composable
     fun Overlay() {
@@ -104,6 +121,7 @@ object AlbumCustomizer {
     private fun ensure(context: Context) {
         if (loaded) return
         loaded = true
+        loadLibrary(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.forEach { (id, raw) ->
             runCatching {
                 val o = JSONObject(raw as String)
@@ -128,6 +146,9 @@ object AlbumCustomizer {
 
     fun start(context: Context, id: String) {
         ensure(context)
+        // A logo saved before the library existed is kept in it too, so it stays
+        // available once another logo replaces it on this album.
+        saved[id]?.let { s -> s.logo?.let { keepLogo(context, it, s) } }
         draft = saved[id] ?: AlbumCustom()
         editingId = id
     }
@@ -139,7 +160,7 @@ object AlbumCustomizer {
 
     internal fun save(context: Context) {
         val id = editingId ?: return
-        val d = draft
+        val d = draft.let { cur -> cur.logo?.let { cur.copy(logo = keepLogo(context, it, cur)) } ?: cur }
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (d == AlbumCustom()) {
             saved.remove(id)
@@ -162,11 +183,83 @@ object AlbumCustomizer {
         clean(context)
     }
 
+    private fun libDir(context: Context) = File(context.filesDir, "album_logo_library").apply { mkdirs() }
+
+    private fun loadLibrary(context: Context) {
+        val raw = context.getSharedPreferences(LIB_PREFS, Context.MODE_PRIVATE).getString("items", null) ?: return
+        runCatching {
+            val arr = JSONArray(raw)
+            val items = (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val path = o.optString("path")
+                if (path.isBlank() || !File(path).isFile) return@mapNotNull null
+                SavedLogo(
+                    path = path,
+                    removeBg = o.optBoolean("removeBg", true),
+                    strength = o.optDouble("strength", 0.25).toFloat(),
+                    scale = o.optDouble("scale", 1.0).toFloat(),
+                    x = o.optDouble("x", 0.0).toFloat(),
+                    y = o.optDouble("y", 0.0).toFloat(),
+                )
+            }
+            library.clear()
+            library.addAll(items)
+        }
+    }
+
+    private fun persistLibrary(context: Context) {
+        val arr = JSONArray()
+        library.forEach {
+            arr.put(
+                JSONObject()
+                    .put("path", it.path)
+                    .put("removeBg", it.removeBg)
+                    .put("strength", it.strength.toDouble())
+                    .put("scale", it.scale.toDouble())
+                    .put("x", it.x.toDouble())
+                    .put("y", it.y.toDouble()),
+            )
+        }
+        context.getSharedPreferences(LIB_PREFS, Context.MODE_PRIVATE).edit()
+            .putString("items", arr.toString())
+            .apply()
+    }
+
+    /**
+     * Puts [path] in the library folder (copied once, under the same file name) and records
+     * the settings it is saved with. Returns the library path, or [path] if the copy failed.
+     */
+    private fun keepLogo(context: Context, path: String, d: AlbumCustom): String {
+        val dst = File(libDir(context), File(path).name)
+        if (dst.absolutePath != File(path).absolutePath && !dst.exists()) {
+            runCatching { File(path).copyTo(dst) }
+        }
+        if (!dst.isFile) return path
+        val entry = SavedLogo(dst.absolutePath, d.removeBg, d.strength, d.scale, d.x, d.y)
+        val i = library.indexOfFirst { it.path == entry.path }
+        when {
+            i < 0 -> library.add(0, entry)
+            library[i] != entry -> library[i] = entry
+            else -> return dst.absolutePath
+        }
+        persistLibrary(context)
+        return dst.absolutePath
+    }
+
+    /** Drops a logo from the library; its file goes too unless an album or the open draft still uses it. */
+    internal fun removeFromLibrary(context: Context, path: String) {
+        library.removeAll { it.path == path }
+        persistLibrary(context)
+        if (saved.values.none { it.logo == path } && draft.logo != path) File(path).delete()
+    }
+
     private fun dir(context: Context) = File(context.filesDir, "album_custom").apply { mkdirs() }
 
     private fun clean(context: Context) {
         val used = saved.values.mapNotNull { it.logo }.toSet()
         dir(context).listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
+        val kept = used + library.map { it.path }
+        libDir(context).listFiles()?.forEach { if (it.absolutePath !in kept) it.delete() }
     }
 
     internal suspend fun importLogo(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
@@ -444,6 +537,7 @@ internal fun AlbumCustomizerHost(browseId: String) {
                             TextButton(onClick = { AlbumCustomizer.draft = d.copy(logo = null) }) { Text("Remove logo") }
                         }
                     }
+                    SavedLogoRow(d)
                     if (d.logo != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Auto remove background", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -488,6 +582,89 @@ internal fun AlbumCustomizerHost(browseId: String) {
         onDispose {
             if (AlbumCustomizer.panel === host) AlbumCustomizer.panel = null
         }
+    }
+}
+
+@Composable
+private fun SavedLogoRow(current: AlbumCustom) {
+    val items = AlbumCustomizer.library
+    if (items.isEmpty()) return
+    Text(
+        text = "Saved logos",
+        color = Color.White.copy(alpha = 0.7f),
+        fontSize = 12.sp,
+        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items.toList().forEach { logo ->
+            key(logo.path) { SavedLogoThumb(logo, selected = current.logo == logo.path) }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun SavedLogoThumb(logo: SavedLogo, selected: Boolean) {
+    val context = LocalContext.current
+    val image by produceState<ImageBitmap?>(null, logo.path, logo.removeBg, logo.strength) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val src = BitmapFactory.decodeFile(
+                    logo.path,
+                    BitmapFactory.Options().apply { inSampleSize = 4 },
+                ) ?: return@runCatching null
+                (if (logo.removeBg) removeLogoBackground(src, logo.strength) else src).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier
+            .size(width = 84.dp, height = 56.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.08f), shape)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.18f),
+                shape,
+            )
+            .pointerInput(logo.path) {
+                detectTapGestures {
+                    AlbumCustomizer.draft = AlbumCustomizer.draft.copy(
+                        logo = logo.path,
+                        removeBg = logo.removeBg,
+                        strength = logo.strength,
+                        scale = logo.scale,
+                        x = logo.x,
+                        y = logo.y,
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        image?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(6.dp),
+            )
+        }
+        Text(
+            text = "×",
+            color = Color.White,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .clip(CircleShape)
+                .clickable { AlbumCustomizer.removeFromLibrary(context, logo.path) }
+                .padding(horizontal = 7.dp, vertical = 1.dp),
+        )
     }
 }
 
