@@ -201,6 +201,13 @@ android {
         }
     }
 
+    // Rust DSP core (native/zenith_dsp), built by :app:buildRustDsp when cargo-ndk is installed.
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir(layout.buildDirectory.dir("rustJniLibs"))
+        }
+    }
+
     // applicationId can only be overridden per flavor, not per build type, so a
     // dev/prod dimension exists purely to let both sit installed side by side
     // on the same device instead of the dev build overwriting the prod one.
@@ -569,4 +576,42 @@ val verifyDevInstall = tasks.register("verifyDevInstall") {
     }
 }
 tasks.matching { it.name == "installDevDebug" }.configureEach { finalizedBy(verifyDevInstall) }
+
+/*
+ * Rust DSP core. Skipped when cargo-ndk is not on PATH (e.g. Termux builds); the app then
+ * falls back to the Kotlin equaliser loop. A failed Rust build only logs a warning.
+ */
+val rustDspDir = rootProject.file("native/zenith_dsp")
+val rustJniOut = layout.buildDirectory.dir("rustJniLibs")
+val hasCargoNdk = (System.getenv("PATH") ?: "")
+    .split(File.pathSeparator)
+    .any { File(it, "cargo-ndk").canExecute() }
+
+val buildRustDsp = tasks.register<Exec>("buildRustDsp") {
+    group = "build"
+    description = "Builds native/zenith_dsp (Rust) into jniLibs."
+    workingDir = rustDspDir
+    val abiArgs = if (project.findProperty("arm64Only") == "true") {
+        listOf("-t", "arm64-v8a")
+    } else {
+        listOf("-t", "arm64-v8a", "-t", "armeabi-v7a")
+    }
+    commandLine(
+        listOf("cargo", "ndk") + abiArgs +
+            listOf("-P", "26", "-o", rustJniOut.get().asFile.absolutePath, "build", "--release"),
+    )
+    isIgnoreExitValue = true
+    inputs.dir(rustDspDir.resolve("src"))
+    inputs.file(rustDspDir.resolve("Cargo.toml"))
+    inputs.file(rustDspDir.resolve("build.rs"))
+    outputs.dir(rustJniOut)
+    onlyIf { hasCargoNdk }
+    doLast {
+        if (executionResult.get().exitValue != 0) {
+            logger.warn("buildRustDsp failed; the app will use the Kotlin equaliser path.")
+        }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+    .configureEach { dependsOn(buildRustDsp) }
 
