@@ -1125,13 +1125,22 @@ private fun ReplayYearArt(year: Int, modifier: Modifier = Modifier) {
 private fun ReplayYearOverlay(text: CardText, modifier: Modifier) {
     val name = remember(text.title) { text.title.substringBefore(' ') }
     val tail = remember(text.title) { text.title.substringAfter(' ', "") }
-    val style = MaterialTheme.typography.headlineMedium.copy(
-        fontSize = 40.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.8).sp,
-        shadow = Shadow(Color(0x45000000), Offset(0f, 2f), 12f),
-    )
-    Box(modifier) {
+    val footer = if (text.subtitle.isNotBlank()) {
+        stringResource(Res.string.top_pick_replay_more, text.subtitle)
+    } else {
+        text.eyebrow
+    }
+    BoxWithConstraints(modifier) {
+        // Ukuran dan posisi teks mengikuti lebar/tinggi kartu, jadi proporsinya sama di semua layar.
+        val cardWidth = maxWidth
+        val cardHeight = maxHeight
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val nameSize = with(density) { (cardWidth * 0.135f).toSp() }
+        val yearSize = with(density) { (cardWidth * 0.50f).toSp() }
+        val lineStyle = androidx.compose.ui.text.style.LineHeightStyle(
+            alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+            trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+        )
         Wordmark(
             logoHeight = 14.dp,
             fontSize = 16.sp,
@@ -1139,58 +1148,56 @@ private fun ReplayYearOverlay(text: CardText, modifier: Modifier) {
             gap = 2.dp,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp),
         )
-        Column(
-            Modifier.align(Alignment.Center).padding(horizontal = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        Text(
+            text = name,
+            color = Color.White,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontSize = nameSize,
+                lineHeight = nameSize,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+                lineHeightStyle = lineStyle,
+            ),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(start = cardWidth * 0.05f, top = cardHeight * 0.21f),
+        )
+        if (tail.isNotEmpty()) {
             Text(
-                text = name,
+                text = tail,
                 color = Color.White,
-                style = style.copy(fontWeight = FontWeight.Bold),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = yearSize,
+                    lineHeight = yearSize,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-2).sp,
+                    lineHeightStyle = lineStyle,
+                ),
                 maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = cardWidth * 0.04f, top = cardHeight * 0.35f),
             )
-            if (tail.isNotEmpty()) {
-                Text(
-                    text = tail,
-                    color = Color.White.copy(alpha = 0.92f),
-                    style = style.copy(fontWeight = FontWeight.Normal),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                )
-            }
         }
-        Column(
+        Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+                .fillMaxHeight(0.26f)
+                .background(Color.Black.copy(alpha = 0.22f))
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = text.eyebrow,
-                color = Color.White.copy(alpha = 0.92f),
+                text = footer,
+                color = Color.White.copy(alpha = 0.94f),
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    shadow = Shadow(Color(0x40000000), Offset(0f, 1f), 6f),
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
                 ),
-                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (text.subtitle.isNotBlank()) {
-                Text(
-                    text = text.subtitle,
-                    color = Color.White.copy(alpha = 0.88f),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        shadow = Shadow(Color(0x40000000), Offset(0f, 1f), 6f),
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
