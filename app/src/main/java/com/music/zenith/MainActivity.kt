@@ -380,6 +380,7 @@ import com.music.zenith.data.toGroup
 import com.music.zenith.data.settings.LibraryViewType
 import com.music.zenith.data.settings.LocalMusicSort
 import com.music.zenith.ui.screens.HomeScreen
+import com.music.zenith.ui.screens.ShelfShowAllPage
 import com.music.zenith.ui.screens.LibraryGridPage
 import com.music.zenith.ui.screens.LibraryScreen
 import com.music.zenith.ui.screens.MoodGenrePlaylistsScreen
@@ -3438,6 +3439,15 @@ private fun ZenithApp(
                                     contentPadding = listPadding,
                                 )
                             }
+                        } else if (pageRoute is AppRoute.ShelfShowAll) {
+                            ShelfShowAllPage(
+                                shelf = pageRoute.shelf,
+                                onItemClick = { onExploreShelfClick(it, pageRoute.shelf.title) },
+                                onItemLongPress = onShelfLongPress,
+                                currentSong = player.song,
+                                isPlaying = player.isPlaying,
+                                contentPadding = listPadding,
+                            )
                         } else if (pageRoute == AppRoute.Moods) {
                             MoodGridPage(
                                 gridState = moodsGridState,
@@ -4008,6 +4018,7 @@ private fun ZenithApp(
                                 }.takeUnless { hideHomeTopPicks },
                                 onMoodClick = playMood.takeUnless { hideHomeMoods },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
+                                onShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
                                 homeLayout = homeLayout,
                                 onPlaySongs = { songs -> play(songs, 0) },
                                 artworkMotion = artworkMotion,
@@ -4053,6 +4064,7 @@ private fun ZenithApp(
                                 onNewReleases = { navigator.push(AppRoute.NewReleases) },
                                 onCharts = { navigator.push(AppRoute.Charts) },
                                 onMoods = { navigator.push(AppRoute.Moods) },
+                                onShowAll = { shelf -> navigator.push(AppRoute.ShelfShowAll(shelf)) },
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                                 pullState = explorePull,
                                 contentPadding = listPadding,
@@ -4532,6 +4544,7 @@ private fun ZenithApp(
                         AppRoute.AiTranslate -> stringResource(R.string.translation_language)
                         AppRoute.History -> stringResource(R.string.history)
                         is AppRoute.LibraryShowAll -> route.shelf.title
+                        is AppRoute.ShelfShowAll -> route.shelf.title
                         is AppRoute.ArtistShelf -> route.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
                         AppRoute.NewReleases -> stringResource(R.string.shelf_new_releases)
