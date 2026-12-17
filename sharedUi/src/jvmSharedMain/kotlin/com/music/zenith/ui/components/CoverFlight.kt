@@ -712,7 +712,6 @@ private fun FlightLayer(flight: Flight) {
                     CoverFlightState.flightProgress = value
                 }
                 follower.cancel()
-                CoverFlightState.inMotion = false
             }
             // Landed with a clip aboard: stay on the sleeve, as the frame it was, until
             // the page's own clip has its first frame up, then dissolve into it.

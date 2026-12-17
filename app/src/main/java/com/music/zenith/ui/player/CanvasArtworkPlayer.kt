@@ -92,6 +92,22 @@ internal object CanvasResume {
     }
 
     fun positionFor(url: String): Long = synchronized(positions) { positions[url] } ?: 0L
+
+    private var grabbedUrl: String? = null
+    private var grabbedAtMs = 0L
+    private var grabbedTime = 0L
+
+    /** Posisi frame yang baru saja diambil untuk cover terbang. */
+    fun markGrab(url: String, positionMs: Long) {
+        save(url, positionMs)
+        grabbedUrl = url
+        grabbedAtMs = positionMs
+        grabbedTime = android.os.SystemClock.elapsedRealtime()
+    }
+
+    fun grabbedPosition(url: String): Long? = grabbedAtMs.takeIf {
+        url == grabbedUrl && android.os.SystemClock.elapsedRealtime() - grabbedTime < 1_000L
+    }
 }
 
 /**
@@ -414,6 +430,19 @@ internal fun AndroidCanvasArtworkPlayer(
             }
     }
 
+    // Catat posisi tepat saat frame diambil, supaya klip tujuan mulai dari gambar yang sama.
+    DisposableEffect(frameGrab, canvas, player) {
+        val read = frameGrab?.grab
+        val marked: () -> ImageBitmap? = {
+            val position = player.currentPosition
+            read?.invoke()?.also { CanvasResume.markGrab(url, position) }
+        }
+        if (read != null) frameGrab.grab = marked
+        onDispose {
+            if (read != null && frameGrab.grab === marked) frameGrab.grab = read
+        }
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -506,8 +535,8 @@ internal fun AndroidCanvasArtworkPlayer(
         // as part of the movement rather than as the clip.
         if (play && afterTransition && currentResumeDelayMs > 0L) delay(currentResumeDelayMs)
         player.playWhenReady = play
-        // Simpan posisi frame yang dibekukan supaya klip di halaman tujuan mulai dari frame yang sama.
-        if (flightMoving && rendered) CanvasResume.save(url, player.currentPosition)
+        // Mundurkan ke frame yang sedang dibawa cover terbang.
+        if (flightMoving) CanvasResume.grabbedPosition(url)?.let { player.seekTo(it) }
     }
 
     // The frame on screen, kept for the caller to stand in for the clip while
