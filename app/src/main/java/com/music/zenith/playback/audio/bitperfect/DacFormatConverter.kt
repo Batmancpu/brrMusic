@@ -44,6 +44,11 @@ internal class DacFormatConverter(
     private val resampler = if (inputRate != outputRate) Resampler(inputRate, outputRate, channels) else null
     private val frame = DoubleArray(channels)
 
+    /** The Rust filter's handle, or 0 while Kotlin does the filtering. */
+    private var nativeHandle: Long = resampler?.openNative() ?: 0L
+    private val nativeIn = DoubleArray(NATIVE_BATCH_FRAMES * channels)
+    private val nativeOut = DoubleArray(NATIVE_BATCH_FRAMES * channels)
+
     /** A fixed seed: dither needs no secrecy, and a repeated track then renders identically. */
     private val random = Random(0)
     private val scale = (1L shl (validBits - 1)).toDouble()
@@ -61,6 +66,7 @@ internal class DacFormatConverter(
             }
             return
         }
+        if (nativeHandle != 0L && processNative(input, output)) return
         while (true) {
             while (resampler.ready) {
                 if (output.remaining() < outFrameBytes) return
@@ -80,6 +86,7 @@ internal class DacFormatConverter(
     fun drain(output: ByteBuffer): Boolean {
         val resampler = resampler ?: return true
         output.order(ByteOrder.LITTLE_ENDIAN)
+        if (nativeHandle != 0L) drainNative(output)?.let { return it }
         while (!resampler.drained) {
             while (!resampler.ready) resampler.pushSilence()
             if (output.remaining() < outFrameBytes) return false
@@ -91,15 +98,75 @@ internal class DacFormatConverter(
 
     fun reset() {
         resampler?.reset()
+        if (nativeHandle != 0L) NativeResampler.nativeReset(nativeHandle)
+    }
+
+    /** Releases the Rust filter; the converter must not be used afterwards. */
+    fun close() {
+        val handle = nativeHandle
+        nativeHandle = 0L
+        if (handle != 0L) NativeResampler.nativeDestroy(handle)
+    }
+
+    /**
+     * [process] through the Rust filter, a batch at a time, in the same order
+     * as the Kotlin loop. False means Rust failed: nothing of the failed batch
+     * was consumed, and Kotlin carries on from here.
+     */
+    private fun processNative(input: ByteBuffer, output: ByteBuffer): Boolean {
+        val handle = nativeHandle
+        while (true) {
+            val room = output.remaining() / outFrameBytes
+            val frames = minOf(input.remaining() / inFrameBytes, NATIVE_BATCH_FRAMES)
+            val start = input.position()
+            for (i in 0 until frames * channels) nativeIn[i] = BitPerfectPcm.readNormalized(input, encoding)
+            val packed = NativeResampler.nativeProcess(
+                handle, nativeIn, frames, nativeOut, minOf(room, NATIVE_BATCH_FRAMES),
+            )
+            if (packed < 0) {
+                input.position(start)
+                failNative()
+                return false
+            }
+            val consumed = (packed ushr 32).toInt()
+            val produced = (packed and 0xFFFFFFFFL).toInt()
+            input.position(start + consumed * inFrameBytes)
+            for (i in 0 until produced) writeFrame(output, nativeOut, i * channels)
+            if (consumed == 0 && produced == 0) return true
+        }
+    }
+
+    /** [drain] through the Rust filter; null when Rust failed and Kotlin must take over. */
+    private fun drainNative(output: ByteBuffer): Boolean? {
+        val handle = nativeHandle
+        while (true) {
+            val room = minOf(output.remaining() / outFrameBytes, NATIVE_BATCH_FRAMES)
+            val produced = NativeResampler.nativeDrain(handle, nativeOut, room)
+            if (produced < 0) {
+                failNative()
+                return null
+            }
+            for (i in 0 until produced) writeFrame(output, nativeOut, i * channels)
+            if (NativeResampler.nativeDrained(handle)) return true
+            if (produced == 0) return false
+        }
+    }
+
+    /** Drops the Rust filter for good. Its history is lost, so the Kotlin filter starts from silence. */
+    private fun failNative() {
+        val handle = nativeHandle
+        nativeHandle = 0L
+        NativeResampler.nativeDestroy(handle)
+        resampler?.reset()
     }
 
     private fun readFrame(input: ByteBuffer) {
         for (channel in 0 until channels) frame[channel] = BitPerfectPcm.readNormalized(input, encoding)
     }
 
-    private fun writeFrame(output: ByteBuffer) {
+    private fun writeFrame(output: ByteBuffer, source: DoubleArray = frame, offset: Int = 0) {
         for (channel in 0 until channels) {
-            val sample = frame[channel]
+            val sample = source[offset + channel]
             val scaled = if (sample == 0.0) 0.0 else sample * scale + random.nextDouble() - random.nextDouble()
             val rounded = floor(scaled + 0.5).coerceIn(-scale, scale - 1)
             BitPerfectPcm.putSample(output, (rounded.toLong() shl leftShift).toInt(), containerBits)
@@ -132,6 +199,14 @@ internal class DacFormatConverter(
 
         init {
             reset()
+        }
+
+        /** Hands the filter to Rust, which then owns the history; 0 when Kotlin keeps it. */
+        fun openNative(): Long {
+            if (!NativeResampler.available) return 0L
+            return runCatching {
+                NativeResampler.nativeCreate(table, taps, upFactor, downFactor, halfTaps, channels, HEADROOM)
+            }.getOrDefault(0L)
         }
 
         val ready: Boolean get() = start + taps <= filled
@@ -241,6 +316,9 @@ internal class DacFormatConverter(
         private const val HEADROOM = 0.891
 
         private const val MAX_FILTER_PHASES = 4096
+
+        /** Frames per call into Rust: enough to amortise the JNI hop, small enough to re-read cheaply. */
+        private const val NATIVE_BATCH_FRAMES = 512
 
         /** Whether the ratio is simple enough to tabulate; 44.1 to 48 kHz needs 160 phases. */
         fun canResample(inputRate: Int, outputRate: Int): Boolean =
