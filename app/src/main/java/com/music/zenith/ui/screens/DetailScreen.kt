@@ -2752,7 +2752,7 @@ private fun mixCredit(): String {
     return if (name.isBlank()) "Zenith Music" else "Zenith Music for $name"
 }
 
-/** Play dan Shuffle putih sama lebar, seperti halaman playlist Apple Music. */
+/** Play dan Shuffle kaca sama lebar, selaras dengan tombol aksi halaman lain. */
 @Composable
 private fun MixActions(
     onPlay: () -> Unit,
@@ -2806,12 +2806,17 @@ private fun MixButton(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
-    val content = Color(0xFF333333)
+    val content = Color.White
+    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
+    val fill = if (glassOn) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = LIGHT_FILL_ALPHA)
     Row(
         modifier = modifier
+            .glassJelly(GLASS_JELLY_PRESS_WIDE)
             .height(48.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(Color.White.copy(alpha = 0.95f))
+            .clip(CircleShape)
+            .background(fill, CircleShape)
+            .liquidGlassRim(CircleShape)
+            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .clickable {
                 haptics.play(Haptic.Resume)
                 onClick()
