@@ -777,6 +777,17 @@ fun HomeScreen(
                         onPlaySongs = onPlaySongs,
                         homeLayout = homeLayout,
                         topPicksPending = onTopPickClick != null && topPicksWaiting,
+                        madeForYouItem = if (onTopPickClick != null && topPicks?.any { it.inMadeRow() } == true) {
+                            {
+                                MadeForYouShelf(
+                                    picks = topPicks,
+                                    listenerName = listenerName,
+                                    onClick = onTopPickClick,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         topPicksItem = if (onTopPickClick != null && !topPicks.isNullOrEmpty()) {
                             {
                                 TopPicksShelf(
@@ -876,6 +887,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     topPicksItem: (@Composable () -> Unit)? = null,
     /** The row is still being built: a custom [homeLayout] holds its slot with a skeleton. */
     topPicksPending: Boolean = false,
+    /** The Playlists Made for You row, placed right after Listen again. */
+    madeForYouItem: (@Composable () -> Unit)? = null,
     /** Recents is still loading: a skeleton holds the slot it will land in. */
     recentsPending: Boolean = false,
     /** [shelves] already carries Recents' slot and the swaps, in the order it is drawn. */
@@ -989,6 +1002,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
         }
     }
 
+    var madeShown = false
+    fun addMadeForYou() {
+        val row = madeForYouItem ?: return
+        if (madeShown) return
+        madeShown = true
+        item(key = "made-for-you") { row() }
+    }
+    fun isListenAgainShelf(shelf: HomeShelf) =
+        LISTEN_AGAIN_TITLES.any { shelf.title.trim().equals(it, ignoreCase = true) }
+
     if (homeLayout.isCustom) {
         // The listener's own order: Top Picks, Find Your Mood and every shelf are
         // slots on one list. What the layout has not seen yet goes last.
@@ -1000,7 +1023,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
         var shelfIndex = 0
         homeLayout.arrange(entries) { it.first }.forEach { (key, shelf) ->
             when {
-                shelf != null -> shelfItem(shelfIndex++, shelf)
+                shelf != null -> {
+                    shelfItem(shelfIndex++, shelf)
+                    if (isListenAgainShelf(shelf)) addMadeForYou()
+                }
                 key == HOME_SLOT_TOP_PICKS -> if (topPicksItem != null) {
                     item(key = "top-picks") { topPicksItem() }
                 } else {
@@ -1011,6 +1037,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                 }
             }
         }
+        addMadeForYou()
         return
     }
 
@@ -1019,7 +1046,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
             item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
         }
         shelfItem(index, shelf)
+        if (isListenAgainShelf(shelf)) addMadeForYou()
     }
+    addMadeForYou()
     if (moodAt >= ordered.size && onMoodClick != null) {
         item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
     }

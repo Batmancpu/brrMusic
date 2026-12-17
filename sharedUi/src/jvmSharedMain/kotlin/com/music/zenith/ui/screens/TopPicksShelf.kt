@@ -180,6 +180,8 @@ internal fun TopPicksShelf(
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
 ) {
+    // These cards have their own row under Listen again.
+    val picks = remember(picks) { picks.filterNot { it.inMadeRow() } }
     val rowState = rememberShelfListState("top-picks")
     // Which cards turned out to have a clip, by index, and which one plays.
     val hasClip = remember(picks) { mutableStateMapOf<Int, Boolean>() }
@@ -238,6 +240,92 @@ internal fun TopPicksShelf(
                     }
                 }
             }
+        }
+    }
+}
+
+private val MADE_ROW_TITLES = listOf("New Music", "Heavy Rotation", "Your Essentials")
+private val MadeRowCorner = 14.dp
+
+internal fun TopPick.inMadeRow(): Boolean =
+    kind == TopPickKind.MADE_FOR_YOU_MIX && title in MADE_ROW_TITLES
+
+@Composable
+internal fun MadeForYouShelf(
+    picks: List<TopPick>,
+    listenerName: String?,
+    onClick: (TopPick, String) -> Unit,
+) {
+    val cards = remember(picks) {
+        picks.filter { it.inMadeRow() }.sortedBy { MADE_ROW_TITLES.indexOf(it.title) }
+    }
+    val rowState = rememberShelfListState("made-for-you")
+    Column(Modifier.padding(bottom = 26.dp)) {
+        SectionHeader("Playlists Made for You")
+        BoxWithConstraints {
+            val cardWidth = minOf(maxWidth * 0.68f, 300.dp)
+            ShelfRow(
+                contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                state = rowState,
+            ) {
+                itemsIndexed(cards, key = { _, pick -> pick.title }) { index, pick ->
+                    TopPickCard(
+                        pick = pick,
+                        listenerName = listenerName,
+                        onClick = onClick,
+                        onLongPress = null,
+                        modifier = Modifier.shelfStagger(index).width(cardWidth),
+                        madeRow = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Large centred name, wordmark top-right and the artists on a tinted foot. */
+@Composable
+private fun MadeForYouOverlay(title: String, subtitle: String, modifier: Modifier) {
+    Box(modifier) {
+        Wordmark(
+            logoHeight = 14.dp,
+            fontSize = 17.sp,
+            color = Color.White,
+            gap = 2.dp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp),
+        )
+        Text(
+            text = title.replace(' ', '\n'),
+            color = Color.White,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontSize = 46.sp,
+                lineHeight = 48.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.8).sp,
+            ),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                // 26% of a 3:4 card.
+                .aspectRatio(2.85f)
+                .background(Color.Black.copy(alpha = 0.30f))
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = subtitle,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -365,7 +453,10 @@ private fun TopPickCard(
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
     modifier: Modifier,
+    madeRow: Boolean = false,
 ) {
+    val corner = if (madeRow) MadeRowCorner else TopPickCorner
+    val shape = if (madeRow) RoundedCornerShape(MadeRowCorner) else TopPickShape
     val text = cardText(pick, listenerName)
     val longPress = onLongPress?.let { { it(pick) } }
     val coverToken = remember { Any() }
@@ -400,10 +491,10 @@ private fun TopPickCard(
         modifier = modifier
             .then(recapPress)
             .aspectRatio(TOP_PICK_RATIO)
-            .clip(TopPickShape)
+            .clip(shape)
             // Mode gelap: satu garis tipis saja. Dua border putih yang bertumpuk
             // tampak seperti bingkai abu-abu terang di atas latar hitam.
-            .then(if (darkSurface) Modifier else Modifier.thumbnailBorder(TopPickShape))
+            .then(if (darkSurface) Modifier else Modifier.thumbnailBorder(shape))
             .border(
                 width = 0.75.dp,
                 brush = Brush.verticalGradient(
@@ -421,7 +512,7 @@ private fun TopPickCard(
                         )
                     },
                 ),
-                shape = TopPickShape,
+                shape = shape,
             )
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .longPressMenuClickable(
@@ -479,7 +570,7 @@ private fun TopPickCard(
                         .coverFlightSource(
                             coverToken,
                             null,
-                            TopPickCorner,
+                            corner,
                             content = { m -> MixFluidArt(pick.title, m) },
                         ),
                 )
@@ -579,7 +670,16 @@ private fun TopPickCard(
             AmbientGlow(base = glowBase(pick), modifier = Modifier.fillMaxSize())
         }
         // Most Played punya overlay editorial sendiri (label recap, judul, tagline, artis).
-        if (pick.kind == TopPickKind.MADE_FOR_YOU_MIX) {
+        if (madeRow) {
+            MadeForYouOverlay(
+                title = text.title,
+                subtitle = text.subtitle,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hideDuringCoverFlight(coverToken)
+                    .revealAfterCoverLanding(coverToken),
+            )
+        } else if (pick.kind == TopPickKind.MADE_FOR_YOU_MIX) {
             MixCoverOverlay(
                 title = text.title,
                 subtitle = text.subtitle,
