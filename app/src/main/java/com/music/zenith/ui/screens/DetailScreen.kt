@@ -1699,6 +1699,7 @@ private fun ReleaseHeader(
             MixActions(
                 onPlay = onPlay,
                 onShuffle = onShuffle,
+                tint = palette.accent,
                 modifier = Modifier
                     .flightReveal(290, afterFlight = fullBleed)
                     .lateReveal(130),
@@ -2757,6 +2758,7 @@ private fun mixCredit(): String {
 private fun MixActions(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    tint: Color,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -2764,8 +2766,8 @@ private fun MixActions(
         horizontalArrangement = Arrangement.spacedBy(17.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MixButton(ZenithIcons.Play, stringResource(R.string.play), onPlay, Modifier.weight(1f))
-        MixButton(ZenithIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, Modifier.weight(1f))
+        MixButton(ZenithIcons.Play, stringResource(R.string.play), tint, onPlay, Modifier.weight(1f))
+        MixButton(ZenithIcons.Shuffle, stringResource(R.string.shuffle), tint, onShuffle, Modifier.weight(1f))
     }
 }
 
@@ -2802,13 +2804,14 @@ private fun mixUpdatedLabel(browseId: String, songs: List<Song>): String {
 private fun MixButton(
     icon: ImageVector,
     label: String,
+    /** Aksen sampul: isi tombol sekaligus warna ikon dan teksnya, seperti Play/Shuffle di Apple Music. */
+    tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
-    val content = Color.White
-    val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val fill = if (glassOn) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = LIGHT_FILL_ALPHA)
+    val content = tint
+    val fill = tint.copy(alpha = MIX_BUTTON_FILL_ALPHA)
     Row(
         modifier = modifier
             .glassJelly(GLASS_JELLY_PRESS_WIDE)
@@ -3749,6 +3752,9 @@ private val TOP_RELEASE_TITLE_LINE_HEIGHT = 22.sp
 
 /** The white veil under Apple-style containers and their buttons. */
 private const val LIGHT_FILL_ALPHA = 0.07f
+
+/** Isi tombol Play/Shuffle mix: cukup pekat untuk terbaca di atas hero terang maupun gelap. */
+private const val MIX_BUTTON_FILL_ALPHA = 0.22f
 /** A side button this user can't use — a guest's Add or Subscribe. */
 private const val DISABLED_ACTION_ALPHA = 0.38f
 
