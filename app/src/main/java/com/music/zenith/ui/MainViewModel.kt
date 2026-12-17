@@ -14,6 +14,7 @@ import com.music.zenith.auth.adjacentProfile
 import com.music.zenith.data.AppUpdateChecker
 import com.music.zenith.data.LocalMediaRepository
 import com.music.zenith.data.LikeState
+import com.music.zenith.data.LikedMusicCache
 import com.music.zenith.data.YtMusicRepository
 import com.music.zenith.data.TopPicks
 import com.music.zenith.data.AppleArtistPhotos
@@ -3205,6 +3206,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            val likedKey = if (browseId == YtMusicRepository.LIKED_MUSIC) listenerKey() else null
+            val cachedLiked = likedKey?.let { LikedMusicCache.read(getApplication<Application>(), it) }.orEmpty()
+            if (cachedLiked.isNotEmpty()) {
+                quickShown = true
+                _detailStack.value = _detailStack.value.map {
+                    if (it.browseId == browseId && it.songs is UiState.Loading) {
+                        it.copy(songs = UiState.Success(cachedLiked))
+                    } else it
+                }
+            }
             val local = localPageState(browseId)
             // Reopened by id alone — the player's "Playing from" — a page off
             // the device arrives with only its title, and offline nothing from
@@ -3268,16 +3279,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             if (page.songs.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
-                                more = page.continuation
+                                var rows = page.songs
+                                var token = page.continuation
+                                // Cache sudah tampil: kumpulkan semua halaman dulu supaya
+                                // daftar tidak menyusut lalu tumbuh lagi.
+                                if (cachedLiked.isNotEmpty()) {
+                                    val seen = HashSet<String>()
+                                    while (true) {
+                                        val current = token ?: break
+                                        if (!seen.add(current)) break
+                                        val next = retryingOrNull(FILL_IN_RETRIES_MS) {
+                                            YtMusicRepository.moreSongs(current).getOrNull()
+                                        } ?: break
+                                        rows = rows + next.songs
+                                        token = next.continuation
+                                    }
+                                    if (token != null) rows = rows + cachedLiked
+                                    rows = rows.distinctBy { it.contextEntryKey() }
+                                    token = null
+                                }
+                                if (likedKey != null && token == null) {
+                                    LikedMusicCache.write(getApplication<Application>(), likedKey, rows)
+                                }
+                                more = token
                                 suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
                                 library = page.library
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                                UiState.Success(rows.withArtwork(thumbnailUrl ?: artwork))
                             }
                         },
                         onFailure = {
                             // Offline / gagal: Liked Music jatuh ke salinan unduhan.
                             val offline = if (browseId == YtMusicRepository.LIKED_MUSIC) {
-                                downloadedCopyOf(browseId)
+                                cachedLiked.ifEmpty { downloadedCopyOf(browseId) }
                             } else {
                                 emptyList()
                             }
@@ -3670,6 +3703,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (!progressed) return@launch
                 _detailStack.value = updated
                 next = fetched.continuation
+            }
+            if (browseId == YtMusicRepository.LIKED_MUSIC) {
+                val key = listenerKey() ?: return@launch
+                val full = _detailStack.value.lastOrNull { it.browseId == browseId }?.songs
+                if (full is UiState.Success) {
+                    LikedMusicCache.write(getApplication<Application>(), key, full.data)
+                }
             }
         }.also { job ->
             job.invokeOnCompletion {
