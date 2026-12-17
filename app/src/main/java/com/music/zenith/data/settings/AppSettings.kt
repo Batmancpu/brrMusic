@@ -212,6 +212,41 @@ data class GlassIndicator(
     }
 }
 
+/** Tuning bawaan (iOS 27), dipakai di tema terang dan gelap. */
+private val DEFAULT_GLASS_CUSTOM = GlassCustom(
+    blur = 0.804036498f,
+    saturation = 1.13118494f,
+    tint = 2.20377636f,
+    refraction = 0.99f,
+    refractionWidth = 0.36f,
+    depth = true,
+    rainbow = 0.011959076f,
+    rim = 1f,
+    shadow = 1.01953125f,
+    quality = 0.5f,
+)
+
+private val DEFAULT_GLASS_INDICATOR = GlassIndicator(
+    restLens = true,
+    restRefraction = 0.53536725f,
+    restRefractionWidth = 2.5f,
+    liftRefraction = 0.93f,
+    liftRefractionWidth = 0.46f,
+    rainbow = 1f,
+    depth = false,
+    blur = 0.275241852f,
+    saturation = 1.37207079f,
+    brightness = 4f,
+    fill = 1.546875f,
+    rim = 0.296875f,
+    innerShadow = 1.00520849f,
+    innerRadius = 3f,
+    shadow = 1f,
+    lift = 0.79f,
+    iconLift = 0.19f,
+    squash = 0.39f,
+)
+
 /**
  * Preset Liquid Glass siap pakai: [level], [custom] dan [frosted] diterapkan
  * sekaligus lewat [AppSettings.applyGlassPreset].
@@ -227,70 +262,10 @@ enum class GlassPreset(
     /** Tampilan bawaan Zenith. */
     DEFAULT(
         level = 0.13f,
-        custom = GlassCustom(
-            blur = 0.66f,
-            saturation = 1f,
-            tint = 1.67f,
-            refraction = 0.99f,
-            refractionWidth = 0.36f,
-            depth = true,
-            rainbow = 0f,
-            rim = 1f,
-            shadow = 1f,
-            quality = 1f,
-        ),
-        indicator = GlassIndicator(
-            restLens = true,
-            restRefraction = 2.5f,
-            restRefractionWidth = 2.13f,
-            liftRefraction = 0.93f,
-            liftRefractionWidth = 0.46f,
-            rainbow = 1f,
-            depth = true,
-            blur = 1f,
-            saturation = 2.16f,
-            brightness = 1f,
-            fill = 1f,
-            rim = 1f,
-            innerShadow = 1f,
-            innerRadius = 1f,
-            shadow = 1f,
-            lift = 0.79f,
-            iconLift = 0.19f,
-            squash = 0.39f,
-        ),
-        darkCustom = GlassCustom(
-            blur = 0.66f,
-            saturation = 2.2f,
-            tint = 2.3f,
-            refraction = 0.99f,
-            refractionWidth = 0.36f,
-            depth = true,
-            rainbow = 0f,
-            rim = 0.5f,
-            shadow = 1.1f,
-            quality = 1f,
-        ),
-        darkIndicator = GlassIndicator(
-            restLens = true,
-            restRefraction = 0.56f,
-            restRefractionWidth = 0.33f,
-            liftRefraction = 0.93f,
-            liftRefractionWidth = 0.48f,
-            rainbow = 1.3f,
-            depth = true,
-            blur = 0.43f,
-            saturation = 0.63f,
-            brightness = 1.57f,
-            fill = 0.45f,
-            rim = 0.75f,
-            innerShadow = 2f,
-            innerRadius = 1.01f,
-            shadow = 1.01f,
-            lift = 0.79f,
-            iconLift = 0.19f,
-            squash = 0.39f,
-        ),
+        custom = DEFAULT_GLASS_CUSTOM,
+        indicator = DEFAULT_GLASS_INDICATOR,
+        darkCustom = DEFAULT_GLASS_CUSTOM,
+        darkIndicator = DEFAULT_GLASS_INDICATOR,
     );
 
     /** Nilai custom preset ini untuk tema terang atau gelap. */
@@ -343,8 +318,8 @@ data class GlassBarLayout(
     val labelGap: Float = 1.5f,
     val pillInset: Float = 4.5f,
     val playerHeight: Float = 42.5f,
-    val playerArt: Float = 30.4f,
-    val playerTitleSize: Float = 12.5f,
+    val playerArt: Float = 30f,
+    val playerTitleSize: Float = 13f,
     val playerArtistSize: Float = 12f,
     val componentGap: Float = 8.5f,
     val sideMargin: Float = 18f,
@@ -352,7 +327,7 @@ data class GlassBarLayout(
     val inlineGutter: Float = 23.5f,
     val inlineGap: Float = 6f,
     val inlineLift: Float = 7f,
-    val edgeDepth: Float = 1.7f,
+    val edgeDepth: Float = 1.85f,
 ) {
     val isDefault: Boolean get() = this == DEFAULT
 
