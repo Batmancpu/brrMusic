@@ -2804,13 +2804,13 @@ private fun mixUpdatedLabel(browseId: String, songs: List<Song>): String {
 private fun MixButton(
     icon: ImageVector,
     label: String,
-    /** Aksen sampul: isi tombol sekaligus warna ikon dan teksnya, seperti Play/Shuffle di Apple Music. */
+    /** Aksen sampul untuk isi tombol; ikon dan teks hitam/putih mengikuti tema. */
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
-    val content = tint
+    val content = MaterialTheme.colorScheme.onSurface
     val fill = tint.copy(alpha = MIX_BUTTON_FILL_ALPHA)
     Row(
         modifier = modifier
