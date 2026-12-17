@@ -4,7 +4,7 @@ package com.music.zenith.playback.smart
  * JNI bridge to the Rust alignment math (native/zenith_dsp).
  *
  * [available] is false when the library was not packaged for this ABI or when
- * running on a plain JVM (unit tests); callers then keep using their Kotlin loop.
+ * running on a plain JVM (unit tests); alignment is then skipped.
  */
 object NativeAligner {
 

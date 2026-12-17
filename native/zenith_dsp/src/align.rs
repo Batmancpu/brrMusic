@@ -1,7 +1,6 @@
 //! Version alignment: energy envelope and FFT cross terms.
 //!
-//! `VersionAudioAligner` keeps a Kotlin fallback: a null result here makes it
-//! run its own loops.
+//! A null result here makes `VersionAudioAligner` report no measured offset.
 
 use jni::objects::{JClass, JFloatArray};
 use jni::sys::{jdoubleArray, jfloatArray, jint};
