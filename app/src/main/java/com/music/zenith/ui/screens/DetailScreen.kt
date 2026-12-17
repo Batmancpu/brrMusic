@@ -572,6 +572,10 @@ fun DetailScreen(
     if (isLikedPage) {
         SideEffect { PageChromeTint.set(page.browseId, palette.background) }
     }
+    // Halaman mix berwarna wash penuh, jadi fade di tepi layar mengikutinya.
+    if (page.isMixHero()) {
+        SideEffect { PageChromeTint.set(page.browseId, palette.wash) }
+    }
     // Apple tidak punya art untuk artis ini: foto header YouTube dan warna halaman
     // dititipkan ke Song Info supaya salinannya bisa dipakai preview web.
     val ytPhoto = page.thumbnailUrl
@@ -805,10 +809,7 @@ fun DetailScreen(
             // other surface painted from it, and the two showed as mismatched squares.
             // Album full-bleed seperti foto artis: halamannya memakai wash yang
             // sama dengan tempat kaki cover larut, bukan latar bingkai polos.
-            // Halaman mix: warna hanya di header, daftar lagunya di latar tema (hitam) seperti Apple Music.
-            val basePageColor = if (page.isMixHero()) {
-                MaterialTheme.colorScheme.background
-            } else if (isArtist || page.isAlbumHero()) {
+            val basePageColor = if (isArtist || page.isAlbumHero() || page.isMixHero()) {
                 palette.wash
             } else {
                 palette.background
@@ -1347,7 +1348,6 @@ private fun ReleaseHeader(
             .fillMaxWidth()
             // Clear of the floating bar, which the sleeve no longer runs under.
             // Hero full-bleed justru naik sampai di bawah bar.
-            .background(if (mixHero) palette.background else Color.Transparent)
             .padding(top = if (fullBleed) 0.dp else topBarContentPadding(), bottom = if (mixHero) 22.dp else 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1645,7 +1645,7 @@ private fun ReleaseHeader(
             Text(
                 text = mixUpdatedLabel(page.browseId, mixSongs),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                color = Color.White.copy(alpha = 0.6f),
+                color = palette.onBackgroundVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.flightReveal(240, afterFlight = fullBleed).lateReveal(80),
             )
@@ -2844,7 +2844,7 @@ private fun MixDescription(title: String, text: String, modifier: Modifier = Mod
         Text(
             text = text,
             style = style,
-            color = Color.White.copy(alpha = 0.65f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow) truncated = true },
@@ -2852,7 +2852,11 @@ private fun MixDescription(title: String, text: String, modifier: Modifier = Mod
         )
         if (truncated) {
             Spacer(Modifier.width(6.dp))
-            Text(text = "MORE", style = style.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+            Text(
+                text = "MORE",
+                style = style.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
     if (expanded) {
