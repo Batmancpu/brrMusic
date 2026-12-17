@@ -643,13 +643,13 @@ object ZenithIcons {
         ).apply {
             path(
                 stroke = stroke,
-                strokeLineWidth = 2.8f,
+                strokeLineWidth = 3.6f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                moveTo(7.5f, 3.5f)
-                lineTo(16f, 12f)
-                lineTo(7.5f, 20.5f)
+                moveTo(8.5f, 5f)
+                lineTo(15.5f, 12f)
+                lineTo(8.5f, 19f)
             }
         }.build()
     }
