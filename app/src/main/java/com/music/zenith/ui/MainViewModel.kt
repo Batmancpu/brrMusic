@@ -1267,6 +1267,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Mix yang salinannya sedang dibuat, supaya tombol + tidak membuat playlist dobel. */
+    private val _savingMixes = MutableStateFlow<Set<String>>(emptySet())
+    val savingMixes: StateFlow<Set<String>> = _savingMixes.asStateFlow()
+
+    fun saveMixCopy(mixId: String, title: String, songs: List<Song>) {
+        if (mixId in _savingMixes.value) return
+        _savingMixes.value += mixId
+        createPlaylistWithVideoIds(
+            title = title,
+            privacy = PlaylistPrivacy.PRIVATE,
+            videoIds = songs.map { it.videoId },
+            songs = songs,
+        ) { browseId, _, _ ->
+            if (browseId != null) AppSettings.setMixSavedCopy(mixId, browseId)
+            _savingMixes.value -= mixId
+        }
+    }
+
     /**
      * Drops [song] from the playlist page it is being read on, and takes the
      * row out from under the reader rather than waiting for a re-fetch.
@@ -1478,6 +1496,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.deletePlaylist(playlist.playlistId).fold(
                 onSuccess = {
+                    AppSettings.forgetMixSavedCopy(playlist.browseId)
                     _playlists.value = _playlists.value
                         .filterNot { it.playlistId == playlist.playlistId }
                     // The card in the library tab, which is the surface the

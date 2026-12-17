@@ -4840,29 +4840,42 @@ private fun ZenithApp(
                                     }
                                 }
                                 // Halaman mix: + di kiri ••• dalam pil yang sama, melipat halus saat ••• ditekan.
-                                var mixSavedCopy by rememberSaveable(detail.browseId) { mutableStateOf(false) }
-                                val mixSaved = detail.library?.saved ?: mixSavedCopy
+                                val mixCopies by AppSettings.mixSavedCopies.collectAsStateWithLifecycle()
+                                val localCopies by com.music.zenith.data.spotify.LocalPlaylistStore.playlists
+                                    .collectAsStateWithLifecycle()
+                                val savingMixes by viewModel.savingMixes.collectAsStateWithLifecycle()
+                                // Salinan lokal yang sudah dihapus dianggap belum tersimpan.
+                                val savedCopyId = mixCopies[detail.browseId]?.takeIf { id ->
+                                    !id.startsWith("local:playlist:") || localCopies.any { it.browseId == id }
+                                }
+                                val mixSaved = detail.library?.saved
+                                    ?: (savedCopyId != null || detail.browseId in savingMixes)
                                 ActionReveal(visible = !actionsOpen && detail.mix != null && releaseSongs.isNotEmpty()) {
                                     IconButton(
                                         onClick = {
                                             if (detail.library != null) {
                                                 viewModel.toggleLibrary(detail.browseId)
-                                            } else if (!mixSavedCopy) {
-                                                // Mix tanpa tombol library disimpan sebagai playlist baru.
-                                                mixSavedCopy = true
-                                                viewModel.createPlaylistWithVideoIds(
+                                            } else if (savedCopyId != null) {
+                                                // Sudah tersimpan: buka salinannya, hapus lewat menunya.
+                                                viewModel.openDetail(
+                                                    browseId = savedCopyId,
                                                     title = detail.title,
-                                                    privacy = com.music.zenith.data.model.PlaylistPrivacy.PRIVATE,
-                                                    videoIds = releaseSongs.map { it.videoId },
-                                                    songs = releaseSongs,
+                                                    type = BrowseType.PLAYLIST,
                                                 )
+                                            } else {
+                                                // Mix tanpa tombol library disimpan sebagai playlist baru.
+                                                viewModel.saveMixCopy(detail.browseId, detail.title, releaseSongs)
                                             }
                                         },
                                     ) {
                                         Icon(
                                             if (mixSaved) ZenithIcons.Check else ZenithIcons.Plus,
                                             contentDescription = stringResource(
-                                                if (mixSaved) R.string.remove_from_library else R.string.add_to_library,
+                                                when {
+                                                    !mixSaved -> R.string.add_to_library
+                                                    detail.library == null -> R.string.open_playlist
+                                                    else -> R.string.remove_from_library
+                                                },
                                             ),
                                             tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                         )

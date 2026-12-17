@@ -795,6 +795,9 @@ object AppSettings {
     /** Id playlist (tanpa awalan "VL") yang dibuat sebagai Mix: hanya di sana pilihan transisi custom berlaku. */
     val mixPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Halaman mix -> browseId playlist salinannya yang disimpan lewat tombol +. */
+    val mixSavedCopies = MutableStateFlow<Map<String, String>>(emptyMap())
+
     /** Pasangan lagu ("idKeluar>idMasuk") yang sedang diputar dari playlist Mix; hanya pasangan ini yang boleh diedit. */
     val mixCustomizablePair = MutableStateFlow<String?>(null)
 
@@ -1701,6 +1704,8 @@ object AppSettings {
         mixPointsByTrack.value = readMixPoints()
         mixPairConfigs.value = readMixPairConfigs()
         mixPlaylistIds.value = prefs.getStringSet(KEY_MIX_PLAYLIST_IDS, emptySet())?.toSet() ?: emptySet()
+        mixSavedCopies.value = prefs.getStringSet(KEY_MIX_SAVED_COPIES, emptySet()).orEmpty()
+            .associate { it.substringBefore('\t') to it.substringAfter('\t') }
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -2194,6 +2199,22 @@ object AppSettings {
             trackId,
             if (isOut) current.copy(outSeconds = valid) else current.copy(inSeconds = valid),
         )
+    }
+
+    fun setMixSavedCopy(mixId: String, playlistId: String) {
+        putMixSavedCopies(mixSavedCopies.value + (mixId to playlistId))
+    }
+
+    /** Dipanggil saat playlist dihapus, supaya mix-nya bisa disimpan lagi. */
+    fun forgetMixSavedCopy(playlistId: String) {
+        putMixSavedCopies(mixSavedCopies.value.filterValues { it != playlistId })
+    }
+
+    private fun putMixSavedCopies(copies: Map<String, String>) {
+        mixSavedCopies.value = copies
+        prefs.edit()
+            .putStringSet(KEY_MIX_SAVED_COPIES, copies.map { "${it.key}\t${it.value}" }.toSet())
+            .apply()
     }
 
     /** Menandai playlist [playlistId] sebagai Mix, sehingga edit transisi custom berlaku di dalamnya. */
@@ -3996,6 +4017,7 @@ object AppSettings {
     private const val MAX_MIX_POINT_TRACKS = 2000
     private const val KEY_MIX_PAIR_CONFIGS = "mix_pair_configs"
     private const val KEY_MIX_PLAYLIST_IDS = "mix_playlist_ids"
+    private const val KEY_MIX_SAVED_COPIES = "mix_saved_copies"
     private const val MAX_MIX_PAIR_CONFIGS = 2000
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
