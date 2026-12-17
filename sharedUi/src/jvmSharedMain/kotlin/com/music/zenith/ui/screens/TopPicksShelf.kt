@@ -180,8 +180,8 @@ internal fun TopPicksShelf(
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
 ) {
-    // These cards have their own row under Listen again.
-    val picks = remember(picks) { picks.filterNot { it.inMadeRow() } }
+    // These cards have their own row under Listen again; now and then one also visits this row.
+    val picks = remember(picks) { MadeRowGuest.addTo(picks) }
     val rowState = rememberShelfListState("top-picks")
     // Which cards turned out to have a clip, by index, and which one plays.
     val hasClip = remember(picks) { mutableStateMapOf<Int, Boolean>() }
@@ -234,6 +234,7 @@ internal fun TopPicksShelf(
                                     onClick = onClick,
                                     onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
                                     modifier = Modifier.fillMaxWidth(),
+                                    madeRow = pick.inMadeRow(),
                                 )
                             }
                         }
@@ -249,6 +250,22 @@ private val MadeRowCorner = 14.dp
 
 internal fun TopPick.inMadeRow(): Boolean =
     kind == TopPickKind.MADE_FOR_YOU_MIX && title in MADE_ROW_TITLES
+
+/** Diundi sekali per proses, jadi barisnya tidak berubah saat digulir atau dikunjungi lagi. */
+private object MadeRowGuest {
+    private const val CHANCE = 0.4f
+    private val show = kotlin.random.Random.nextFloat() < CHANCE
+    private val choice = kotlin.random.Random.nextInt(MADE_ROW_TITLES.size)
+    private val slot = kotlin.random.Random.nextInt(1, 4)
+
+    fun addTo(picks: List<TopPick>): List<TopPick> {
+        val rest = picks.filterNot { it.inMadeRow() }
+        val made = picks.filter { it.inMadeRow() }
+        if (!show || made.isEmpty()) return rest
+        val guest = made[choice % made.size]
+        return rest.toMutableList().apply { add(minOf(slot, size), guest) }
+    }
+}
 
 @Composable
 internal fun MadeForYouShelf(
