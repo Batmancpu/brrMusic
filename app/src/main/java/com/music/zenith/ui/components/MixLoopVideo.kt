@@ -19,8 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +62,45 @@ private object MixClipPlayers {
         var refs = 0
         val views = ArrayList<TextureView>()
         val wanting = HashSet<Any>()
+        /** Views whose surface holds a current frame. */
+        val ready = HashSet<TextureView>()
+        var still: Bitmap? = null
+    }
+
+    /** Saves the frame of the view that is playing, uncropped and undistorted. */
+    fun capture(resId: Int, view: TextureView) {
+        val entry = entries[resId] ?: return
+        if (view !== entry.views.lastOrNull() || view !in entry.ready || !view.isAvailable) return
+        val size = entry.player.videoSize
+        if (size.width <= 0 || size.height <= 0) return
+        val scale = minOf(1f, 720f / maxOf(size.width, size.height))
+        runCatching {
+            val transform = view.getTransform(null)
+            view.setTransform(Matrix())
+            try {
+                view.getBitmap(
+                    (size.width * scale).toInt().coerceAtLeast(1),
+                    (size.height * scale).toInt().coerceAtLeast(1),
+                )
+            } finally {
+                view.setTransform(transform)
+            }
+        }.getOrNull()?.let { entry.still = it }
+    }
+
+    fun snapshot(resId: Int): Bitmap? {
+        val entry = entries[resId] ?: return null
+        entry.views.lastOrNull()?.let { capture(resId, it) }
+        return entry.still
+    }
+
+    fun still(resId: Int): Bitmap? = entries[resId]?.still
+
+    fun rendered(resId: Int, view: TextureView): Boolean {
+        val entry = entries[resId] ?: return false
+        if (view !== entry.views.lastOrNull()) return false
+        entry.ready.add(view)
+        return true
     }
 
     private val entries = HashMap<Int, Entry>()
@@ -98,6 +141,7 @@ private object MixClipPlayers {
     fun attach(resId: Int, view: TextureView) {
         val entry = entries[resId] ?: return
         entry.views.remove(view)
+        entry.ready.remove(view)
         entry.views.add(view)
         entry.player.setVideoTextureView(view)
         update(entry)
@@ -107,9 +151,17 @@ private object MixClipPlayers {
         val entry = entries[resId] ?: return
         val wasTop = entry.views.lastOrNull() === view
         entry.views.remove(view)
+        entry.ready.remove(view)
         if (wasTop) {
             val next = entry.views.lastOrNull()
-            if (next != null) entry.player.setVideoTextureView(next) else entry.player.clearVideoTextureView(view)
+            if (next != null) {
+                // Its old frame is stale: cover it until a new one arrives.
+                entry.ready.remove(next)
+                (next as? MixClipTextureView)?.onResume?.invoke()
+                entry.player.setVideoTextureView(next)
+            } else {
+                entry.player.clearVideoTextureView(view)
+            }
         }
         update(entry)
     }
@@ -122,6 +174,19 @@ private object MixClipPlayers {
 
     private fun update(entry: Entry) {
         entry.player.playWhenReady = entry.wanting.isNotEmpty() && entry.views.isNotEmpty()
+    }
+}
+
+/** Reports leaving while its surface can still be read. */
+private class MixClipTextureView(
+    context: Context,
+    private val onLeaving: (TextureView) -> Unit,
+) : TextureView(context) {
+    var onResume: (() -> Unit)? = null
+
+    override fun onDetachedFromWindow() {
+        onLeaving(this)
+        super.onDetachedFromWindow()
     }
 }
 
@@ -192,20 +257,35 @@ fun MixLoopVideo(title: String, playing: Boolean, modifier: Modifier): Boolean {
         animationSpec = tween(300),
         label = "mixClipFade",
     )
+    var still by remember(resId) { mutableStateOf(MixClipPlayers.snapshot(resId)) }
+    var stale by remember(resId) { mutableStateOf(false) }
     Box(modifier) {
     val cover = LocalMixCoverBackground.current
     if (cover != null) {
         val palette = remember(title) { mixContrastPalette(mixPalette(title)) }
         cover(palette, false, mixSeed(title), Modifier.matchParentSize())
     }
+    still?.let { frame ->
+        Image(
+            bitmap = frame.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     key(player) {
         AndroidView(
             factory = { ctx ->
-                TextureView(ctx).also { view ->
+                MixClipTextureView(ctx) { MixClipPlayers.capture(resId, it) }.also { view ->
+                    view.onResume = {
+                        still = MixClipPlayers.still(resId)
+                        stale = true
+                    }
                     val sizeListener = object : Player.Listener {
                         override fun onVideoSizeChanged(videoSize: VideoSize) = fillCrop(view, videoSize)
                         override fun onRenderedFirstFrame() {
                             firstFrame = true
+                            if (MixClipPlayers.rendered(resId, view)) stale = false
                         }
                     }
                     view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fillCrop(view, player.videoSize) }
@@ -225,7 +305,10 @@ fun MixLoopVideo(title: String, playing: Boolean, modifier: Modifier): Boolean {
                     )
                 }
             },
-            modifier = Modifier.matchParentSize().alpha(videoAlpha).onGloballyPositioned { coords ->
+            // 0.01 rather than 0 so the surface keeps being drawn while covered.
+            modifier = Modifier.matchParentSize().alpha(
+                if (stale) 0.01f else if (still != null) 1f else videoAlpha,
+            ).onGloballyPositioned { coords ->
                 val bounds = coords.boundsInWindow()
                 onScreen = coords.isAttached && bounds.width > 0f && bounds.height > 0f &&
                     bounds.bottom > 0f && bounds.top < screenHeight
