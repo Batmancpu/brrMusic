@@ -1149,7 +1149,10 @@ private fun LiveWashStripEffect(
             cover ?: frame ?: fallback.value()
         }.collect { source ->
             if (source == null) return@collect
+            val buildStartNs = System.nanoTime()
             var built = withContext(Dispatchers.Default) { buildMotionStrip(source) }
+            val buildMs = (System.nanoTime() - buildStartNs) / 1_000_000L
+            if (buildMs >= 4L) TrackLog.d("SeamPerf", "strip ${source.width}x${source.height} ${buildMs}ms")
             // Frame awal klip sering hitam (fade-in). Bila belum ada strip sama sekali, pakai cover.
             if (built == null && strip.value == null) {
                 val still = fallback.value()
