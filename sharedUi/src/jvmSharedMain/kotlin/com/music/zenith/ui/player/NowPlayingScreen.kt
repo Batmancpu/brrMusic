@@ -343,8 +343,8 @@ private const val LIVE_BLUR_REFRESH_MS = 160L
 /** Refresh strip backdrop gaya Apple Music blur: tiap 42 ms, sekitar 24 fps. */
 private const val APPLE_MOTION_REFRESH_MS = 42L
 
-/** Lama peleburan antar strip blur Apple Music; sekitar dua frame refresh. */
-private const val APPLE_MOTION_BLEND_MS = 45f
+/** Lama peleburan antar strip blur Apple Music; sedikit di atas jeda antar strip. */
+private const val APPLE_MOTION_BLEND_MS = 70f
 
 /**
  * Lama peralihan sambungan blur Apple Music saat lagu berganti tanpa mix: warna strip dilebur
@@ -3984,7 +3984,7 @@ fun NowPlayingScreen(
                                 // Strip baru ditimpa tiap 42 ms; ~2 frame peleburan cukup
                                 // untuk menghaluskan tanpa membuat blur tertinggal dari klip.
                                 val t = ((nowNs - startNs) / 1_000_000f / APPLE_MOTION_BLEND_MS).coerceIn(0f, 1f)
-                                shownStrip.value = blendMotionStrips(from, next, smootherStep(t))
+                                shownStrip.value = blendMotionStrips(from, next, t)
                                 if (t >= 1f) break
                             }
                         }
