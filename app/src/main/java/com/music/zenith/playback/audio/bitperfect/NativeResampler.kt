@@ -3,10 +3,9 @@ package com.music.zenith.playback.audio.bitperfect
 /**
  * JNI bridge to the Rust resampler core (native/zenith_dsp).
  *
- * [available] is false when the library was not packaged for this ABI or when
- * running on a plain JVM (unit tests); [DacFormatConverter] then keeps using
- * its Kotlin filter. A handle belongs to one converter on one thread and must
- * be released with [nativeDestroy].
+ * There is no Kotlin fallback: without the library ([available] false) a rate
+ * change cannot be converted. A handle belongs to one converter on one thread
+ * and must be released with [nativeDestroy].
  */
 object NativeResampler {
 
@@ -30,7 +29,7 @@ object NativeResampler {
     /**
      * Pushes up to [inFrames] interleaved frames of [input] and pulls up to
      * [maxOut] frames into [output]. Returns `(consumed shl 32) or produced`,
-     * or -1 when Kotlin must take over.
+     * or -1 on failure.
      */
     @JvmStatic external fun nativeProcess(
         handle: Long,

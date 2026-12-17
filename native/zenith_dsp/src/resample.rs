@@ -2,8 +2,8 @@
 //!
 //! Kotlin builds the filter table once and hands it over; this side keeps the
 //! per-channel history and runs the dot products, the only hot loop of the
-//! conversion. Reading, dither and writing samples stay in Kotlin. A zero
-//! handle or a negative return makes Kotlin run its own filter instead.
+//! conversion. Reading, dither and writing samples stay in Kotlin. There is
+//! no Kotlin fallback: a zero handle or a negative return is a failure.
 
 use jni::objects::{JClass, JDoubleArray};
 use jni::sys::{jboolean, jdouble, jint, jlong, JNI_FALSE, JNI_TRUE};
@@ -155,8 +155,8 @@ impl Resampler {
         self.pulled += 1;
     }
 
-    /// Same order as the Kotlin loop: pull while ready, then take one more
-    /// input frame. Returns (input frames consumed, output frames produced).
+    /// Pulls while an output frame is ready, then takes one more input
+    /// frame. Returns (input frames consumed, output frames produced).
     fn process(
         &mut self,
         input: &[f64],
@@ -259,7 +259,7 @@ pub extern "system" fn Java_com_music_zenith_playback_audio_bitperfect_NativeRes
     let _ = catch_unwind(AssertUnwindSafe(|| resampler.reset()));
 }
 
-/// Returns `(consumed << 32) | produced`, or -1 when Kotlin must take over.
+/// Returns `(consumed << 32) | produced`, or -1 on failure.
 #[no_mangle]
 pub extern "system" fn Java_com_music_zenith_playback_audio_bitperfect_NativeResampler_nativeProcess(
     mut env: JNIEnv,
@@ -308,7 +308,7 @@ pub extern "system" fn Java_com_music_zenith_playback_audio_bitperfect_NativeRes
     result
 }
 
-/// Returns the frames written to `out`, or -1 when Kotlin must take over.
+/// Returns the frames written to `out`, or -1 on failure.
 #[no_mangle]
 pub extern "system" fn Java_com_music_zenith_playback_audio_bitperfect_NativeResampler_nativeDrain(
     env: JNIEnv,
