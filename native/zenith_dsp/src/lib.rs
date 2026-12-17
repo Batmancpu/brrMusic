@@ -5,6 +5,7 @@
 
 mod align;
 mod equalizer;
+mod pcm;
 mod transition;
 
 use equalizer::{Equalizer, SLOTS};
