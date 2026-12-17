@@ -1082,8 +1082,12 @@ private val PILL_OUTPUT_WIDE_SIZE = 22.dp
 /** Watch is drawn the full height of its box. */
 private val PILL_OUTPUT_TALL_SIZE = 17.dp
 
-/** Flamingo's earphone fills its whole box wide, so it needs a larger box to match the airplay glyph. */
-private val PILL_OUTPUT_EARPHONE_SIZE = 28.dp
+/** Ukuran akhir di layar, disetarakan secara optik dengan ikon lirik dan antrean. */
+private val PILL_OUTPUT_HEADPHONES_SIZE = 27.dp
+private val PILL_OUTPUT_BUDS_SIZE = 28.dp
+
+/** Membatalkan pembesaran BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE (26/23) saat glyph berdiri sendiri. */
+private const val PILL_OUTPUT_EXACT_STANDALONE_SCALE = 23f / 26f
 
 /** What a segment's glyph is drawn at when it has no optical quirk to correct. */
 private val PILL_ICON_SIZE = 24.dp
@@ -1225,14 +1229,14 @@ private fun rememberOutputGlyph(): OutputGlyph {
                 standaloneScale = PILL_OUTPUT_AIRPLAY_STANDALONE_SCALE,
             )
             AudioOutputKind.BLUETOOTH -> when (active.form) {
-                BluetoothForm.BUDS -> OutputGlyph(vectorResource(Res.drawable.ic_output_flamingo_earphone), PILL_OUTPUT_EARPHONE_SIZE)
+                BluetoothForm.BUDS -> OutputGlyph(vectorResource(Res.drawable.ic_output_buds), PILL_OUTPUT_BUDS_SIZE, PILL_OUTPUT_EXACT_STANDALONE_SCALE)
                 BluetoothForm.SPEAKER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
                 BluetoothForm.CAR -> OutputGlyph(Icons.Rounded.DirectionsCar)
-                // The earphone doubles as the neutral "some audio device" glyph:
+                // Headphones doubles as the neutral "some audio device" glyph:
                 // a device that won't say what it is gets that, not a guess.
-                BluetoothForm.HEADPHONES, BluetoothForm.UNKNOWN -> OutputGlyph(vectorResource(Res.drawable.ic_output_flamingo_earphone), PILL_OUTPUT_EARPHONE_SIZE)
+                BluetoothForm.HEADPHONES, BluetoothForm.UNKNOWN -> OutputGlyph(Icons.Rounded.Headphones, PILL_OUTPUT_HEADPHONES_SIZE, PILL_OUTPUT_EXACT_STANDALONE_SCALE)
             }
-            AudioOutputKind.WIRED, AudioOutputKind.USB -> OutputGlyph(vectorResource(Res.drawable.ic_output_flamingo_earphone), PILL_OUTPUT_EARPHONE_SIZE)
+            AudioOutputKind.WIRED, AudioOutputKind.USB -> OutputGlyph(Icons.Rounded.Headphones, PILL_OUTPUT_HEADPHONES_SIZE, PILL_OUTPUT_EXACT_STANDALONE_SCALE)
             AudioOutputKind.HDMI -> OutputGlyph(Icons.Rounded.Tv, PILL_OUTPUT_WIDE_SIZE)
             AudioOutputKind.OTHER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
         }
