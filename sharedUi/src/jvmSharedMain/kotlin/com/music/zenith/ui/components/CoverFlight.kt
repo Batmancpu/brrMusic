@@ -173,6 +173,9 @@ private object CoverFlightState {
     /** The cover has landed and waits on the page's clip: the sleeve below may draw meanwhile. */
     var holding by mutableStateOf(false)
 
+    /** True while the cover is travelling; video clips stay frozen meanwhile. */
+    var inMotion by mutableStateOf(false)
+
     /** The pages' live frame readers, so a cover flying back starts from what the page is showing. */
     val grabs = HashMap<String, CanvasFrameGrab>()
 
@@ -309,6 +312,7 @@ private fun startFlight(
     if (clip != null) CoverFlightState.clips[browseId] = clip else CoverFlightState.clips.remove(browseId)
     CoverFlightState.clipRendered = null
     CoverFlightState.holding = false
+    CoverFlightState.inMotion = true
     // Sisa 1f dari penerbangan sebelumnya membuat teks berkedip satu frame.
     CoverFlightState.flightProgress = 0f
     CoverFlightState.flight = Flight(browseId, false, from ?: source.bounds, fromCornerPx ?: source.cornerPx).also {
@@ -366,6 +370,7 @@ private fun startReturn(browseId: String, from: Rect, cornerPx: Float, wash: Col
     CoverFlightState.resolveReturn(next)
     // Sisa 1f dari penerbangan masuk membuat teks kartu berkedip penuh satu frame.
     CoverFlightState.flightProgress = 0f
+    CoverFlightState.inMotion = true
     CoverFlightState.flight = next
 }
 
@@ -415,6 +420,9 @@ fun coverFlightPending(): Boolean = CoverFlightState.flight?.reverse == false
 
 /** That cover is in the air: the card it left has stood aside for it. */
 fun coverFlightAirborne(): Boolean = CoverFlightState.flying
+
+/** A cover flight is still moving; clips hold their last frame until it ends. */
+fun coverFlightMoving(): Boolean = CoverFlightState.flight != null && CoverFlightState.inMotion
 
 /** Release pages still on the back stack; a page leaving while listed here is covered by another, so no flight home. */
 fun coverFlightPagesOpen(browseIds: Collection<String>) {
@@ -704,6 +712,7 @@ private fun FlightLayer(flight: Flight) {
                     CoverFlightState.flightProgress = value
                 }
                 follower.cancel()
+                CoverFlightState.inMotion = false
             }
             // Landed with a clip aboard: stay on the sleeve, as the frame it was, until
             // the page's own clip has its first frame up, then dissolve into it.

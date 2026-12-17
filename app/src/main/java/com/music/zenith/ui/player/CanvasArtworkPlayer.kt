@@ -59,6 +59,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.music.zenith.ui.graphics.FADE_CURVE_STOPS
 import com.music.zenith.ui.graphics.smootherStep
 import com.music.zenith.ui.rememberIsForeground
+import com.music.zenith.ui.components.coverFlightMoving
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.music.zenith.data.Http
 import com.music.zenith.data.canvas.CanvasArtwork
@@ -495,8 +496,9 @@ internal fun AndroidCanvasArtworkPlayer(
     // regardless of playback state, so coming back from background always has
     // a surface ready and `onRenderedFirstFrame()` fires naturally.
     val foreground = rememberIsForeground()
-    LaunchedEffect(foreground, pausedForTransition) {
-        val play = foreground && !pausedForTransition
+    val flightMoving = coverFlightMoving()
+    LaunchedEffect(foreground, pausedForTransition, flightMoving) {
+        val play = foreground && !pausedForTransition && !flightMoving
         val afterTransition = gate.heldForTransition
         gate.heldForTransition = pausedForTransition
         // Held a moment longer on the way out of a transition, if asked: the
@@ -504,6 +506,8 @@ internal fun AndroidCanvasArtworkPlayer(
         // as part of the movement rather than as the clip.
         if (play && afterTransition && currentResumeDelayMs > 0L) delay(currentResumeDelayMs)
         player.playWhenReady = play
+        // Simpan posisi frame yang dibekukan supaya klip di halaman tujuan mulai dari frame yang sama.
+        if (flightMoving && rendered) CanvasResume.save(url, player.currentPosition)
     }
 
     // The frame on screen, kept for the caller to stand in for the clip while
