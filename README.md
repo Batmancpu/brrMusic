@@ -169,8 +169,15 @@ Join the discussion, share feedback or ask for help on [r/ZenithMusic](https://w
 </p>
 
 <p align="center">
-  <sub>🇮🇩 Saweria supports QRIS and local e-wallets · 🌍 Ko-fi and SociaBuzz for international supporters</sub>
+  <sub>🇮🇩 Saweria supports QRIS and local e-wallets · 🌍 Ko-fi, SociaBuzz and PayPal for international supporters</sub>
 </p>
+
+<details>
+<summary align="center">Donate with PayPal</summary>
+<p align="center">
+  <img src="assets/paypal-qr.png" width="260" alt="PayPal donation QR code" />
+</p>
+</details>
 
 ---
 
