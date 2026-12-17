@@ -805,7 +805,14 @@ fun DetailScreen(
             // other surface painted from it, and the two showed as mismatched squares.
             // Album full-bleed seperti foto artis: halamannya memakai wash yang
             // sama dengan tempat kaki cover larut, bukan latar bingkai polos.
-            val basePageColor = if (isArtist || page.isAlbumHero() || page.isMixHero()) palette.wash else palette.background
+            // Halaman mix: warna hanya di header, daftar lagunya di latar tema (hitam) seperti Apple Music.
+            val basePageColor = if (page.isMixHero()) {
+                MaterialTheme.colorScheme.background
+            } else if (isArtist || page.isAlbumHero()) {
+                palette.wash
+            } else {
+                palette.background
+            }
             BoxWithConstraints(
                 Modifier.fillMaxSize().drawBehind { drawRect(basePageColor) },
             ) {
@@ -1333,14 +1340,15 @@ private fun ReleaseHeader(
     // Every row on a release carries the same credit — see [pageCredit] — so
     // the first one speaks for the whole page, the same source the rows'
     // own long-press "Open artist" already reads from.
-    val artist = songs.firstOrNull()
+    val artist = songs.firstOrNull().takeUnless { mixHero }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             // Clear of the floating bar, which the sleeve no longer runs under.
             // Hero full-bleed justru naik sampai di bawah bar.
-            .padding(top = if (fullBleed) 0.dp else topBarContentPadding(), bottom = 18.dp),
+            .background(if (mixHero) palette.background else Color.Transparent)
+            .padding(top = if (fullBleed) 0.dp else topBarContentPadding(), bottom = if (mixHero) 22.dp else 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (page.covers.isNotEmpty()) {
@@ -1584,8 +1592,16 @@ private fun ReleaseHeader(
             if (titleLogo == null || !logoShown) {
                 Text(
                     text = page.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = palette.onBackground,
+                    style = if (mixHero) {
+                        MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 23.sp,
+                            lineHeight = 29.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
+                    color = if (mixHero) Color.White else palette.onBackground,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1593,15 +1609,17 @@ private fun ReleaseHeader(
                 )
             }
         }
-        if (credit.isNotBlank()) {
+        // Mix: "Zenith Music for <nama>", menggantikan daftar artis.
+        val creditLine = if (mixHero) mixCredit() else credit
+        if (creditLine.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
-                text = credit,
+                text = creditLine,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Normal,
-                    fontSize = 19.sp,
+                    fontSize = if (mixHero) 23.sp else 19.sp,
                 ),
-                color = palette.onBackground,
+                color = if (mixHero) Color.White else palette.onBackground,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1620,7 +1638,8 @@ private fun ReleaseHeader(
                     },
             )
         }
-        if (meta.isNotBlank() || albumQualityShown != null) {
+        // Mix tanpa baris meta. "Updated ..." tidak ditampilkan karena waktu pembaruan mix belum disimpan.
+        if (!mixHero && (meta.isNotBlank() || albumQualityShown != null)) {
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.flightReveal(240, afterFlight = fullBleed).lateReveal(80).padding(horizontal = HEADER_GUTTER),
@@ -1664,7 +1683,18 @@ private fun ReleaseHeader(
         // satu baris dengan Shuffle dan Play, sebagai lingkaran di kanan.
         val addSongsInRow = onAddSongs != null && onDownloadAll == null &&
             (page.browseId.startsWith("local:") || library == null)
-        if (songs.isNotEmpty()) {
+        if (mixHero && songs.isNotEmpty()) {
+            Spacer(Modifier.height(26.dp))
+            MixActions(
+                onPlay = onPlay,
+                onShuffle = onShuffle,
+                saved = library?.saved,
+                onToggleLibrary = { onToggleLibrary?.invoke() },
+                modifier = Modifier
+                    .flightReveal(290, afterFlight = fullBleed)
+                    .lateReveal(130),
+            )
+        } else if (songs.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier
@@ -1775,18 +1805,15 @@ private fun ReleaseHeader(
 
         // Halaman Made for You Mix: deskripsi di bawah Play dan Shuffle, seperti Apple Music.
         page.mix?.let { mixTitle ->
-            Spacer(Modifier.height(16.dp))
-            Text(
+            Spacer(Modifier.height(20.dp))
+            MixDescription(
+                title = page.title,
                 text = mixDescription(mixTitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.onBackgroundVariant,
-                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .flightReveal(320, afterFlight = fullBleed)
                     .lateReveal(160)
-                    .widthIn(max = RELEASE_ACTIONS_MAX_WIDTH)
                     .fillMaxWidth()
-                    .padding(horizontal = HEADER_GUTTER),
+                    .padding(horizontal = 18.dp),
             )
         }
 
@@ -2704,6 +2731,131 @@ private fun ActionRow(
         }
     }
     Spacer(Modifier.height(bottomSpace))
+}
+
+/** "Zenith Music for <nama>"; nama buatan pengguna didahulukan, seperti di seluruh aplikasi. */
+@Composable
+private fun mixCredit(): String {
+    val override by AppSettings.profileOverride.collectAsStateWithLifecycle()
+    val session = remember { com.music.zenith.ZenithApplication.authStore.activeSession }
+    val custom = override.name.takeIf { override.owner == AppSettings.profileOwnerOf(session?.email) }
+    val name = custom?.ifBlank { null } ?: session?.name.orEmpty()
+    return if (name.isBlank()) "Zenith Music" else "Zenith Music for $name"
+}
+
+/** Play dan Shuffle putih sama lebar, seperti halaman playlist Apple Music. */
+@Composable
+private fun MixActions(
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    saved: Boolean?,
+    onToggleLibrary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MixButton(ZenithIcons.Play, stringResource(R.string.play), onPlay, Modifier.weight(1f))
+        MixButton(ZenithIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, Modifier.weight(1f))
+        // Tombol simpan hanya untuk mix yang bisa masuk library.
+        if (saved != null) {
+            CircleIconButton(
+                icon = if (saved) ZenithIcons.Check else ZenithIcons.Plus,
+                contentDescription = stringResource(
+                    if (saved) R.string.remove_from_library else R.string.add_to_library,
+                ),
+                onClick = onToggleLibrary,
+                haptic = if (saved) Haptic.ToggleOff else Haptic.ToggleOn,
+                size = 48.dp,
+                tint = Color.White,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MixButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    val content = Color(0xFF333333)
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color.White.copy(alpha = 0.95f))
+            .clickable {
+                haptics.play(Haptic.Resume)
+                onClick()
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+            color = content,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Deskripsi rata kiri dua baris; "MORE" membuka teks lengkap di lembar bawah. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MixDescription(title: String, text: String, modifier: Modifier = Modifier) {
+    var truncated by remember(text) { mutableStateOf(false) }
+    var expanded by remember(text) { mutableStateOf(false) }
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp)
+    Row(
+        modifier = modifier.clickable(enabled = truncated) { expanded = true },
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = Color.White.copy(alpha = 0.65f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow) truncated = true },
+            modifier = Modifier.weight(1f),
+        )
+        if (truncated) {
+            Spacer(Modifier.width(6.dp))
+            Text(text = "MORE", style = style.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+        }
+    }
+    if (expanded) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    text = text,
+                    style = style,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }
 
 /**
