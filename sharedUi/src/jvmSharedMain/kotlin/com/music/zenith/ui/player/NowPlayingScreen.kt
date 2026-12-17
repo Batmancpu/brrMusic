@@ -1139,7 +1139,9 @@ private fun LiveWashStripEffect(
 ) {
     val currentEdgeFrame by rememberUpdatedState(edgeFrame)
     LaunchedEffect(canvasUrl, washClip, coverSource.value, extensionMixing) {
+        TrackLog.d("SeamPerf", "effect washClip=$washClip mixing=$extensionMixing")
         if (!washClip) return@LaunchedEffect
+        var seamLogs = 0
         // collect, bukan collectLatest: frame klip datang tiap ~42 ms, jadi build yang belum
         // selesai tidak boleh dibatalkan frame berikutnya.
         snapshotFlow {
@@ -1157,6 +1159,10 @@ private fun LiveWashStripEffect(
             if (built == null && strip.value == null) {
                 val still = fallback.value()
                 built = withContext(Dispatchers.Default) { buildMotionStrip(still) }
+            }
+            if (seamLogs < 10 && (strip.value == null || built == null)) {
+                seamLogs++
+                TrackLog.d("SeamPerf", "frame=${source.width}x${source.height} built=${built != null}")
             }
             if (built != null) strip.value = built
         }
