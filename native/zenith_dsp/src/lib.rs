@@ -5,6 +5,7 @@
 
 mod align;
 mod equalizer;
+mod transition;
 
 use equalizer::{Equalizer, SLOTS};
 use jni::objects::{JClass, JFloatArray, JIntArray};
