@@ -2819,7 +2819,7 @@ internal fun openEqualizer(context: Context, sessionId: Int) {
     val panels = pm.queryIntentActivities(intent, 0)
         .map { it.activityInfo }
         .filter { it.exported }
-        .sortedByDescending { it.packageName == preferred?.packageName && it.name == preferred.name }
+        .sortedByDescending { it.packageName == preferred?.packageName && it.name == preferred?.name }
         .map { Intent(intent).setClassName(it.packageName, it.name) }
     launchEqualizerPanel(context, panels, 0)
 }
