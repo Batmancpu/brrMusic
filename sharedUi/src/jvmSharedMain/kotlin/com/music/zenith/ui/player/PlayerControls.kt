@@ -1889,7 +1889,7 @@ private fun CreditLine(
                     // answers a finger the way the title above it does.
                     .clip(LinkPressShape)
                     // Mencatat posisi nama supaya popup "Open artist" tergantung di atasnya.
-                    .menuAnchor()
+                    .menuAnchor(hideWhileOpen = false)
                     // Tappable even with no channel behind it. YouTube links the
                     // credited artists inconsistently — the same album leaves
                     // one name linked and another not — so a name without an id

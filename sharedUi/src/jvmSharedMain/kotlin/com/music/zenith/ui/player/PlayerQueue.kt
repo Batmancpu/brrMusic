@@ -1069,7 +1069,7 @@ private fun InlineQueueRowBody(
     onDragEnd: () -> Unit = {},
 ) {
     // The menu hangs off the row that was held, the way the ⋯ one hangs off its button.
-    val anchorModifier = if (onLongPress != null) Modifier.menuAnchor() else Modifier
+    val anchorModifier = if (onLongPress != null) Modifier.menuAnchor(hideWhileOpen = false) else Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()

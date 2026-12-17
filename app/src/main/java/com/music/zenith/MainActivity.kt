@@ -240,6 +240,7 @@ import com.music.zenith.ui.components.ReorderPlaylistPage
 import com.music.zenith.ui.components.LongPressOrigin
 import com.music.zenith.ui.components.MenuAnchor
 import com.music.zenith.ui.components.menuAnchor
+import com.music.zenith.ui.components.menuTriggerPop
 import com.music.zenith.ui.components.macOSPopupMorph
 import com.music.zenith.ui.components.IosMenuPlacement
 import com.music.zenith.ui.components.IosMenuPopover
@@ -4758,7 +4759,10 @@ private fun ZenithApp(
                             // title.
                             if (route is AppRoute.LibraryShowAll) {
                                 Box {
-                                    IconButton(onClick = { librarySortMenuOpen = true }) {
+                                    IconButton(
+                                        onClick = { librarySortMenuOpen = true },
+                                        modifier = Modifier.menuTriggerPop(hidden = librarySortMenuOpen),
+                                    ) {
                                         Icon(
                                             Icons.Rounded.Sort,
                                             contentDescription = stringResource(R.string.sort_library),
@@ -4800,6 +4804,7 @@ private fun ZenithApp(
                                 ActionReveal(visible = actionsOpen) {
                                 IconButton(
                                     onClick = { if (isLocalDetail) folderMenuOpen = true else songSortMenuOpen = true },
+                                    modifier = Modifier.menuTriggerPop(hidden = songSortMenuOpen || folderMenuOpen),
                                 ) {
                                     Icon(
                                         Icons.Rounded.Sort,

@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -602,6 +603,11 @@ private fun <T : Any> IosMenuPopoverImpl(
     val shown = requested ?: last ?: return
     val (menuItem, menuAnchor) = shown
     val open = item != null
+    // Tombol ⋮ atau ⋯ yang membuka panel menyingkir selama panel terbuka (lihat [menuAnchor]).
+    DisposableEffect(open, menuAnchor) {
+        if (open) MenuAnchor.hideTriggerAt(menuAnchor)
+        onDispose { MenuAnchor.showTriggerAt(menuAnchor) }
+    }
 
     val context = LocalContext.current
     val appReduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
