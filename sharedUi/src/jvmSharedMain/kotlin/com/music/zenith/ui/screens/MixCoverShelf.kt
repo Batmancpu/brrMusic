@@ -207,6 +207,7 @@ fun mixPalette(title: String): List<Color> {
     val t = title.lowercase()
     return when {
         "heavy rotation" in t -> GoldMix
+        "essentials" in t -> PurpleMix
         "supermix" in t || "new release" in t || "new music" in t -> PinkMix
         "discover" in t || "favorite" in t -> PurpleMix
         "chill" in t -> TealMix

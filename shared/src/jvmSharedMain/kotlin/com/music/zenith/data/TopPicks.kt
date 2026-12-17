@@ -124,6 +124,7 @@ object TopPicks {
             discoveryStation(mixes, artists, history)?.let(::add)
             newMusicMix(mixes, artists, chart)?.let(::add)
             heavyRotationMix(local)?.let(::add)
+            essentialsMix(local)?.let(::add)
         }.shuffled().let { shuffled ->
             // Slot 2 always carries real artwork: the New Release Mix's cover
             // first, then an artist card; the rest keep their random order.
@@ -372,6 +373,7 @@ object TopPicks {
     /** Judul mix seperti di Apple Music (tanpa kata "Mix"). */
     private const val NEW_MUSIC_MIX = "New Music"
     private const val HEAVY_ROTATION_MIX = "Heavy Rotation"
+    private const val ESSENTIALS_MIX = "Your Essentials"
 
     /** How many artists' newest releases feed New Music. */
     private const val NEW_MUSIC_ARTISTS = 24
@@ -445,6 +447,21 @@ object TopPicks {
                 )
             }
         }
+    }
+
+    /** Your Essentials: the listener's most played songs of all time. */
+    private fun essentialsMix(local: LocalTaste): TopPick? {
+        val picked = local.topSongs
+            .filter { it.videoId.isNotBlank() }
+            .distinctBy { it.videoId }
+            .take(30)
+        if (picked.size < 3) return null
+        return TopPick(
+            kind = TopPickKind.MADE_FOR_YOU_MIX,
+            title = ESSENTIALS_MIX,
+            subtitle = mixSubtitle(picked),
+            songs = picked.map { TopPickSong(it.videoId, it.title, it.artist, it.thumbnailUrl) },
+        )
     }
 
     /** Heavy Rotation Mix: what the listener played most over the last month, best first. */

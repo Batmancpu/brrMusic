@@ -101,6 +101,7 @@ fun mixDescription(title: String): String {
         "get up" in t -> "High-energy tracks to get you moving."
         "favorite" in t -> "The songs you keep coming back to, all in one mix."
         "heavy rotation" in t -> "The songs you have had on repeat lately."
+        "essentials" in t -> "The songs that define your taste."
         "replay" in t -> "Your recent listening, ready to play again."
         else -> "A mix made just for you, from the music you love."
     }

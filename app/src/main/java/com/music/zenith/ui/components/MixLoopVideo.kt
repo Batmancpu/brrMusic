@@ -48,6 +48,7 @@ import kotlin.math.max
 private fun mixClipName(title: String): String? = when (title.trim().lowercase()) {
     "new music mix", "new music" -> "new_music_mix"
     "heavy rotation mix", "heavy rotation" -> "heavy_rotation_mix"
+    "your essentials" -> "your_essentials_mix"
     else -> null
 }
 
