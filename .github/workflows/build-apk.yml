@@ -177,7 +177,7 @@ jobs:
           ls -lh dist
 
       - name: Push mapping.txt to private module
-        if: ${{ env.MAPPING_PUSH_TOKEN != '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && env.MAPPING_PUSH_TOKEN != '' }}
         run: |
           MAPPING_FILE="app/build/outputs/mapping/prodRelease/mapping.txt"
           if [ ! -f "$MAPPING_FILE" ]; then
@@ -202,7 +202,7 @@ jobs:
           git push origin HEAD:mapping
 
       - name: Upload mapping.txt (fallback, public artifact)
-        if: ${{ env.MAPPING_PUSH_TOKEN == '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && env.MAPPING_PUSH_TOKEN == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: mapping-${{ env.VER }}
