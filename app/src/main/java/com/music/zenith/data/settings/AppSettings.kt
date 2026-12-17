@@ -1650,6 +1650,7 @@ object AppSettings {
     }
 
     private fun readAll() {
+        migrateGlassIos27()
         migrateSingleQuality()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
@@ -2021,6 +2022,123 @@ object AppSettings {
             .putString(KEY_QUALITY_CELLULAR, legacy)
             .remove(KEY_QUALITY_LEGACY)
             .apply()
+    }
+
+    /**
+     * Preset Default kini memakai tuning iOS 27. Pengguna lama yang kaca atau
+     * nav bar-nya masih persis default lama dipindah ke yang baru dengan
+     * menghapus kuncinya, sehingga [readAll] jatuh ke nilai bawaan baru. Yang
+     * pernah mengubah nilainya dibiarkan. Berjalan sekali.
+     */
+    private fun migrateGlassIos27() {
+        if (prefs.getBoolean(KEY_GLASS_IOS27_MIGRATED, false)) return
+        val edit = prefs.edit().putBoolean(KEY_GLASS_IOS27_MIGRATED, true)
+
+        val oldCustomLight = GlassCustom(
+            blur = 0.66f, saturation = 1f, tint = 1.67f, refraction = 0.99f,
+            refractionWidth = 0.36f, depth = true, rainbow = 0f, rim = 1f,
+            shadow = 1f, quality = 1f,
+        )
+        val oldCustomDark = GlassCustom(
+            blur = 0.66f, saturation = 2.2f, tint = 2.3f, refraction = 0.99f,
+            refractionWidth = 0.36f, depth = true, rainbow = 0f, rim = 0.5f,
+            shadow = 1.1f, quality = 1f,
+        )
+        val oldIndicatorLight = GlassIndicator(
+            restLens = true, restRefraction = 2.5f, restRefractionWidth = 2.13f,
+            liftRefraction = 0.93f, liftRefractionWidth = 0.46f, rainbow = 1f,
+            depth = true, blur = 1f, saturation = 2.16f, brightness = 1f,
+            fill = 1f, rim = 1f, innerShadow = 1f, innerRadius = 1f, shadow = 1f,
+            lift = 0.79f, iconLift = 0.19f, squash = 0.39f,
+        )
+        val oldIndicatorDark = GlassIndicator(
+            restLens = true, restRefraction = 0.56f, restRefractionWidth = 0.33f,
+            liftRefraction = 0.93f, liftRefractionWidth = 0.48f, rainbow = 1.3f,
+            depth = true, blur = 0.43f, saturation = 0.63f, brightness = 1.57f,
+            fill = 0.45f, rim = 0.75f, innerShadow = 2f, innerRadius = 1.01f,
+            shadow = 1.01f, lift = 0.79f, iconLift = 0.19f, squash = 0.39f,
+        )
+        val oldBar = GlassBarLayout(playerArt = 30.4f, playerTitleSize = 12.5f, edgeDepth = 1.7f)
+
+        // Kunci yang belum tersimpan dibaca sebagai default lama, jadi aman dihapus.
+        val c = oldCustomLight
+        val storedCustom = GlassCustom(
+            blur = prefs.getFloat(KEY_GLASS_BLUR, c.blur),
+            saturation = prefs.getFloat(KEY_GLASS_SATURATION, c.saturation),
+            tint = prefs.getFloat(KEY_GLASS_TINT, c.tint),
+            refraction = prefs.getFloat(KEY_GLASS_REFRACTION, c.refraction),
+            refractionWidth = prefs.getFloat(KEY_GLASS_REFRACTION_WIDTH, c.refractionWidth),
+            depth = prefs.getBoolean(KEY_GLASS_DEPTH, c.depth),
+            rainbow = prefs.getFloat(KEY_GLASS_RAINBOW, c.rainbow),
+            rim = prefs.getFloat(KEY_GLASS_RIM, c.rim),
+            shadow = prefs.getFloat(KEY_GLASS_SHADOW, c.shadow),
+            quality = prefs.getFloat(KEY_GLASS_QUALITY, c.quality),
+        ).coerced()
+        val i = oldIndicatorLight
+        val storedIndicator = GlassIndicator(
+            restLens = prefs.getBoolean(KEY_GIND_REST_LENS, i.restLens),
+            restRefraction = prefs.getFloat(KEY_GIND_REST_REFRACTION, i.restRefraction),
+            restRefractionWidth = prefs.getFloat(KEY_GIND_REST_WIDTH, i.restRefractionWidth),
+            liftRefraction = prefs.getFloat(KEY_GIND_LIFT_REFRACTION, i.liftRefraction),
+            liftRefractionWidth = prefs.getFloat(KEY_GIND_LIFT_WIDTH, i.liftRefractionWidth),
+            rainbow = prefs.getFloat(KEY_GIND_RAINBOW, i.rainbow),
+            depth = prefs.getBoolean(KEY_GIND_DEPTH, i.depth),
+            blur = prefs.getFloat(KEY_GIND_BLUR, i.blur),
+            saturation = prefs.getFloat(KEY_GIND_SATURATION, i.saturation),
+            brightness = prefs.getFloat(KEY_GIND_BRIGHTNESS, i.brightness),
+            fill = prefs.getFloat(KEY_GIND_FILL, i.fill),
+            rim = prefs.getFloat(KEY_GIND_RIM, i.rim),
+            innerShadow = prefs.getFloat(KEY_GIND_INNER_SHADOW, i.innerShadow),
+            innerRadius = prefs.getFloat(KEY_GIND_INNER_RADIUS, i.innerRadius),
+            shadow = prefs.getFloat(KEY_GIND_SHADOW, i.shadow),
+            lift = prefs.getFloat(KEY_GIND_LIFT, i.lift),
+            iconLift = prefs.getFloat(KEY_GIND_ICON_LIFT, i.iconLift),
+            squash = prefs.getFloat(KEY_GIND_SQUASH, i.squash),
+        ).coerced()
+        val usesOldGlass =
+            (storedCustom == oldCustomLight.coerced() && storedIndicator == oldIndicatorLight.coerced()) ||
+                (storedCustom == oldCustomDark.coerced() && storedIndicator == oldIndicatorDark.coerced())
+        if (usesOldGlass) {
+            edit.remove(KEY_GLASS_BLUR).remove(KEY_GLASS_SATURATION).remove(KEY_GLASS_TINT)
+                .remove(KEY_GLASS_REFRACTION).remove(KEY_GLASS_REFRACTION_WIDTH)
+                .remove(KEY_GLASS_DEPTH).remove(KEY_GLASS_RAINBOW).remove(KEY_GLASS_RIM)
+                .remove(KEY_GLASS_SHADOW).remove(KEY_GLASS_QUALITY)
+                .remove(KEY_GIND_REST_LENS).remove(KEY_GIND_REST_REFRACTION)
+                .remove(KEY_GIND_REST_WIDTH).remove(KEY_GIND_LIFT_REFRACTION)
+                .remove(KEY_GIND_LIFT_WIDTH).remove(KEY_GIND_RAINBOW).remove(KEY_GIND_DEPTH)
+                .remove(KEY_GIND_BLUR).remove(KEY_GIND_SATURATION).remove(KEY_GIND_BRIGHTNESS)
+                .remove(KEY_GIND_FILL).remove(KEY_GIND_RIM).remove(KEY_GIND_INNER_SHADOW)
+                .remove(KEY_GIND_INNER_RADIUS).remove(KEY_GIND_SHADOW).remove(KEY_GIND_LIFT)
+                .remove(KEY_GIND_ICON_LIFT).remove(KEY_GIND_SQUASH)
+        }
+
+        val storedBar = GlassBarLayout(
+            tabIconSize = prefs.getFloat(KEY_GBAR_TAB_ICON, oldBar.tabIconSize),
+            tabPadding = prefs.getFloat(KEY_GBAR_TAB_PADDING, oldBar.tabPadding),
+            labelGap = prefs.getFloat(KEY_GBAR_LABEL_GAP, oldBar.labelGap),
+            pillInset = prefs.getFloat(KEY_GBAR_PILL_INSET, oldBar.pillInset),
+            playerHeight = prefs.getFloat(KEY_GBAR_PLAYER_HEIGHT, oldBar.playerHeight),
+            playerArt = prefs.getFloat(KEY_GBAR_PLAYER_ART, oldBar.playerArt),
+            playerTitleSize = prefs.getFloat(KEY_GBAR_PLAYER_TITLE, oldBar.playerTitleSize),
+            playerArtistSize = prefs.getFloat(KEY_GBAR_PLAYER_ARTIST, oldBar.playerArtistSize),
+            componentGap = prefs.getFloat(KEY_GBAR_COMPONENT_GAP, oldBar.componentGap),
+            sideMargin = prefs.getFloat(KEY_GBAR_SIDE_MARGIN, oldBar.sideMargin),
+            bottomLift = prefs.getFloat(KEY_GBAR_BOTTOM_LIFT, oldBar.bottomLift),
+            inlineGutter = prefs.getFloat(KEY_GBAR_INLINE_GUTTER, oldBar.inlineGutter),
+            inlineGap = prefs.getFloat(KEY_GBAR_INLINE_GAP, oldBar.inlineGap),
+            inlineLift = prefs.getFloat(KEY_GBAR_INLINE_LIFT, oldBar.inlineLift),
+            edgeDepth = prefs.getFloat(KEY_GBAR_EDGE_DEPTH, oldBar.edgeDepth),
+        ).coerced()
+        if (storedBar == oldBar.coerced()) {
+            edit.remove(KEY_GBAR_TAB_ICON).remove(KEY_GBAR_TAB_PADDING).remove(KEY_GBAR_LABEL_GAP)
+                .remove(KEY_GBAR_PILL_INSET).remove(KEY_GBAR_PLAYER_HEIGHT)
+                .remove(KEY_GBAR_PLAYER_ART).remove(KEY_GBAR_PLAYER_TITLE)
+                .remove(KEY_GBAR_PLAYER_ARTIST).remove(KEY_GBAR_COMPONENT_GAP)
+                .remove(KEY_GBAR_SIDE_MARGIN).remove(KEY_GBAR_BOTTOM_LIFT)
+                .remove(KEY_GBAR_INLINE_GUTTER).remove(KEY_GBAR_INLINE_GAP)
+                .remove(KEY_GBAR_INLINE_LIFT).remove(KEY_GBAR_EDGE_DEPTH)
+        }
+        edit.apply()
     }
 
     private fun readQuality(key: String): AudioQuality {
@@ -4119,6 +4237,7 @@ object AppSettings {
     private const val KEY_GBAR_INLINE_LIFT = "glass_bar_inline_lift"
     private const val KEY_GBAR_EDGE_DEPTH = "glass_bar_edge_depth"
     private const val KEY_GLASS_USER_PRESETS = "glass_user_presets"
+    private const val KEY_GLASS_IOS27_MIGRATED = "glass_ios27_migrated"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LIQUID_FLOW = "liquid_flow_motion"
