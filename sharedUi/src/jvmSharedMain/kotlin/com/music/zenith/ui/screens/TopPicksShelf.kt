@@ -304,6 +304,16 @@ internal fun MadeForYouShelf(
 /** Large centred name, wordmark top-right and the artists on a tinted foot. */
 @Composable
 private fun MadeForYouOverlay(title: String, subtitle: String, modifier: Modifier) {
+    // Kaki kartu pekat bergradasi dari palet mix yang sama dengan artwork-nya.
+    val foot = remember(title) {
+        val palette = mixPalette(title)
+        Brush.horizontalGradient(
+            listOf(
+                lerp(palette[0], Color.Black, 0.20f),
+                lerp(palette[3], Color.Black, 0.20f),
+            ),
+        )
+    }
     Box(modifier) {
         Wordmark(
             logoHeight = 14.dp,
@@ -331,7 +341,7 @@ private fun MadeForYouOverlay(title: String, subtitle: String, modifier: Modifie
                 .fillMaxWidth()
                 // 26% of a 3:4 card.
                 .aspectRatio(2.85f)
-                .background(Color.Black.copy(alpha = 0.30f))
+                .background(foot)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
