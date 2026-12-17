@@ -910,38 +910,110 @@ private fun silkWarp(p: Float): Float {
         0.14f * sin(tau * 5f * p + 4.0f) / (tau * 5f)
 }
 
-/** Replay card cover: private silk mesh when the module is present, else the AGSL fluid shader or mesh gradient. */
+/** Replay card cover: warm orange silk with a soft red fold that drifts slowly. */
 @Composable
 private fun ReplayYearArt(year: Int, modifier: Modifier = Modifier) {
-    val background = LocalMixCoverBackground.current
-    val motion = LocalArtworkMotion.current
-    val seed = remember(year) { mixSeed("Replay $year") }
-    val silk = remember { com.music.zenith.ui.player.appleFlowAvailable() }
-    // Dibaca hanya di blok gambar, jadi tiap frame loop cuma menggambar ulang satu canvas.
-    val silkPhase = if (silk) loopPhase(REPLAY_SILK_PERIOD_MS) else null
-    Box(modifier.background(if (silk) Color(0xFFF98F92) else Color(0xFF0B0510))) {
-        if (silkPhase != null) {
-            Canvas(Modifier.fillMaxSize().blur(10.dp).then(RetainedArt)) {
-                drawReplayMesh(silkWarp(silkPhase.value))
+    // Read only inside the draw block, so each frame just redraws the canvas.
+    val phase = loopPhase(REPLAY_SILK_PERIOD_MS)
+    Box(modifier.background(Color(0xFFFF8A00))) {
+        Canvas(Modifier.fillMaxSize().then(RetainedArt)) {
+            val w = size.width
+            val h = size.height
+            val angle = phase.value * 2f * PI.toFloat()
+            val a = sin(angle)
+            val b = cos(angle)
+
+            // Upper sheet: deep orange into golden yellow.
+            drawRect(
+                Brush.linearGradient(
+                    listOf(Color(0xFFFF8500), Color(0xFFFFA000), Color(0xFFFFB400)),
+                    start = Offset.Zero,
+                    end = Offset(w, h * 0.35f),
+                ),
+            )
+
+            val startY = h * (0.335f + 0.018f * a)
+            val c1 = Offset(w * 0.30f, h * (0.385f + 0.030f * b))
+            val c2 = Offset(w * (0.66f + 0.04f * a), h * (0.345f - 0.030f * a))
+            val endY = h * (0.265f + 0.022f * b)
+            val crease = Path().apply {
+                moveTo(-w * 0.1f, startY)
+                cubicTo(c1.x, c1.y, c2.x, c2.y, w * 1.1f, endY)
             }
-        } else if (background != null) {
-            background(ReplayPalette, motion, seed, Modifier.fillMaxSize())
-        } else {
-            com.music.zenith.ui.player.MeshGradientBackground(
-                palette = remember { com.music.zenith.ui.player.MeshPalette(ReplayPalette.take(4)) },
-                modifier = Modifier.fillMaxSize(),
-                trackKey = "replay-$year",
-                blurRadius = 32.dp,
+            val lower = Path().apply {
+                addPath(crease)
+                lineTo(w * 1.1f, h)
+                lineTo(-w * 0.1f, h)
+                close()
+            }
+
+            // Soft shadow above the fold, built from layered strokes (works without blur).
+            for (i in 8 downTo 1) {
+                drawPath(
+                    crease,
+                    Color(0xFFFF3D00).copy(alpha = 0.07f),
+                    style = Stroke(width = h * 0.014f * i, cap = StrokeCap.Round),
+                )
+            }
+
+            // Lower sheet: red at the fold, melting back into orange.
+            drawPath(
+                lower,
+                Brush.verticalGradient(
+                    0f to Color(0xFFFF2E0A),
+                    0.22f to Color(0xFFFF4A05),
+                    0.60f to Color(0xFFFF6A00),
+                    1f to Color(0xFFFF8F00),
+                    startY = h * 0.27f,
+                    endY = h,
+                ),
+            )
+
+            // Amber light rising from the right edge.
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color(0xE6FFAA00), Color.Transparent),
+                    center = Offset(w * (1.02f + 0.06f * b), h * (0.56f + 0.08f * a)),
+                    radius = w * 0.75f,
+                ),
+            )
+            // Red depth on the left that breathes against it.
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color(0x99FF1E12), Color.Transparent),
+                    center = Offset(w * (0.05f + 0.10f * a), h * (0.55f + 0.06f * b)),
+                    radius = w * 0.70f,
+                ),
+            )
+            // Slow golden sheen on the upper sheet.
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color(0x80FFD21F), Color.Transparent),
+                    center = Offset(w * (0.62f + 0.22f * b), h * (0.08f + 0.05f * a)),
+                    radius = w * 0.65f,
+                ),
+            )
+            // Thin glint riding the fold.
+            drawPath(
+                crease,
+                Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    (0.68f + 0.12f * a) to Color(0x66FFD27A),
+                    1f to Color.Transparent,
+                    startX = 0f,
+                    endX = w,
+                ),
+                style = Stroke(width = h * 0.006f, cap = StrokeCap.Round),
             )
         }
+        // A light shade at the foot keeps the artist names readable.
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = if (silk) 0.04f else 0.25f),
-                        0.5f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = if (silk) 0.30f else 0.45f),
+                        0.60f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.28f),
                     ),
                 ),
         )
