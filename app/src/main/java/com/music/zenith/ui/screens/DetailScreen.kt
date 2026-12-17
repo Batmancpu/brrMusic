@@ -1638,7 +1638,18 @@ private fun ReleaseHeader(
                     },
             )
         }
-        // Mix tanpa baris meta. "Updated ..." tidak ditampilkan karena waktu pembaruan mix belum disimpan.
+        // Mix: baris "Updated ..." menggantikan meta. Daftar diambil utuh dari halaman, bukan hasil sort.
+        val mixSongs = (page.songs as? UiState.Success)?.data.orEmpty()
+        if (mixHero && mixSongs.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = mixUpdatedLabel(page.browseId, mixSongs),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                color = Color.White.copy(alpha = 0.6f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.flightReveal(240, afterFlight = fullBleed).lateReveal(80),
+            )
+        }
         if (!mixHero && (meta.isNotBlank() || albumQualityShown != null)) {
             Spacer(Modifier.height(4.dp))
             Row(
@@ -1688,8 +1699,6 @@ private fun ReleaseHeader(
             MixActions(
                 onPlay = onPlay,
                 onShuffle = onShuffle,
-                saved = library?.saved,
-                onToggleLibrary = { onToggleLibrary?.invoke() },
                 modifier = Modifier
                     .flightReveal(290, afterFlight = fullBleed)
                     .lateReveal(130),
@@ -2748,8 +2757,6 @@ private fun mixCredit(): String {
 private fun MixActions(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
-    saved: Boolean?,
-    onToggleLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -2759,20 +2766,36 @@ private fun MixActions(
     ) {
         MixButton(ZenithIcons.Play, stringResource(R.string.play), onPlay, Modifier.weight(1f))
         MixButton(ZenithIcons.Shuffle, stringResource(R.string.shuffle), onShuffle, Modifier.weight(1f))
-        // Tombol simpan hanya untuk mix yang bisa masuk library.
-        if (saved != null) {
-            CircleIconButton(
-                icon = if (saved) ZenithIcons.Check else ZenithIcons.Plus,
-                contentDescription = stringResource(
-                    if (saved) R.string.remove_from_library else R.string.add_to_library,
-                ),
-                onClick = onToggleLibrary,
-                haptic = if (saved) Haptic.ToggleOff else Haptic.ToggleOn,
-                size = 48.dp,
-                tint = Color.White,
-            )
+    }
+}
+
+/**
+ * "Updated Today / Yesterday / Tuesday". Waktunya dicatat saat aplikasi pertama kali
+ * melihat isi mix berubah (50 lagu pertama, urutan diabaikan).
+ */
+@Composable
+private fun mixUpdatedLabel(browseId: String, songs: List<Song>): String {
+    val context = LocalContext.current
+    val updatedAt = remember(browseId, songs) {
+        val prefs = context.getSharedPreferences("mix_updates", Context.MODE_PRIVATE)
+        val signature = songs.take(50).map { it.videoId }.sorted().hashCode()
+        if (prefs.contains("$browseId:time") && prefs.getInt("$browseId:sig", 0) == signature) {
+            prefs.getLong("$browseId:time", 0L)
+        } else {
+            System.currentTimeMillis().also {
+                prefs.edit().putInt("$browseId:sig", signature).putLong("$browseId:time", it).apply()
+            }
         }
     }
+    val age = System.currentTimeMillis() - updatedAt
+    val day = 24L * 60 * 60 * 1000
+    val label = when {
+        android.text.format.DateUtils.isToday(updatedAt) -> "Today"
+        android.text.format.DateUtils.isToday(updatedAt + day) -> "Yesterday"
+        age < 6 * day -> java.text.SimpleDateFormat("EEEE", Locale.US).format(java.util.Date(updatedAt))
+        else -> java.text.SimpleDateFormat("MMM d", Locale.US).format(java.util.Date(updatedAt))
+    }
+    return "Updated $label"
 }
 
 @Composable

@@ -4804,7 +4804,7 @@ private fun ZenithApp(
                                     (detail.type == BrowseType.ALBUM || detail.type == BrowseType.PLAYLIST) &&
                                     !detail.browseId.startsWith("local:") &&
                                     !detail.browseId.startsWith(SPOTIFY_PAGE_PREFIX)
-                                ActionReveal(visible = !actionsOpen && shareableRelease) {
+                                ActionReveal(visible = !actionsOpen && shareableRelease && detail.mix == null) {
                                     IconButton(
                                         onClick = {
                                             val url = if (detail.type == BrowseType.PLAYLIST) {
@@ -4822,6 +4822,35 @@ private fun ZenithApp(
                                         Icon(
                                             SfIcons.Share,
                                             contentDescription = stringResource(R.string.share),
+                                            tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                                // Halaman mix: + di kiri ••• dalam pil yang sama, melipat halus saat ••• ditekan.
+                                var mixSavedCopy by rememberSaveable(detail.browseId) { mutableStateOf(false) }
+                                val mixSaved = detail.library?.saved ?: mixSavedCopy
+                                ActionReveal(visible = !actionsOpen && detail.mix != null && releaseSongs.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            if (detail.library != null) {
+                                                viewModel.toggleLibrary(detail.browseId)
+                                            } else if (!mixSavedCopy) {
+                                                // Mix tanpa tombol library disimpan sebagai playlist baru.
+                                                mixSavedCopy = true
+                                                viewModel.createPlaylistWithVideoIds(
+                                                    title = detail.title,
+                                                    privacy = com.music.zenith.data.model.PlaylistPrivacy.PRIVATE,
+                                                    videoIds = releaseSongs.map { it.videoId },
+                                                    songs = releaseSongs,
+                                                )
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            if (mixSaved) ZenithIcons.Check else ZenithIcons.Plus,
+                                            contentDescription = stringResource(
+                                                if (mixSaved) R.string.remove_from_library else R.string.add_to_library,
+                                            ),
                                             tint = PageChromeAccent.active ?: MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
