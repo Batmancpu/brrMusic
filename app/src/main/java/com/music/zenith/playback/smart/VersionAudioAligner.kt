@@ -309,6 +309,10 @@ object VersionAudioAligner {
         val numFrames = max(0, (samples.size - winSamples) / hopSamples)
         if (numFrames <= 0) return FloatArray(0)
 
+        if (NativeAligner.available) {
+            NativeAligner.nativeEnvelope(samples, hopSamples, winSamples)?.let { return it }
+        }
+
         val env = FloatArray(numFrames)
         for (i in 0 until numFrames) {
             val start = i * hopSamples
@@ -422,6 +426,10 @@ object VersionAudioAligner {
      * −(n−1)…(m−1), which covers any windowed lag with overlap.
      */
     private fun crossTermsByLag(source: FloatArray, target: FloatArray): DoubleArray {
+        if (NativeAligner.available) {
+            NativeAligner.nativeCrossTerms(source, target)?.let { return it }
+        }
+
         val n = source.size
         val m = target.size
         var fftLen = 1

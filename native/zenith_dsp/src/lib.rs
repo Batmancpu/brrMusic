@@ -3,6 +3,7 @@
 //! Kotlin keeps a fallback implementation: if this library is missing or a
 //! call fails, `EqualizerProcessor` runs its own loop.
 
+mod align;
 mod equalizer;
 
 use equalizer::{Equalizer, SLOTS};
