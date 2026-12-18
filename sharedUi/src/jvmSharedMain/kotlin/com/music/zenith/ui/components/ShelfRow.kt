@@ -2,6 +2,7 @@ package com.music.zenith.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -186,6 +188,8 @@ fun ShelfRow(
     state: LazyListState = rememberLazyListState(),
     /** A swipe moves exactly one card, however hard it is flung. */
     oneAtATime: Boolean = false,
+    /** With [oneAtATime]: where a snapped card sits from the row's edge, hiding the one before it. The first card keeps the content padding. */
+    snapInset: Dp? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val flow = remember(state) { ShelfScrollFlow() }
@@ -203,7 +207,26 @@ fun ShelfRow(
         }
     }
     val fling = if (oneAtATime) {
-        val base = remember(state) { SnapLayoutInfoProvider(state) }
+        val insetPx = with(LocalDensity.current) { snapInset?.roundToPx() }
+        val base = remember(state, insetPx) {
+            SnapLayoutInfoProvider(
+                state,
+                if (insetPx == null) {
+                    SnapPosition.Start
+                } else {
+                    object : SnapPosition {
+                        override fun position(
+                            layoutSize: Int,
+                            itemSize: Int,
+                            beforeContentPadding: Int,
+                            afterContentPadding: Int,
+                            itemIndex: Int,
+                            itemCount: Int,
+                        ): Int = if (itemIndex == 0) beforeContentPadding else insetPx
+                    }
+                },
+            )
+        }
         val single = remember(base) {
             object : SnapLayoutInfoProvider by base {
                 override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float = 0f
