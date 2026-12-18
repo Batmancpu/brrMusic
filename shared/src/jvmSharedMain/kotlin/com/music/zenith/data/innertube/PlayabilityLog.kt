@@ -31,8 +31,21 @@ internal object PlayabilityLog {
                     ?.let { body -> Buffer().also(body::writeTo).readUtf8() }
                     .orEmpty()
                 val client = CLIENT_NAME.find(sent)?.groupValues?.get(1) ?: "?"
-                val head = response.peekBody(300).string().replace(Regex("\\s+"), " ")
-                TrackLog.w(TAG, "player $client: HTTP ${response.code} from ${request.url.host} — $head")
+                // The error body arrives gzipped, which is why it read as noise.
+                val raw = response.peekBody(4096).bytes()
+                val head = if (raw.size > 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+                    runCatching {
+                        val buf = ByteArray(600)
+                        val n = java.util.zip.GZIPInputStream(raw.inputStream()).read(buf)
+                        if (n > 0) String(buf, 0, n, Charsets.UTF_8) else ""
+                    }.getOrDefault("")
+                } else {
+                    String(raw, 0, minOf(raw.size, 600), Charsets.UTF_8)
+                }.replace(Regex("\\s+"), " ")
+                TrackLog.w(
+                    TAG,
+                    "player $client: HTTP ${response.code} from ${request.url.host} — $head | sent: ${sent.take(700)}",
+                )
             }
         }
         if (request.url.encodedPath.endsWith("/player") && response.isSuccessful) {
