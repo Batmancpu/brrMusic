@@ -3405,6 +3405,7 @@ fun NowPlayingScreen(
                         else -> PlayerPane.Main
                     },
                     fullBleed = landscapeFullBleed,
+                    showHandle = !hideStatusBar,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
@@ -3615,8 +3616,6 @@ fun NowPlayingScreen(
                             } else {
                                 lyricsLoadingText
                             },
-                            status = lyricsTranslation.status,
-                            onStatusClick = { showLyricsProviders = true },
                             picking = lyricPicker.picking,
                             pickBar = {
                                 LyricsPickBar(
@@ -3677,6 +3676,9 @@ fun NowPlayingScreen(
                                     looking = !lyricsUnavailable,
                                     isPlaying = isPlaying && position.advancing,
                                     onSeekToLine = seekToLyric,
+                                    providerFooter = lyricsTranslation.status
+                                        .takeIf { it.isNotBlank() && !lyrics.isNullOrEmpty() },
+                                    onProviderFooterClick = { showLyricsProviders = true },
                                     controlsOpen = true,
                                     onRevealControls = {},
                                     onHideControls = {},
