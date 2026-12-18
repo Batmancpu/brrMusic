@@ -2281,7 +2281,7 @@ fun SettingsScreen(
                     listOf(
                         Triple("Ko-fi", Color(0xFFFF5E5B), "https://ko-fi.com/zeuxxi"),
                         Triple("SociaBuzz", Color(0xFF5BB32C), "https://sociabuzz.com/zeuxxi/tribe"),
-                        Triple("Saweria", Color(0xFFF59E0B), "https://saweria.co/Zeuxxi"),
+                        Triple("PayPal", Color(0xFF0070BA), "https://paypal.me/zeuxxi"),
                     ).forEach { (label, dot, url) ->
                         Row(
                             modifier = Modifier

@@ -165,11 +165,11 @@ Join the discussion, share feedback or ask for help on [r/ZenithMusic](https://w
 <p align="center">
   <a href="https://ko-fi.com/zeuxxi"><img src="https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&amp;logo=kofi&amp;logoColor=white" alt="Support on Ko-fi" /></a>
   <a href="https://sociabuzz.com/zeuxxi/tribe"><img src="https://img.shields.io/badge/SociaBuzz-263238?style=for-the-badge&amp;logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAYAgMAAACHJTXlAAAADFBMVEUAAAB8yEItoOb///9hFo4NAAAAAXRSTlMAQObYZgAAAG5JREFUeNoFwaENwlAABcDjtSRITBWmmioMugrNCCzALoyAJEyAZJQKHKaGpCTNhzvUhDWhJ5YIM3EcbyqdXZeFQVs1m7Mq4iT9oxwS7bcWXsRwmdXPffMp0XjK6HedMisGmtzFe1WEdhIMsCUU/qvsHKceSZ1CAAAAAElFTkSuQmCC" alt="Support on SociaBuzz" /></a>
-  <a href="https://saweria.co/Zeuxxi"><img src="https://img.shields.io/badge/Saweria-FAA43A?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Support on Saweria" /></a>
+  <a href="https://paypal.me/zeuxxi"><img src="https://img.shields.io/badge/PayPal-0070BA?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="Support on PayPal" /></a>
 </p>
 
 <p align="center">
-  <sub>🇮🇩 Saweria supports QRIS and local e-wallets · 🌍 Ko-fi, SociaBuzz and PayPal for international supporters</sub>
+  <sub>🌍 Ko-fi, SociaBuzz and PayPal for supporters worldwide</sub>
 </p>
 
 <details>
