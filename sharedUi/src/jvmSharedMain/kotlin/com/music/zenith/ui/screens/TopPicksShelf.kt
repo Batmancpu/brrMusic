@@ -277,24 +277,38 @@ internal fun MadeForYouShelf(
         picks.filter { it.inMadeRow() }.sortedBy { MADE_ROW_TITLES.indexOf(it.title) }
     }
     val rowState = rememberShelfListState("made-for-you")
+    // The card the row is resting on; only it plays its clip, and only at rest.
+    val everyCard = remember(cards) { cards.indices.associateWith { true } }
+    var owner by remember(cards) { mutableIntStateOf(-1) }
+    LaunchedEffect(rowState, everyCard) {
+        snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, everyCard) }
+            .collect { (scrolling, next) -> if (!scrolling) owner = next }
+    }
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader("Playlists Made for You")
         BoxWithConstraints {
             val cardWidth = minOf(maxWidth * 0.68f, 300.dp)
-            ShelfRow(
-                contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                state = rowState,
-            ) {
-                itemsIndexed(cards, key = { _, pick -> pick.title }) { index, pick ->
-                    TopPickCard(
-                        pick = pick,
-                        listenerName = listenerName,
-                        onClick = onClick,
-                        onLongPress = null,
-                        modifier = Modifier.shelfStagger(index).width(cardWidth),
-                        madeRow = true,
-                    )
+            PausedWhileScrolling(rowState) {
+                ShelfRow(
+                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    state = rowState,
+                    oneAtATime = true,
+                ) {
+                    itemsIndexed(cards, key = { _, pick -> pick.title }) { index, pick ->
+                        CompositionLocalProvider(
+                            LocalArtworkMotion provides (LocalArtworkMotion.current && index == owner),
+                        ) {
+                            TopPickCard(
+                                pick = pick,
+                                listenerName = listenerName,
+                                onClick = onClick,
+                                onLongPress = null,
+                                modifier = Modifier.shelfStagger(index).width(cardWidth),
+                                madeRow = true,
+                            )
+                        }
+                    }
                 }
             }
         }

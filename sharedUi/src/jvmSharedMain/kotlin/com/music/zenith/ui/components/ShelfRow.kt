@@ -1,6 +1,7 @@
 package com.music.zenith.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -183,6 +184,8 @@ fun ShelfRow(
     horizontalArrangement: Arrangement.Horizontal,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
+    /** A swipe moves exactly one card, however hard it is flung. */
+    oneAtATime: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val flow = remember(state) { ShelfScrollFlow() }
@@ -199,6 +202,17 @@ fun ShelfRow(
             if (!scrolling) flow.forward = false
         }
     }
+    val fling = if (oneAtATime) {
+        val base = remember(state) { SnapLayoutInfoProvider(state) }
+        val single = remember(base) {
+            object : SnapLayoutInfoProvider by base {
+                override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float = 0f
+            }
+        }
+        rememberSnapFlingBehavior(single)
+    } else {
+        rememberSnapFlingBehavior(lazyListState = state)
+    }
     LocalShelfRowChrome.current.Wrap(state) {
         CompositionLocalProvider(LocalShelfScrollFlow provides flow) {
             LazyRow(
@@ -206,7 +220,7 @@ fun ShelfRow(
                 state = state,
                 contentPadding = contentPadding,
                 horizontalArrangement = horizontalArrangement,
-                flingBehavior = rememberSnapFlingBehavior(lazyListState = state),
+                flingBehavior = fling,
                 content = content,
             )
         }
