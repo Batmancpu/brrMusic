@@ -267,6 +267,19 @@ private object MadeRowGuest {
     }
 }
 
+/** Diundi sekali per proses: kadang urutan kartu diacak, tapi tidak berubah saat digulir atau dikunjungi lagi. */
+private object MadeRowOrder {
+    private const val CHANCE = 0.3f
+    private val shuffled = kotlin.random.Random.nextFloat() < CHANCE
+    private val seed = kotlin.random.Random.nextInt()
+
+    fun apply(cards: List<TopPick>): List<TopPick> {
+        if (!shuffled || cards.size < 2) return cards
+        val mixed = cards.shuffled(kotlin.random.Random(seed))
+        return if (mixed == cards) cards.reversed() else mixed
+    }
+}
+
 @Composable
 internal fun MadeForYouShelf(
     picks: List<TopPick>,
@@ -274,7 +287,9 @@ internal fun MadeForYouShelf(
     onClick: (TopPick, String) -> Unit,
 ) {
     val cards = remember(picks) {
-        picks.filter { it.inMadeRow() }.sortedBy { MADE_ROW_TITLES.indexOf(it.title) }
+        MadeRowOrder.apply(
+            picks.filter { it.inMadeRow() }.sortedBy { MADE_ROW_TITLES.indexOf(it.title) },
+        )
     }
     val rowState = rememberShelfListState("made-for-you")
     // The card the row is resting on; only it plays its clip, and only at rest.
