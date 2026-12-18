@@ -48,7 +48,8 @@ object AndroidStreamHooks {
         }
         StreamResolver.maxKbps = { AppSettings.effectiveAudioQuality.maxKbps }
         StreamResolver.premiumAudio = { AppSettings.youtubePremiumAudio.value }
-        InnerTubeXResolver.debugLogging = BuildConfig.DEBUG
+        // Temporary: shows which client profile and token each player ask used.
+        InnerTubeXResolver.debugLogging = true
     }
 
     /** What `InnerTubeXResolver.init(context)` did when it lived in the app. */
