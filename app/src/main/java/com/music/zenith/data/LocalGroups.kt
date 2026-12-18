@@ -161,8 +161,8 @@ object LocalGroups {
     }
 
     /**
-     * The Artists tab, by name. No cover of their own: a track's sleeve is not
-     * a picture of whoever made it, so the page opens on a placeholder.
+     * The Artists tab, by name. No photo of their own, so the cover borrows the
+     * sleeve of their first track rather than leaving the page on a placeholder.
      */
     fun artistsOf(folderId: String, songs: List<Song>): List<LocalGroup> =
         songs
@@ -219,14 +219,17 @@ object LocalGroups {
         songs = songs.sortedForAlbum(),
     )
 
-    private fun artist(folderId: String, name: String, songs: List<Song>) = LocalGroup(
-        browseId = artistPageId(folderId, name),
-        title = name,
-        subtitle = "",
-        thumbnailUrl = null,
-        type = BrowseType.OTHER,
-        songs = songs.sortedForArtist(),
-    )
+    private fun artist(folderId: String, name: String, songs: List<Song>): LocalGroup {
+        val ordered = songs.sortedForArtist()
+        return LocalGroup(
+            browseId = artistPageId(folderId, name),
+            title = name,
+            subtitle = "",
+            thumbnailUrl = ordered.firstNotNullOfOrNull { it.thumbnailUrl },
+            type = BrowseType.OTHER,
+            songs = ordered,
+        )
+    }
 
     private fun folder(folderId: String, path: String, songs: List<Song>) = LocalGroup(
         browseId = directoryPageId(folderId, path),
