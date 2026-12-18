@@ -4,6 +4,7 @@ import com.music.zenith.data.MonotonicClock
 import com.music.zenith.data.TrackLog
 import com.music.zenith.data.Http
 import com.music.zenith.data.NerdStats
+import com.music.zenith.data.YouTubeAddressFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -525,41 +526,65 @@ object StreamResolver {
         val named = mutableSetOf<String>()
         // visionOS is anonymous, so a user's own uploads are no use asking it for.
         fun visionOsDue() = !uploaded && VISIONOS !in named && skip.none(::isVisionOs)
-        var attempt = 0
-        while (attempt < INNERTUBEX_ATTEMPTS) {
-            // The first ask races a second one if it is slow, so a stuck client
-            // no longer holds the track for its whole timeout.
-            val probed = when {
-                attempt == 0 && !uploaded -> hedgedAsk(videoId, maxKbps, skip, requireM4a, named)
-                attempt >= 1 && visionOsDue() -> {
-                    named += VISIONOS
-                    TrackLog.d(TAG, "$videoId: asking visionOS by name")
-                    askAndProbe(videoId, maxKbps, skip, requireM4a, uploaded = false, client = VISIONOS)
+        // The network a trial of IPv4 is running on, while the link it asked for is out.
+        var ipv4Trial: String? = null
+        // The client the trial asks again: visionOS by name, otherwise InnerTubeX's choice.
+        var trialClient: String? = null
+        try {
+            var attempt = 0
+            while (attempt < INNERTUBEX_ATTEMPTS) {
+                // The first ask races a second one if it is slow, so a stuck client
+                // no longer holds the track for its whole timeout.
+                val probed = when {
+                    attempt == 0 && ipv4Trial == null && !uploaded ->
+                        hedgedAsk(videoId, maxKbps, skip, requireM4a, named)
+                    attempt >= 1 && ipv4Trial == null && visionOsDue() -> {
+                        named += VISIONOS
+                        TrackLog.d(TAG, "$videoId: asking visionOS by name")
+                        askAndProbe(videoId, maxKbps, skip, requireM4a, uploaded = false, client = VISIONOS)
+                    }
+                    else -> askAndProbe(videoId, maxKbps, skip, requireM4a, uploaded, client = trialClient)
+                } ?: break
+                val found = probed.found
+                val verdict = probed.verdict
+                // The hedge's other ask failed too: its client is skipped as well.
+                skip += probed.alsoFailed
+                val trialEnded = ipv4Trial != null
+                ipv4Trial?.let { YouTubeAddressFamily.endTrial(it, played = verdict == Probe.OK) }
+                ipv4Trial = null
+                trialClient = null
+                if (verdict == Probe.OK) {
+                    TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
+                    return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
                 }
-                else -> askAndProbe(videoId, maxKbps, skip, requireM4a, uploaded)
-            } ?: break
-            val found = probed.found
-            val verdict = probed.verdict
-            // The hedge's other ask failed too: its client is skipped as well.
-            skip += probed.alsoFailed
-            if (verdict == Probe.OK) {
-                TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
-                return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
-            }
-            TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an unusable URL for $videoId: $verdict")
+                TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an unusable URL for $videoId: $verdict")
 
-            if (playRefusedUpload && uploaded && verdict == Probe.REFUSED) {
-                TrackLog.w(TAG, "playing $videoId's upload stream despite the probe: it is the only copy")
-                return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
-            }
-            skip += found.profileId
+                // The player request and the probe may have left by different
+                // address families, which googlevideo refuses whatever the
+                // client. One more ask of the same client with YouTube on IPv4
+                // tells the two apart, and costs none of the clients' attempts.
+                if (verdict == Probe.REFUSED && !trialEnded) {
+                    ipv4Trial = YouTubeAddressFamily.beginTrial()
+                    trialClient = VISIONOS.takeIf { isVisionOs(found.profileId) }
+                    if (ipv4Trial != null) continue
+                }
 
-            if (escalateToUpload && attempt == 0 && !uploaded &&
-                verdict == Probe.REFUSED && !Innertube.cookie.isNullOrBlank()
-            ) {
-                askAsUpload(videoId, maxKbps, requireM4a)?.let { return it }
+                if (playRefusedUpload && uploaded && verdict == Probe.REFUSED) {
+                    TrackLog.w(TAG, "playing $videoId's upload stream despite the probe: it is the only copy")
+                    return Stream(found.url, found.kbps, found.mimeType, found.loudnessDb)
+                }
+                skip += found.profileId
+
+                if (escalateToUpload && attempt == 0 && !uploaded &&
+                    verdict == Probe.REFUSED && !Innertube.cookie.isNullOrBlank()
+                ) {
+                    askAsUpload(videoId, maxKbps, requireM4a)?.let { return it }
+                }
+                attempt++
             }
-            attempt++
+        } finally {
+            // A trial whose link never got as far as the probe proved nothing.
+            ipv4Trial?.let { YouTubeAddressFamily.endTrial(it, played = false) }
         }
         // InnerTubeX found nothing at all, before visionOS had its turn.
         if (visionOsDue()) {

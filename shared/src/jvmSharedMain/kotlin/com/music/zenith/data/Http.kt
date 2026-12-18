@@ -10,6 +10,7 @@ import okio.ForwardingSource
 import okio.Source
 import okio.buffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -179,14 +180,51 @@ object Http {
             e is java.net.UnknownHostException ||
             (e is java.net.SocketTimeoutException && e.message.orEmpty().contains("connect"))
 
+    private val YOUTUBE_DOMAINS = listOf(
+        "googlevideo.com",
+        "youtube.com",
+        "youtubei.googleapis.com",
+        "youtube-nocookie.com",
+    )
+
+    /**
+     * YouTube's hosts resolved to IPv4 only, so the `player` request and the
+     * media fetch leave by the same address family. A host with no IPv4 address
+     * keeps all of its own. Everything else resolves as the system does.
+     */
+    private val youTubeDns = okhttp3.Dns { host ->
+        val all = okhttp3.Dns.SYSTEM.lookup(host)
+        val h = host.lowercase()
+        if (YOUTUBE_DOMAINS.any { h == it || h.endsWith(".$it") }) {
+            all.filter { it is java.net.Inet4Address }.ifEmpty { all }
+        } else {
+            all
+        }
+    }
+
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .dns(youTubeDns)
+        // YouTube on IPv4 only, on networks where the families split its link
+        // from its media; everything else resolves as the system does.
+        .dns(YouTubeAddressFamily.dns)
+        .addInterceptor(YouTubeAddressFamily.connectGuard)
         .addInterceptor(webDavInterceptor)
         .addInterceptor(mediaHostInterceptor)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
+
+    /** Closing an idle TLS socket can perform network I/O, so never do it on the caller's thread. */
+    private val connectionEvictor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "zenith-connection-evictor").apply { isDaemon = true }
+    }
+
+    /** Drops pooled connections, so the next request opens one over the address family now in force. */
+    fun evictConnections() {
+        connectionEvictor.execute { client.connectionPool.evictAll() }
+    }
 }
