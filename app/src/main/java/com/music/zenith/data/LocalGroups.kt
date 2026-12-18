@@ -101,7 +101,7 @@ object LocalGroups {
         return when (group.kind) {
             ALBUM -> folderSongs.filter { it.albumName == group.name }.sortedForAlbum()
             FOLDER -> folderSongs.filter { it.directory() == group.name }.sortedByTitle()
-            else -> folderSongs.filter { it.hasArtist(group.name) }.sortedByTitle()
+            else -> folderSongs.filter { it.hasArtist(group.name) }.sortedForArtist()
         }
     }
 
@@ -225,7 +225,7 @@ object LocalGroups {
         subtitle = "",
         thumbnailUrl = null,
         type = BrowseType.OTHER,
-        songs = songs.sortedByTitle(),
+        songs = songs.sortedForArtist(),
     )
 
     private fun folder(folderId: String, path: String, songs: List<Song>) = LocalGroup(
@@ -303,6 +303,18 @@ fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order
 
 private fun List<Song>.sortedByTitle(): List<Song> =
     sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+
+/**
+ * One artist's songs album by album: albums by name, each in its own track
+ * order, with rows that name no album after every named one.
+ */
+private fun List<Song>.sortedForArtist(): List<Song> =
+    sortedWith(
+        compareBy<Song> { it.albumName.isNullOrBlank() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumName?.trim().orEmpty() }
+            .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
+    )
 
 /**
  * Release order for one tag-derived album: by the file's own track number,

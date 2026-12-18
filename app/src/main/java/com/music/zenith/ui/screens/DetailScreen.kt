@@ -1079,6 +1079,10 @@ fun DetailScreen(
                     // numbers those rows instead, and so does this.
                     val numbered = page.type == BrowseType.ALBUM
                     val isCurrentRow = playingRowMatcher(matches.map { it.value }, currentSong)
+                    // A device artist page lists its songs album by album; any
+                    // other sort would scatter the albums, so it drops the headings.
+                    val groupByAlbum = folder == null && songSort == SongSort.DEFAULT &&
+                        LocalGroups.isArtist(page.browseId)
                     if (mixPage.isMix && state.data.isNotEmpty()) {
                         item(key = "mix-toolbar") {
                             MixToolbar(state = mixPage, palette = palette, onAddSongs = onAddSongs)
@@ -1104,6 +1108,16 @@ fun DetailScreen(
                         ) {
                         val song = entry.value
                         val isCurrent = isCurrentRow(song)
+                        if (groupByAlbum) {
+                            val album = song.albumName?.trim().orEmpty()
+                            val previous = matches.getOrNull(position - 1)?.value?.albumName?.trim().orEmpty()
+                            if (position == 0 || album != previous) {
+                                AlbumGroupHeader(
+                                    title = album.ifEmpty { stringResource(R.string.local_artist_other_songs) },
+                                    palette = palette,
+                                )
+                            }
+                        }
                         SongRow(
                             song = if (numbered) {
                                 song
@@ -3399,6 +3413,24 @@ private fun AboutSection(
         }
         footer?.invoke()
     }
+}
+
+@Composable
+private fun AlbumGroupHeader(
+    title: String,
+    palette: ArtworkPalette,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        color = palette.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 6.dp),
+    )
 }
 
 @Composable
