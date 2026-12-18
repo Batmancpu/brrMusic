@@ -7701,12 +7701,12 @@ private fun FrostedMenuPanel(
     if (scheme.background.luminance() >= 0.5f) {
         MaterialTheme(
             colorScheme = scheme.copy(
-                background = Color.Black,
-                onBackground = Color.White,
-                surface = Color(0xFF1C1C1E),
-                onSurface = Color.White,
-                surfaceVariant = Color(0xFF2C2C2E),
-                onSurfaceVariant = Color.White.copy(alpha = 0.70f),
+                background = Color.White,
+                onBackground = Color.Black,
+                surface = Color(0xFFF6F6F7),
+                onSurface = Color.Black,
+                surfaceVariant = Color(0xFFE5E5EA),
+                onSurfaceVariant = Color.Black.copy(alpha = 0.55f),
             ),
         ) {
             FrostedMenuPanelBody(

@@ -125,17 +125,8 @@ fun AccountProfileSelector(
     val surface = MaterialTheme.colorScheme.surface
     val scrim = MaterialTheme.colorScheme.scrim
     val dark = surface.luminance() < 0.5f
-    // Same material as the song menu: gray frost with the glass rim, text always light.
-    val menuScheme = MaterialTheme.colorScheme.let {
-        if (dark) it else it.copy(
-            background = Color.Black,
-            onBackground = Color.White,
-            surface = Color(0xFF1C1C1E),
-            onSurface = Color.White,
-            surfaceVariant = Color(0xFF2C2C2E),
-            onSurfaceVariant = Color.White.copy(alpha = 0.70f),
-        )
-    }
+    // Same material as the song menu: gray frost with the glass rim, text follows the theme.
+    val menuScheme = MaterialTheme.colorScheme
 
     // pop: the card's scale, which may overshoot — that is the bounce.
     // fade: its alpha and the scrim's. reveal: the avatars' own, a beat behind.

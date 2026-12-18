@@ -115,8 +115,8 @@ private val LightMenu = IosMenuColors(
     dark = false,
     fill = Color(0xFFF6F6F7),
     rim = Color.Black.copy(alpha = 0.06f),
-    label = Color(0xFF1A1A1A),
-    secondaryLabel = Color(0xFF1A1A1A).copy(alpha = 0.55f),
+    label = Color.Black,
+    secondaryLabel = Color.Black.copy(alpha = 0.55f),
     separator = Color.Black.copy(alpha = 0.09f),
     pressed = Color.Black.copy(alpha = 0.07f),
 )
@@ -179,7 +179,7 @@ fun Modifier.iosMenuPanel(
     val hazeFrost = blurs && !backdropFrost && hazeState != null
     // Tint netral: pelat abu terang semi-transparan di atas frost yang saturasinya
     // diturunkan. Tanpa frost (blur dikurangi / still belum ada) slab tetap charcoal.
-    val grayTint = neutralTint && colors.dark && fillOverride == null && (backdropFrost || hazeFrost)
+    val grayTint = neutralTint && fillOverride == null && (backdropFrost || hazeFrost)
     val frostFill = if (grayTint) {
         if (darkNeutral) NeutralDarkGlassFill else NeutralGlassFill
     } else {
@@ -512,18 +512,17 @@ fun <T : Any> IosMenuPopover(
     content: @Composable (T) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    // Tint netral ala Apple Music selalu bergaya gelap (teks putih, kaca abu-abu), juga saat
-    // tema aplikasi terang: isi menu memakai skema warna gelap selama panel terbuka.
-    // Catatan: dialog yang dibuka dari menu ini (mis. Song Info) ikut skema gelap itu.
+    // Tint netral ala Apple Music: kaca abu-abu, dan saat tema aplikasi terang
+    // teks serta ikon menu berwarna hitam.
     if (neutralTint && scheme.background.luminance() >= 0.5f) {
         MaterialTheme(
             colorScheme = scheme.copy(
-                background = Color.Black,
-                onBackground = Color.White,
-                surface = Color(0xFF1C1C1E),
-                onSurface = Color.White,
-                surfaceVariant = Color(0xFF2C2C2E),
-                onSurfaceVariant = Color.White.copy(alpha = 0.70f),
+                background = Color.White,
+                onBackground = Color.Black,
+                surface = Color(0xFFF6F6F7),
+                onSurface = Color.Black,
+                surfaceVariant = Color(0xFFE5E5EA),
+                onSurfaceVariant = Color.Black.copy(alpha = 0.55f),
             ),
         ) {
             IosMenuPopoverImpl(
