@@ -107,7 +107,7 @@ internal object PlayabilityLog {
             val current = VISITOR_DATA_FIELD.find(json)?.groupValues?.get(1)
             if (current == null || current == anonymous) return@runCatching request
             TrackLog.d(TAG, "player VISIONOS: session visitor id swapped for the anonymous one")
-            val patched = json.replaceFirst(VISITOR_DATA_FIELD) { "\"visitorData\":\"$anonymous\"" }
+            val patched = VISITOR_DATA_FIELD.replace(json) { "\"visitorData\":\"$anonymous\"" }
             val builder = request.newBuilder()
             if (request.header("X-Goog-Visitor-Id") != null) builder.header("X-Goog-Visitor-Id", anonymous)
             builder.post(patched.toRequestBody(body.contentType())).build()
