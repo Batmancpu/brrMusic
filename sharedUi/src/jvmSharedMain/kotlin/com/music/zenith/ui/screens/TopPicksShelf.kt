@@ -309,7 +309,7 @@ internal fun MadeForYouShelf(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     state = rowState,
                     oneAtATime = true,
-                    snapInset = 10.dp,
+                    snapInset = 8.dp,
                 ) {
                     itemsIndexed(cards, key = { _, pick -> pick.title }) { index, pick ->
                         CompositionLocalProvider(

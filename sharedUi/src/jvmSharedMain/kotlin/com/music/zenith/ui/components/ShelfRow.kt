@@ -222,7 +222,7 @@ fun ShelfRow(
                             afterContentPadding: Int,
                             itemIndex: Int,
                             itemCount: Int,
-                        ): Int = if (itemIndex == 0) beforeContentPadding else insetPx
+                        ): Int = if (itemIndex == 0) 0 else insetPx - beforeContentPadding
                     }
                 },
             )
