@@ -2,6 +2,8 @@ package com.music.zenith.data.innertube
 
 import com.music.zenith.data.TrackLog
 import okhttp3.Interceptor
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.Buffer
 
 /**
@@ -21,7 +23,7 @@ import okio.Buffer
 internal object PlayabilityLog {
 
     val interceptor = Interceptor { chain ->
-        val request = chain.request()
+        val request = anonymiseVisionOs(chain.request())
         val response = chain.proceed(request)
         // A player call YouTube answered with an HTTP error: InnerTubeX only
         // reports "InnerTubeHttpException", so the status and body head go here.
@@ -44,7 +46,8 @@ internal object PlayabilityLog {
                 }.replace(Regex("\\s+"), " ")
                 TrackLog.w(
                     TAG,
-                    "player $client: HTTP ${response.code} from ${request.url.host} — $head | sent: ${sent.take(700)}",
+                    "player $client: HTTP ${response.code} from ${request.url.host} — $head | sent: " +
+                        sent.replace(VISITOR_DATA_FIELD) { "\"visitorData\":\"…\"" }.take(1600),
                 )
             }
         }
@@ -85,6 +88,31 @@ internal object PlayabilityLog {
     private const val TAG = "Playability"
     private const val PEEK_BYTES = 64L * 1024
     private const val MAX_REQUEST_BYTES = 64L * 1024
+
+    private val VISITOR_DATA_FIELD = Regex(""""visitorData"\s*:\s*"([^"]*)"""")
+
+    /**
+     * visionOS is an anonymous client: it sends no cookie, so a visitor id bound
+     * to the signed-in session is a mismatch YouTube refuses with 400
+     * FAILED_PRECONDITION. Its player requests carry the anonymous id instead.
+     */
+    private fun anonymiseVisionOs(request: Request): Request {
+        val anonymous = Innertube.anonymousVisitorId ?: return request
+        if (!request.url.encodedPath.endsWith("/player")) return request
+        val body = request.body?.takeIf { !it.isOneShot() && it.contentLength() in 0..MAX_REQUEST_BYTES }
+            ?: return request
+        return runCatching {
+            val json = Buffer().also(body::writeTo).readUtf8()
+            if (CLIENT_NAME.find(json)?.groupValues?.get(1) != "VISIONOS") return@runCatching request
+            val current = VISITOR_DATA_FIELD.find(json)?.groupValues?.get(1)
+            if (current == null || current == anonymous) return@runCatching request
+            TrackLog.d(TAG, "player VISIONOS: session visitor id swapped for the anonymous one")
+            val patched = json.replaceFirst(VISITOR_DATA_FIELD) { "\"visitorData\":\"$anonymous\"" }
+            val builder = request.newBuilder()
+            if (request.header("X-Goog-Visitor-Id") != null) builder.header("X-Goog-Visitor-Id", anonymous)
+            builder.post(patched.toRequestBody(body.contentType())).build()
+        }.getOrDefault(request)
+    }
 
     private val STATUS =
         Regex(""""playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"([A-Z_]+)"(?:\s*,\s*"reason"\s*:\s*"((?:[^"\\]|\\.)*)")?""")
