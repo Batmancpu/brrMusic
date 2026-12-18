@@ -23,6 +23,18 @@ internal object PlayabilityLog {
     val interceptor = Interceptor { chain ->
         val request = chain.request()
         val response = chain.proceed(request)
+        // A player call YouTube answered with an HTTP error: InnerTubeX only
+        // reports "InnerTubeHttpException", so the status and body head go here.
+        if (request.url.encodedPath.endsWith("/player") && !response.isSuccessful) {
+            runCatching {
+                val sent = request.body?.takeIf { !it.isOneShot() && it.contentLength() in 0..MAX_REQUEST_BYTES }
+                    ?.let { body -> Buffer().also(body::writeTo).readUtf8() }
+                    .orEmpty()
+                val client = CLIENT_NAME.find(sent)?.groupValues?.get(1) ?: "?"
+                val head = response.peekBody(300).string().replace(Regex("\\s+"), " ")
+                TrackLog.w(TAG, "player $client: HTTP ${response.code} from ${request.url.host} — $head")
+            }
+        }
         if (request.url.encodedPath.endsWith("/player") && response.isSuccessful) {
             runCatching {
                 val sent = request.body?.takeIf { !it.isOneShot() && it.contentLength() in 0..MAX_REQUEST_BYTES }
