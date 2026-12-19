@@ -369,6 +369,108 @@ object AlbumCustomizer {
             file.absolutePath
         }.getOrNull()
     }
+
+    private const val DESIGN_FORMAT = "zenith-album-design"
+    private const val DESIGN_VERSION = 1
+    private const val DESIGN_JSON = "design.json"
+    private const val DESIGN_LOGO = "logo.png"
+    private const val DESIGN_MAX_JSON = 64 * 1024
+    private const val DESIGN_MAX_LOGO = 8 * 1024 * 1024
+    private const val DESIGN_MAX_PIXELS = 64_000_000L
+
+    /** Writes [d] (logo, icon colour, page colour and logo placement) to [uri] as one shareable zip. */
+    internal suspend fun exportDesign(context: Context, uri: Uri, d: AlbumCustom): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val logoFile = d.logo?.let { File(it) }?.takeIf { it.isFile }
+                val json = JSONObject()
+                    .put("format", DESIGN_FORMAT)
+                    .put("version", DESIGN_VERSION)
+                    .put("hasLogo", logoFile != null)
+                    .put("removeBg", d.removeBg)
+                    .put("strength", d.strength.toDouble())
+                    .put("scale", d.scale.toDouble())
+                    .put("x", d.x.toDouble())
+                    .put("y", d.y.toDouble())
+                d.iconColor?.let { json.put("icon", it) }
+                d.pageColor?.let { json.put("page", it) }
+                val out = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry(DESIGN_JSON))
+                    zip.write(json.toString().toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                    logoFile?.let { f ->
+                        zip.putNextEntry(java.util.zip.ZipEntry(DESIGN_LOGO))
+                        f.inputStream().use { input -> input.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+                true
+            }.getOrDefault(false)
+        }
+
+    /** Reads a design file made by [exportDesign]; null when it is not one or is damaged. */
+    internal suspend fun importDesign(context: Context, uri: Uri): AlbumCustom? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                var json: JSONObject? = null
+                var logoBytes: ByteArray? = null
+                val input = context.contentResolver.openInputStream(uri) ?: return@runCatching null
+                java.util.zip.ZipInputStream(input.buffered()).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        when (entry.name) {
+                            DESIGN_JSON -> json = JSONObject(String(readCapped(zip, DESIGN_MAX_JSON), Charsets.UTF_8))
+                            DESIGN_LOGO -> logoBytes = readCapped(zip, DESIGN_MAX_LOGO)
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                val o = json ?: return@runCatching null
+                if (o.optString("format") != DESIGN_FORMAT || o.optInt("version", 0) > DESIGN_VERSION) {
+                    return@runCatching null
+                }
+                val bytes = logoBytes
+                val logoPath = if (o.optBoolean("hasLogo") && bytes != null) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                    if (bounds.outWidth.toLong() * bounds.outHeight > DESIGN_MAX_PIXELS) return@runCatching null
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1200) sample *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        ?: return@runCatching null
+                    val file = File(dir(context), "${UUID.randomUUID()}.png")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    file.absolutePath
+                } else {
+                    null
+                }
+                AlbumCustom(
+                    logo = logoPath,
+                    removeBg = o.optBoolean("removeBg", true),
+                    strength = o.optDouble("strength", 0.25).toFloat().coerceIn(0f, 1f),
+                    scale = o.optDouble("scale", 1.0).toFloat().coerceIn(0.3f, 4f),
+                    x = o.optDouble("x", 0.0).toFloat().coerceIn(-240f, 240f),
+                    y = o.optDouble("y", 0.0).toFloat().coerceIn(-460f, 140f),
+                    iconColor = if (o.has("icon")) o.getInt("icon") else null,
+                    pageColor = if (o.has("page")) o.getInt("page") else null,
+                )
+            }.getOrNull()
+        }
+
+    private fun readCapped(input: java.io.InputStream, max: Int): ByteArray {
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        while (true) {
+            val n = input.read(chunk)
+            if (n < 0) break
+            buffer.write(chunk, 0, n)
+            if (buffer.size() > max) throw java.io.IOException("Design entry too large")
+        }
+        return buffer.toByteArray()
+    }
 }
 
 private val customLogoCache = LruCache<String, ImageBitmap>(8)
@@ -921,6 +1023,33 @@ internal fun AlbumCustomizerHost(browseId: String) {
             }
         }
     }
+    val exporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = AlbumCustomizer.exportDesign(context, uri, AlbumCustomizer.draft)
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "Design exported" else "Could not export design",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val design = AlbumCustomizer.importDesign(context, uri)
+                if (design != null) AlbumCustomizer.draft = design
+                android.widget.Toast.makeText(
+                    context,
+                    if (design != null) "Design imported" else "Not a valid Zenith design file",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
     BackHandler { AlbumCustomizer.cancel(context) }
     var tab by remember { mutableIntStateOf(0) }
     var hidden by remember { mutableStateOf(false) }
@@ -1027,6 +1156,16 @@ internal fun AlbumCustomizerHost(browseId: String) {
                 }
                 1 -> ColorEditor(d.iconColor) { AlbumCustomizer.draft = AlbumCustomizer.draft.copy(iconColor = it) }
                 else -> ColorEditor(d.pageColor) { AlbumCustomizer.draft = AlbumCustomizer.draft.copy(pageColor = it) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(
+                    colors = panelButtonColors(),
+                    onClick = { importer.launch(arrayOf("*/*")) },
+                ) { Text("Import design") }
+                TextButton(
+                    colors = panelButtonColors(),
+                    onClick = { exporter.launch("album-design.zenithdesign") },
+                ) { Text("Export design") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row {
