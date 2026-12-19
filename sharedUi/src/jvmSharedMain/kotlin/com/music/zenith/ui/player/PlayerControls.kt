@@ -1634,7 +1634,7 @@ internal const val MARQUEE_ARTIST_STAGGER_MS = 3_000L
  * A line too long for its width fades out at its end rather than stopping at
  * a hard edge, as Apple's does, and once it is crawling at its start too — see
  * [marqueeFade]. [leading] and [trailing] sit either side of the line,
- * outside the crawl — the explicit badge goes before the title.
+ * outside the crawl — the explicit badge goes after the title.
  *
  * With [enabled] false the line holds still at its start — no copies, no
  * animation, nothing left running off screen — and only fades at its end.

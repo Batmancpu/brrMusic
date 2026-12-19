@@ -6784,7 +6784,7 @@ fun NowPlayingScreen(
                                             color = Color.White,
                                             enabled = scrolling,
                                             edgeBleed = bleed,
-                                            leading = if (shown.isExplicit == true) {
+                                            trailing = if (shown.isExplicit == true) {
                                                 { ExplicitBadge(color = artistColor) }
                                             } else {
                                                 null
