@@ -1535,7 +1535,7 @@ private fun ReleaseHeader(
                     else androidx.compose.ui.graphics.lerp(ink, Color(0xFFD8D8D8), 0.25f)
                 })
                 ?.legibleOn(palette.wash, pageDark)
-                ?: Color.White,
+                ?: if (pageDark) Color.White else Color.Black,
             animationSpec = if (AlbumCustomizer.picker?.tintFollowsDrag() == true) {
                 androidx.compose.animation.core.snap()
             } else {
