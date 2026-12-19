@@ -997,11 +997,11 @@ internal fun AlbumCustomizerHost(browseId: String) {
             when (tab) {
                 0 -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = {
+                        TextButton(colors = panelButtonColors(), onClick = {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }) { Text(if (d.logo == null) "Choose logo" else "Change logo") }
                         if (d.logo != null) {
-                            TextButton(onClick = { AlbumCustomizer.draft = d.copy(logo = null) }) { Text("Remove logo") }
+                            TextButton(colors = panelButtonColors(), onClick = { AlbumCustomizer.draft = d.copy(logo = null) }) { Text("Remove logo") }
                         }
                     }
                     SavedLogoRow(d)
@@ -1030,12 +1030,12 @@ internal fun AlbumCustomizerHost(browseId: String) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row {
-                    TextButton(onClick = { AlbumCustomizer.draft = AlbumCustom() }) { Text("Reset") }
-                    TextButton(onClick = { hidden = true }) { Text("Hide") }
+                    TextButton(colors = panelButtonColors(), onClick = { AlbumCustomizer.draft = AlbumCustom() }) { Text("Reset") }
+                    TextButton(colors = panelButtonColors(), onClick = { hidden = true }) { Text("Hide") }
                 }
                 Row {
-                    TextButton(onClick = { AlbumCustomizer.cancel(context) }) { Text("Cancel") }
-                    TextButton(onClick = { AlbumCustomizer.save(context) }) { Text("Save") }
+                    TextButton(colors = panelButtonColors(), onClick = { AlbumCustomizer.cancel(context) }) { Text("Cancel") }
+                    TextButton(colors = panelButtonColors(), onClick = { AlbumCustomizer.save(context) }) { Text("Save") }
                 }
             }
         }
@@ -1051,6 +1051,12 @@ internal fun AlbumCustomizerHost(browseId: String) {
         }
     }
 }
+
+/** White text for the panel's buttons: the theme's blue is lost on the dark glass. */
+@Composable
+private fun panelButtonColors() = androidx.compose.material3.ButtonDefaults.textButtonColors(
+    contentColor = Color.White,
+)
 
 @Composable
 private fun SavedLogoRow(current: AlbumCustom) {
@@ -1301,7 +1307,9 @@ private fun ColorEditor(color: Int?, onChange: (Int?) -> Unit) {
             )
         }
     }
-    TextButton(onClick = { change(null) }) { Text(if (color == null) "Auto (active)" else "Use auto") }
+    TextButton(colors = panelButtonColors(), onClick = { change(null) }) {
+        Text(if (color == null) "Auto (active)" else "Use auto")
+    }
 }
 
 private suspend fun PointerInputScope.trackTouch(onTouch: PointerInputScope.(Offset) -> Unit) {
