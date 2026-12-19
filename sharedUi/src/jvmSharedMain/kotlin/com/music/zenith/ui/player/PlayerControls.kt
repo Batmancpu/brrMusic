@@ -33,6 +33,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.music.zenith.ui.components.menuAnchor
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.scaleIn
@@ -63,7 +64,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Headphones
@@ -75,7 +75,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
@@ -100,7 +99,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.vectorResource
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -654,24 +652,32 @@ internal fun VolumeRow(
         Icon(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
+            tint = Color.White.copy(alpha = 0.33f),
+            modifier = Modifier.size(24.dp).plusLighter(),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         ThinSlider(
             value = value(),
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
-            idleHeight = 3.dp,
-            activeHeight = 6.dp,
+            idleHeight = 7.dp,
+            activeHeight = 12.dp,
+            touchHeight = VOLUME_ROW_HEIGHT,
+            fluid = true,
+            // Nilai sama dengan seekbar: putih transparan, blend ADD di atas warna cover.
+            additive = true,
+            activeColor = Color.White.copy(alpha = 0.33f),
+            inactiveColor = Color.White.copy(alpha = 0.18f),
+            markerColor = Color.White.copy(alpha = 0.26f),
+            pressedActiveColor = Color.White.copy(alpha = 0.94f),
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Icon(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = null,
-            tint = LocalPlayerTint.current.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
+            tint = Color.White.copy(alpha = 0.33f),
+            modifier = Modifier.size(24.dp).plusLighter(),
         )
     }
 }
@@ -1076,6 +1082,13 @@ private val PILL_OUTPUT_WIDE_SIZE = 22.dp
 /** Watch is drawn the full height of its box. */
 private val PILL_OUTPUT_TALL_SIZE = 17.dp
 
+/** Ukuran akhir di layar, disetarakan secara optik dengan ikon lirik dan antrean. */
+private val PILL_OUTPUT_HEADPHONES_SIZE = 27.dp
+private val PILL_OUTPUT_BUDS_SIZE = 28.dp
+
+/** Membatalkan pembesaran BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE (26/23) saat glyph berdiri sendiri. */
+private const val PILL_OUTPUT_EXACT_STANDALONE_SCALE = 23f / 26f
+
 /** What a segment's glyph is drawn at when it has no optical quirk to correct. */
 private val PILL_ICON_SIZE = 24.dp
 
@@ -1151,7 +1164,7 @@ private fun OutputPartyPill(
     if (!shown && !badge.inParty) {
         BottomGlyph(
             icon = output.icon,
-            iconSize = output.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE),
+            iconSize = output.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE) * output.standaloneScale,
             fluidPress = true,
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
@@ -1211,16 +1224,19 @@ private fun rememberOutputGlyph(): OutputGlyph {
             // No active row is the phone too — the caption under the pill
             // says "This phone" in the same case. Cast rather than a phone:
             // on the phone itself the button's job is to send it elsewhere.
-            null, AudioOutputKind.PHONE -> OutputGlyph(vectorResource(Res.drawable.ic_output_airplay))
+            null, AudioOutputKind.PHONE -> OutputGlyph(
+                vectorResource(Res.drawable.ic_output_flamingo_airplay),
+                standaloneScale = PILL_OUTPUT_AIRPLAY_STANDALONE_SCALE,
+            )
             AudioOutputKind.BLUETOOTH -> when (active.form) {
-                BluetoothForm.BUDS -> OutputGlyph(vectorResource(Res.drawable.ic_output_buds))
+                BluetoothForm.BUDS -> OutputGlyph(vectorResource(Res.drawable.ic_output_buds), PILL_OUTPUT_BUDS_SIZE, PILL_OUTPUT_EXACT_STANDALONE_SCALE)
                 BluetoothForm.SPEAKER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
                 BluetoothForm.CAR -> OutputGlyph(Icons.Rounded.DirectionsCar)
                 // Headphones doubles as the neutral "some audio device" glyph:
                 // a device that won't say what it is gets that, not a guess.
-                BluetoothForm.HEADPHONES, BluetoothForm.UNKNOWN -> OutputGlyph(Icons.Rounded.Headphones)
+                BluetoothForm.HEADPHONES, BluetoothForm.UNKNOWN -> OutputGlyph(Icons.Rounded.Headphones, PILL_OUTPUT_HEADPHONES_SIZE, PILL_OUTPUT_EXACT_STANDALONE_SCALE)
             }
-            AudioOutputKind.WIRED, AudioOutputKind.USB -> OutputGlyph(Icons.Rounded.Headphones)
+            AudioOutputKind.WIRED, AudioOutputKind.USB -> OutputGlyph(Icons.Rounded.Headphones, PILL_OUTPUT_HEADPHONES_SIZE, PILL_OUTPUT_EXACT_STANDALONE_SCALE)
             AudioOutputKind.HDMI -> OutputGlyph(Icons.Rounded.Tv, PILL_OUTPUT_WIDE_SIZE)
             AudioOutputKind.OTHER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
         }
@@ -1228,7 +1244,15 @@ private fun rememberOutputGlyph(): OutputGlyph {
 }
 
 /** An output glyph and the size that makes it match the others — see [PILL_OUTPUT_SIZE]. */
-private data class OutputGlyph(val icon: ImageVector, val size: Dp = PILL_OUTPUT_SIZE)
+private data class OutputGlyph(
+    val icon: ImageVector,
+    val size: Dp = PILL_OUTPUT_SIZE,
+    /** Pengecil optik saat glyph berdiri sendiri di baris bawah (sejajar ikon lirik dan antrean). */
+    val standaloneScale: Float = 1f,
+)
+
+/** Glyph AirPlay mengisi hampir seluruh kotaknya; berdiri sendiri ia tampak lebih besar dari lirik/antrean. */
+private const val PILL_OUTPUT_AIRPLAY_STANDALONE_SCALE = 0.8f
 
 /**
  * One control inside a [Pill] — [BottomGlyph]'s twin, squared off.
@@ -1610,7 +1634,8 @@ internal const val MARQUEE_ARTIST_STAGGER_MS = 3_000L
  * A line too long for its width fades out at its end rather than stopping at
  * a hard edge, as Apple's does, and once it is crawling at its start too — see
  * [marqueeFade]. [leading] and [trailing] sit either side of the line,
- * outside the crawl — the explicit badge goes before the title.
+ * outside the crawl. [badge] is different: it is drawn after every copy of the
+ * line, so the explicit badge travels with a title that crawls.
  *
  * With [enabled] false the line holds still at its start — no copies, no
  * animation, nothing left running off screen — and only fades at its end.
@@ -1625,6 +1650,10 @@ internal fun MarqueeText(
     startDelayMillis: Long = 0L,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** Drawn after each copy of the line, so it moves with the title when that crawls. */
+    badge: (@Composable () -> Unit)? = null,
+    /** The [badge]'s width, needed up front to tell whether title and badge together overflow. */
+    badgeWidth: Dp = 0.dp,
     onOverflowChange: (Boolean) -> Unit = {},
     // Room the parent has given this line to its left, out to the screen's edge:
     // the line rests this far in, and crawls and fades out across it.
@@ -1646,14 +1675,16 @@ internal fun MarqueeText(
             val layout = remember(text, style, maxWidthPx) {
                 textMeasurer.measure(text = text, style = style, maxLines = 1, softWrap = false)
             }
-            val overflowing = layout.size.width > maxWidthPx
+            val badgePx = if (badge != null) with(density) { (badgeWidth + 6.dp).roundToPx() } else 0
+            val contentWidth = layout.size.width + badgePx
+            val overflowing = contentWidth > maxWidthPx
             val crawls = enabled && overflowing
             LaunchedEffect(crawls) { onOverflowChange(crawls) }
 
             // One whole copy plus the gap behind it: that is the distance at
             // which the second copy is sitting exactly where the first was.
             val travelPx = if (crawls) {
-                layout.size.width + with(density) { MARQUEE_GAP.roundToPx() }
+                contentWidth + with(density) { MARQUEE_GAP.roundToPx() }
             } else {
                 0
             }
@@ -1688,9 +1719,17 @@ internal fun MarqueeText(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MarqueeLine(text = text, style = style, color = color)
+                if (badge != null) {
+                    Spacer(Modifier.width(6.dp))
+                    badge()
+                }
                 if (crawls) {
                     Spacer(Modifier.width(MARQUEE_GAP))
                     MarqueeLine(text = text, style = style, color = color)
+                    if (badge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        badge()
+                    }
                 }
             }
         }
@@ -1864,6 +1903,8 @@ private fun CreditLine(
                     // The same shape a whole linked row presses with, so a name
                     // answers a finger the way the title above it does.
                     .clip(LinkPressShape)
+                    // Mencatat posisi nama supaya popup "Open artist" tergantung di atasnya.
+                    .menuAnchor(hideWhileOpen = false)
                     // Tappable even with no channel behind it. YouTube links the
                     // credited artists inconsistently — the same album leaves
                     // one name linked and another not — so a name without an id
@@ -2003,6 +2044,9 @@ private fun LosslessOrStats(
             iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
             // A Material glyph's own size is 24dp; the badge's are drawn small.
             iconSize = 13.dp,
+            // Sits in a chip like Lossless; a tap opens the stream details.
+            chip = true,
+            detail = nerdStats,
             modifier = modifier,
         )
         // Fallback: no quality badge applies, but Atmos is switched on in
@@ -2271,7 +2315,7 @@ internal fun QualityDetailPopup(
         state.progress = 0f
     }
     val detailShown = latest?.let {
-        it.isLossless || it.isDolbyAtmos || (it.isHiQuality && it.isJioSaavn())
+        it.isLossless || it.isDolbyAtmos || it.isHiQuality
     } == true
     LaunchedEffect(detailShown) {
         if (!detailShown) dismiss()
@@ -2299,25 +2343,26 @@ internal fun QualityDetailPopup(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShimmerIcon(
-                    painter = painterResource(
-                        when {
-                            stats.isLossless -> Res.drawable.ic_lossless
-                            stats.isDolbyAtmos -> Res.drawable.ic_dolby_atmos
-                            else -> Res.drawable.ic_jiosaavn
-                        },
-                    ),
+                    painter = when {
+                        stats.isLossless -> painterResource(Res.drawable.ic_lossless)
+                        stats.isDolbyAtmos -> painterResource(Res.drawable.ic_dolby_atmos)
+                        stats.isJioSaavn() -> painterResource(Res.drawable.ic_jiosaavn)
+                        else -> rememberVectorPainter(Icons.Rounded.Headphones)
+                    },
                     modifier = when {
                         stats.isLossless -> Modifier.size(width = 46.dp, height = 25.dp)
                         // The double-D is 13x9 in its own units.
                         stats.isDolbyAtmos -> Modifier.size(width = 26.dp, height = 18.dp)
-                        else -> Modifier.size(26.dp)
+                        stats.isJioSaavn() -> Modifier.size(26.dp)
+                        else -> Modifier.size(24.dp)
                     },
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = when {
                         stats.isDolbyAtmos -> "Dolby Atmos"
-                        !stats.isLossless -> "JioSaavn"
+                        !stats.isLossless ->
+                            if (stats.isJioSaavn()) "JioSaavn" else stringResource(Res.string.high_quality)
                         stats.isHiRes -> stringResource(Res.string.hi_res_lossless)
                         else -> stringResource(Res.string.lossless)
                     },

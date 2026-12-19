@@ -88,6 +88,28 @@ jobs:
           printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASS" "$ALIAS" "$KEY_PASS" > keystore.properties
 
+      - name: Setup Rust (DSP core)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            native/zenith_dsp/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/zenith_dsp/Cargo.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Install cargo-ndk
+        run: |
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
+          echo "ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
       - name: Build release APK
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -155,16 +177,20 @@ jobs:
           ls -lh dist
 
       - name: Push mapping.txt to private module
-        if: ${{ env.MAPPING_PUSH_TOKEN != '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && env.MAPPING_PUSH_TOKEN != '' }}
         run: |
           MAPPING_FILE="app/build/outputs/mapping/prodRelease/mapping.txt"
           if [ ! -f "$MAPPING_FILE" ]; then
             echo "Tidak ada mapping.txt, lewati."
             exit 0
           fi
-          git clone --depth 1 \
-            "https://x-access-token:${MAPPING_PUSH_TOKEN}@github.com/rezapranata089-bit/zenith-applemusicblur.git" \
-            mapping-repo
+          REPO="https://x-access-token:${MAPPING_PUSH_TOKEN}@github.com/rezapranata089-bit/zenith-applemusicblur.git"
+          # Branch "mapping" terpisah supaya main tidak berubah oleh CI.
+          git clone --depth 1 --branch mapping "$REPO" mapping-repo || {
+            git clone --depth 1 "$REPO" mapping-repo
+            git -C mapping-repo checkout --orphan mapping
+            git -C mapping-repo rm -rf -q .
+          }
           mkdir -p mapping-repo/mapping
           gzip -9 -c "$MAPPING_FILE" > "mapping-repo/mapping/${VER}.txt.gz"
           ls -lh "mapping-repo/mapping/${VER}.txt.gz"
@@ -173,10 +199,10 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git add "mapping/${VER}.txt.gz"
           git commit -m "chore: add mapping for ${VER}" || echo "Tidak ada perubahan untuk di-commit."
-          git push
+          git push origin HEAD:mapping
 
       - name: Upload mapping.txt (fallback, public artifact)
-        if: ${{ env.MAPPING_PUSH_TOKEN == '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && env.MAPPING_PUSH_TOKEN == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: mapping-${{ env.VER }}

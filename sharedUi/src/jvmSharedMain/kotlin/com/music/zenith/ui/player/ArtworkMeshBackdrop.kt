@@ -1,6 +1,5 @@
 package com.music.zenith.ui.player
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,30 +20,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.VertexMode
-import androidx.compose.ui.graphics.Vertices
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -222,10 +210,19 @@ fun rememberFullArtworkSourceImage(
             .size(FULL_BLUR_SOURCE_PX)
             .forPixelAccess()
             .build()
-        val result = SingletonImageLoader.get(context).execute(request)
-        val bitmap = (result as? SuccessResult)?.image?.toImageBitmap() ?: return@LaunchedEffect
-        fullRawArtCache[imageUrl] = bitmap
-        image = bitmap
+        // Request ini terpisah dari request cover, jadi bisa gagal walau cover sudah tampil.
+        // Dicoba lagi, dan cache dicek dulu karena loader blur bisa lebih dulu mengisinya.
+        repeat(SOURCE_LOAD_ATTEMPTS) { attempt ->
+            val bitmap = fullRawArtCache[imageUrl]
+                ?: (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
+                    ?.image?.toImageBitmap()
+            if (bitmap != null) {
+                fullRawArtCache[imageUrl] = bitmap
+                image = bitmap
+                return@LaunchedEffect
+            }
+            delay(SOURCE_RETRY_DELAY_MS * (attempt + 1))
+        }
     }
     return image
 }
@@ -248,13 +245,14 @@ private fun rememberAppleMusicMotionFrame(
     source: ImageBitmap?,
     viewWidthPx: Int,
     viewHeightPx: Int,
+    variant: Int = 0,
 ): AppleMotionFrame? {
     var frame by remember { mutableStateOf<AppleMotionFrame?>(null) }
     val swapCounter = remember { intArrayOf(0) }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
-    LaunchedEffect(source, viewWidthPx, viewHeightPx) {
+    LaunchedEffect(source, viewWidthPx, viewHeightPx, variant) {
         val src = source ?: run {
             frame = null
             return@LaunchedEffect
@@ -269,12 +267,26 @@ private fun rememberAppleMusicMotionFrame(
         // [AppleMotionFrame.handoff] untuk di-crossfade. Artwork yang sama (misalnya hanya
         // ukuran view berubah) memakai swapId lama, jadi tidak memicu crossfade lagi.
         val before = frame
-        val carried = before?.takeIf { it.source === src }
+        // Variasi render berganti (player <-> lirik): frame terakhir dibawa sebagai lapisan lama
+        // dan swirl baru dilebur masuk, seperti pergantian lagu.
+        val carried = before?.takeIf { it.source === src && it.variant == variant }
         val swapId = carried?.swapId ?: ++swapCounter[0]
-        val handoff = if (carried != null) carried.handoff else before?.image
+        // Instance baru (player dibuka lagi) untuk cover yang sama: swirl mulai dari awal,
+        // jadi frame terakhir yang terlihat dipakai sebagai lapisan lama yang dilebur pelan.
+        val resume = if (before == null) lastSwirlFrame?.takeIf { it.source === src }?.image else null
+        val resumed = carried?.resumed ?: (resume != null)
+        val handoff = if (carried != null) carried.handoff else (before?.image ?: resume)
 
-        engine.render(src, viewWidthPx, viewHeightPx, density, layoutDirection) { next ->
-            frame = AppleMotionFrame(next, src, swapId, handoff)
+        // Cover yang sama: animasi dilanjutkan dari fase frame terakhir, bukan dari 0.
+        val clock = swirlClock
+        val startOffsetMs = if (clock.source === src) clock.elapsedMs else 0L
+        val startedNs = System.nanoTime()
+        engine.renderFrom(src, viewWidthPx, viewHeightPx, density, layoutDirection, startOffsetMs) { next ->
+            val shown = AppleMotionFrame(next, src, swapId, handoff, resumed, variant)
+            frame = shown
+            lastSwirlFrame = shown
+            clock.source = src
+            clock.elapsedMs = startOffsetMs + (System.nanoTime() - startedNs) / 1_000_000L
         }
     }
     return frame
@@ -393,16 +405,46 @@ fun FullArtworkBlurBackdrop(
     /** Opasitas [clipOverlay], dibaca di fase gambar. */
     clipOverlayAlpha: () -> Float = { 0f },
     appleMusicStyle: Boolean = false,
+    /** Menerima tiap frame swirl yang tampil, untuk dipinjamkan ke panel dock. */
+    onMotionFrame: ((ImageBitmap) -> Unit)? = null,
+    /** True di halaman player: swirl dirender lebih kasar sehingga warnanya lebih kalem. */
+    calm: Boolean = false,
+    /**
+     * Lama peralihan ke cover/swirl baru. Null memakai [APPLE_SWAP_MS]; saat mix diisi
+     * lama mix-nya supaya background berganti sepanjang proses mixing.
+     */
+    swapMillis: Int? = null,
 ) {
     // Follows the in-app theme (ZenithTheme) for day/night colours.
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
+    // Sumber swirl dipangkas ke FULL_BLUR_SOURCE_PX. Frame beku canvas (panel lirik/antrean)
+    // berukuran ~720 px sisi pendek; menggambarnya 3 lapis tiap 42 ms ke bitmap kecil membuat
+    // frame swirl lambat, tidak rata, dan bergerigi seperti ombak. Cover biasa sudah 128 px
+    // jadi dipakai apa adanya; sumber lama dipertahankan selama yang baru dipangkas.
+    var swirlSource by remember {
+        mutableStateOf(motionSource?.takeIf { maxOf(it.width, it.height) <= FULL_BLUR_SOURCE_PX })
+    }
+    LaunchedEffect(motionSource) {
+        val src = motionSource
+        swirlSource = when {
+            src == null -> null
+            maxOf(src.width, src.height) <= FULL_BLUR_SOURCE_PX -> src
+            else -> withContext(Dispatchers.Default) { src.downscaledTo(FULL_BLUR_SOURCE_PX) }
+        }
+    }
+    // Mode kalem merender swirl di bitmap yang lebih kecil lalu direntangkan ke layar,
+    // jadi blurnya relatif lebih besar. Berganti mode memicu crossfade swirl.
+    val calmRender = calm && viewSize.width > 0 && viewSize.height > 0
     val motionHolder = rememberAppleMusicMotionFrame(
-        source = if (appleMusicStyle) motionSource else null,
-        viewWidthPx = viewSize.width,
-        viewHeightPx = viewSize.height,
+        source = if (appleMusicStyle) swirlSource else null,
+        viewWidthPx = if (calmRender) (viewSize.width / APPLE_CALM_SCALE).coerceAtLeast(2) else viewSize.width,
+        viewHeightPx = if (calmRender) (viewSize.height / APPLE_CALM_SCALE).coerceAtLeast(2) else viewSize.height,
+        variant = if (calmRender) 1 else 0,
     )
     val motionFrame = motionHolder?.image
+    val reportMotionFrame by rememberUpdatedState(onMotionFrame)
+    androidx.compose.runtime.SideEffect { motionFrame?.let { reportMotionFrame?.invoke(it) } }
     val activeImage = motionFrame ?: image
     // Swirl tampil: blur diam dari dissolve ([outgoing], [clipOverlay]) bukan yang ada di
     // layar, jadi dilewati; pergantian lagu ditangani crossfade di bawah.
@@ -412,6 +454,7 @@ fun FullArtworkBlurBackdrop(
     // Dikunci ke pergantian lagu (swapId), bukan ke tiap frame swirl, supaya frame 42 ms
     // berikutnya tidak membatalkan fade di tengah jalan.
     val swapProgress = remember { Animatable(0f) }
+    val swapMs by rememberUpdatedState(swapMillis ?: APPLE_SWAP_MS)
     var settledSwapId by remember { mutableIntStateOf(0) }
     val swapFrom = if (appleMotion) {
         motionHolder?.let { h -> h.handoff?.takeIf { h.swapId != settledSwapId } }
@@ -425,10 +468,28 @@ fun FullArtworkBlurBackdrop(
             return@LaunchedEffect
         }
         swapProgress.snapTo(0f)
-        swapProgress.animateTo(1f, tween(APPLE_SWAP_MS, easing = AppleSwapEasing))
+        swapProgress.animateTo(
+            1f,
+            if (holder.resumed) {
+                tween<Float>(APPLE_RESUME_MS, easing = FastOutSlowInEasing)
+            } else {
+                tween<Float>(swapMs, easing = AppleSwapEasing)
+            },
+        )
         settledSwapId = holder.swapId
         // Siap untuk pergantian berikutnya: alpha lapisan baru mulai dari 0 tanpa kedipan.
         swapProgress.snapTo(0f)
+    }
+    // Rockly Flow: sebelum swirl/cover pertama siap, latar bukan hitam polos
+    // ([FallbackBackdrop]) melainkan swirl hitam-putih bawaan. Begitu ada gambar,
+    // swirl bawaan larut pelan ke warna asli dan tidak kembali lagi untuk instance
+    // ini (ganti lagu mempertahankan lapisan lama, jadi tidak ada jeda hitam lagi).
+    var placeholderGone by remember { mutableStateOf(!appleMusicStyle || activeImage != null) }
+    val placeholderAlpha = remember { Animatable(if (placeholderGone) 0f else 1f) }
+    LaunchedEffect(activeImage != null) {
+        if (activeImage == null || placeholderGone) return@LaunchedEffect
+        placeholderAlpha.animateTo(0f, tween(PLACEHOLDER_FADE_MS, easing = FastOutSlowInEasing))
+        placeholderGone = true
     }
     Box(
         modifier = modifier
@@ -538,7 +599,7 @@ fun FullArtworkBlurBackdrop(
                 val spec = if (gapMs < LIVE_BLUR_GAP_MS && !kindChanged) {
                     tween<Float>((gapMs * 0.9f).toInt().coerceIn(LIVE_FADE_MIN_MS, 700), easing = LinearEasing)
                 } else if (appleMusicStyle) {
-                    tween<Float>(APPLE_SWAP_MS, easing = AppleSwapEasing)
+                    tween<Float>(swapMs, easing = AppleSwapEasing)
                 } else {
                     tween<Float>(700, easing = FastOutSlowInEasing)
                 }
@@ -580,6 +641,15 @@ fun FullArtworkBlurBackdrop(
         // bright sleeves from lowering contrast.
         Canvas(Modifier.fillMaxSize()) {
             val seamY = seam().coerceIn(0f, size.height)
+            // Swirl Rockly Flow: swirl + scrim + dither digambar satu shader di resolusi layar.
+            // Saat pergantian lagu (swapFrom) jalur lama tetap dipakai supaya crossfade utuh.
+            val swirlEngine = AppleMotionEngines.current
+            val swirlFrame = motionFrame
+            if (appleMusicStyle && swirlEngine != null && swirlFrame != null && swapFrom == null &&
+                swirlEngine.drawDitheredSwirl(this, swirlFrame, seamY, isDarkTheme)
+            ) {
+                return@Canvas
+            }
             if (seamY > 1f && seamY < size.height - 1f) {
                 // Clear around the seam so the sharp banner dissolves into an
                 // undarkened blur; the shade only deepens below it.
@@ -593,18 +663,91 @@ fun FullArtworkBlurBackdrop(
                         1f to Color.Black.copy(alpha = 0.44f),
                     ),
                 )
+                if (appleMusicStyle) {
+                    drawRect(brush = BackdropGrainLift, blendMode = BlendMode.Plus)
+                }
             } else if (appleMusicStyle) {
                 // Gaya Apple Music blur: scrim hitam, lalu scrim putih.
                 val engine = AppleMotionEngines.current
                 if (engine != null) {
                     drawRect(color = engine.scrimBlack(isDarkTheme))
                     drawRect(color = engine.scrimWhite(isDarkTheme))
+                    // Grain tipis di atas scrim untuk memecah garis banding gradasi.
+                    drawRect(brush = BackdropGrain)
+                    // Dither aditif: tetap bekerja di latar gelap, tempat grain alpha hitam hampir tak terlihat.
+                    drawRect(brush = BackdropGrainLift, blendMode = BlendMode.Plus)
                 } else {
                     drawRect(brush = FullArtworkScrim)
                 }
             } else {
                 drawRect(brush = FullArtworkScrim)
             }
+        }
+        // Paling atas, supaya larutnya ke warna asli terlihat di atas swirl/scrim akhir.
+        if (!placeholderGone) {
+            MonochromeSwirlPlaceholder(alpha = { placeholderAlpha.value })
+        }
+    }
+}
+
+/** Lama swirl hitam-putih bawaan larut ke warna asli. */
+private const val PLACEHOLDER_FADE_MS = 900
+
+/** Satu putaran penuh swirl bawaan; kelipatan bulat kecepatan blob membuat loop-nya mulus. */
+private const val PLACEHOLDER_SWIRL_MS = 16_000
+
+/**
+ * Pengisi jeda Rockly Flow: swirl hitam-putih yang bergerak pelan, selama warna asli
+ * cover masih diproses di belakang. Hanya beberapa gradien radial yang mengorbit, jadi
+ * murah digambar. [alpha] dibaca di fase gambar. Diam bila Reduce animation aktif.
+ * Gelap di kedua tema karena semua yang tampil di atas latar ini berwarna putih.
+ */
+@Composable
+private fun MonochromeSwirlPlaceholder(
+    alpha: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = PlayerSettings.reduceAnimation.value
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
+        while (true) {
+            phase.snapTo(0f)
+            phase.animateTo(1f, tween(PLACEHOLDER_SWIRL_MS, easing = LinearEasing))
+        }
+    }
+    Canvas(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha().coerceIn(0f, 1f) },
+    ) {
+        drawRect(Color(0xFF141414))
+        val w = size.width
+        val h = size.height
+        val m = minOf(w, h)
+        val turn = phase.value * 2f * kotlin.math.PI.toFloat()
+        // Putih dan hitam bergantian; kecepatan bulat dan arah berlawanan menjalin swirl.
+        val tones = listOf(
+            Color.White.copy(alpha = 0.30f),
+            Color.Black.copy(alpha = 0.60f),
+            Color.White.copy(alpha = 0.22f),
+            Color.Black.copy(alpha = 0.50f),
+        )
+        val speeds = intArrayOf(1, -2, 2, -1)
+        for (i in tones.indices) {
+            val angle = turn * speeds[i] + i * (kotlin.math.PI.toFloat() / 2f)
+            val orbit = m * (0.26f + 0.05f * i)
+            val center = Offset(
+                w / 2f + kotlin.math.cos(angle) * orbit,
+                h / 2f + kotlin.math.sin(angle) * orbit * 1.45f,
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(tones[i], tones[i].copy(alpha = 0f)),
+                    center = center,
+                    radius = m * (0.85f - 0.08f * i),
+                ),
+            )
         }
     }
 }
@@ -671,11 +814,39 @@ private val FullArtworkScrim = Brush.verticalGradient(
 
 // The Apple Music scrim colours live in the private :applemusicblur module.
 
+/** Noise statis 128 px, alpha maksimal 3/255, diulang memenuhi layar. */
+/** Dither aditif 0..3 level per kanal, 128 px, diulang memenuhi layar; dipakai dengan BlendMode.Plus. */
+private val BackdropGrainLift by lazy {
+    val random = Random(11)
+    val pixels = IntArray(128 * 128) {
+        val level = random.nextInt(0, 4)
+        0xFF000000.toInt() or (level * 0x010101)
+    }
+    androidx.compose.ui.graphics.ShaderBrush(
+        ImageShader(imageBitmapOf(pixels, 128, 128), TileMode.Repeated, TileMode.Repeated),
+    )
+}
+
+private val BackdropGrain by lazy {
+    val random = Random(7)
+    val pixels = IntArray(128 * 128) {
+        val level = random.nextInt(-3, 4)
+        (kotlin.math.abs(level) shl 24) or (if (level > 0) 0xFFFFFF else 0)
+    }
+    androidx.compose.ui.graphics.ShaderBrush(
+        ImageShader(imageBitmapOf(pixels, 128, 128), TileMode.Repeated, TileMode.Repeated),
+    )
+}
+
 /** Drawn only until an artwork has been read — never a colour anyone chose. */
 private val FallbackBackdrop = Color(0xFF121212)
 
 /** A screen cannot recover detail discarded here; small is the performance feature. */
 private const val FULL_BLUR_SOURCE_PX = 128
+
+/** Percobaan memuat cover mentah untuk swirl, dan jeda dasar antar percobaan. */
+private const val SOURCE_LOAD_ATTEMPTS = 3
+private const val SOURCE_RETRY_DELAY_MS = 400L
 
 /**
  * Sisi terpanjang frame klip sebelum di-blur. Strip backdrop gaya Apple Music blur
@@ -712,7 +883,28 @@ private class AppleMotionFrame(
     val source: ImageBitmap,
     val swapId: Int,
     val handoff: ImageBitmap?,
+    /** True bila [handoff] adalah frame terakhir sesi player sebelumnya (dibuka lagi), bukan lagu lama. */
+    val resumed: Boolean = false,
+    /** Variasi render frame ini: 0 detail (lirik, antrean), 1 kalem (halaman player). */
+    val variant: Int = 0,
 )
+
+/** Frame swirl terakhir yang tampil, di luar komposisi supaya selamat dari player ditutup. */
+private var lastSwirlFrame: AppleMotionFrame? = null
+
+/** Jam animasi swirl: cover pemiliknya dan berapa ms animasi sudah berjalan di frame terakhir. */
+private class SwirlClock {
+    var source: ImageBitmap? = null
+    var elapsedMs: Long = 0L
+}
+
+private val swirlClock = SwirlClock()
+
+/** Peleburan dari frame terakhir ke swirl baru saat player dibuka lagi: pelan, tanpa lompatan warna. */
+private const val APPLE_RESUME_MS = 2200
+
+/** Pembagi ukuran render swirl di halaman player; makin besar makin kasar dan kalem. */
+private const val APPLE_CALM_SCALE = 3
 
 // The swirl mesh presets live in the private :applemusicblur module.
 

@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
+const { readSession, isAdminUid } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -57,6 +58,11 @@ module.exports = async (req, res) => {
     res.status(403).json({ error: "bad_link" });
     return;
   }
+  const session = readSession(req);
+  if (!session || !(await isAdminUid(session.uid))) {
+    res.status(403).json({ error: "admin_only" });
+    return;
+  }
   try {
     const token = await googleToken();
     const found = await fetch(FS + "/artworks/" + id, {
@@ -78,6 +84,7 @@ module.exports = async (req, res) => {
       url: text("url"),
       format: text("format"),
       accent: text("accent"),
+      pageColor: text("pageColor"),
       appleId: Number((f.appleId && f.appleId.integerValue) || 0),
       cover: text("cover"),
       albumColors: text("albumColors"),

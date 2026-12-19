@@ -83,7 +83,6 @@ import com.music.zenith.ui.haptics.Haptic
 import com.music.zenith.ui.haptics.rememberHaptics
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -96,7 +95,6 @@ import androidx.compose.ui.semantics.semantics
 import com.music.zenith.data.model.QueueTier
 import com.music.zenith.data.model.Song
 import com.music.zenith.playback.autoplaySectionStart
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -681,11 +679,12 @@ private fun QueueModeButton(
     val haptics = rememberHaptics()
     val lastTap = remember { LongArray(1) }
     var bounds by remember { mutableStateOf<Rect?>(null) }
+    val playerTint = LocalPlayerTint.current
     val container by animateColorAsState(
-        targetValue = if (highlighted) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.14f),
+        targetValue = if (highlighted) playerTint.copy(alpha = 0.88f) else playerTint.copy(alpha = 0.14f),
         label = "queueModeFill",
     )
-    val tint = if (highlighted) Color.Black.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.9f)
+    val tint = if (highlighted) Color.Black.copy(alpha = 0.82f) else playerTint.copy(alpha = 0.9f)
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
@@ -1070,7 +1069,7 @@ private fun InlineQueueRowBody(
     onDragEnd: () -> Unit = {},
 ) {
     // The menu hangs off the row that was held, the way the ⋯ one hangs off its button.
-    val anchorModifier = if (onLongPress != null) Modifier.menuAnchor() else Modifier
+    val anchorModifier = if (onLongPress != null) Modifier.menuAnchor(hideWhileOpen = false) else Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()

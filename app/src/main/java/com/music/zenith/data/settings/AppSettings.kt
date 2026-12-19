@@ -212,6 +212,41 @@ data class GlassIndicator(
     }
 }
 
+/** Tuning bawaan (iOS 27), dipakai di tema terang dan gelap. */
+private val DEFAULT_GLASS_CUSTOM = GlassCustom(
+    blur = 0.804036498f,
+    saturation = 1.13118494f,
+    tint = 2.20377636f,
+    refraction = 0.99f,
+    refractionWidth = 0.36f,
+    depth = true,
+    rainbow = 0.011959076f,
+    rim = 1f,
+    shadow = 1.01953125f,
+    quality = 0.5f,
+)
+
+private val DEFAULT_GLASS_INDICATOR = GlassIndicator(
+    restLens = true,
+    restRefraction = 0.53536725f,
+    restRefractionWidth = 2.5f,
+    liftRefraction = 0.93f,
+    liftRefractionWidth = 0.46f,
+    rainbow = 1f,
+    depth = false,
+    blur = 0.275241852f,
+    saturation = 1.37207079f,
+    brightness = 4f,
+    fill = 1.546875f,
+    rim = 0.296875f,
+    innerShadow = 1.00520849f,
+    innerRadius = 3f,
+    shadow = 1f,
+    lift = 0.79f,
+    iconLift = 0.19f,
+    squash = 0.39f,
+)
+
 /**
  * Preset Liquid Glass siap pakai: [level], [custom] dan [frosted] diterapkan
  * sekaligus lewat [AppSettings.applyGlassPreset].
@@ -227,70 +262,10 @@ enum class GlassPreset(
     /** Tampilan bawaan Zenith. */
     DEFAULT(
         level = 0.13f,
-        custom = GlassCustom(
-            blur = 0.66f,
-            saturation = 1f,
-            tint = 1.67f,
-            refraction = 0.99f,
-            refractionWidth = 0.36f,
-            depth = true,
-            rainbow = 0f,
-            rim = 1f,
-            shadow = 1f,
-            quality = 1f,
-        ),
-        indicator = GlassIndicator(
-            restLens = true,
-            restRefraction = 2.5f,
-            restRefractionWidth = 2.13f,
-            liftRefraction = 0.93f,
-            liftRefractionWidth = 0.46f,
-            rainbow = 1f,
-            depth = true,
-            blur = 1f,
-            saturation = 2.16f,
-            brightness = 1f,
-            fill = 1f,
-            rim = 1f,
-            innerShadow = 1f,
-            innerRadius = 1f,
-            shadow = 1f,
-            lift = 0.79f,
-            iconLift = 0.19f,
-            squash = 0.39f,
-        ),
-        darkCustom = GlassCustom(
-            blur = 0.66f,
-            saturation = 2.2f,
-            tint = 2.3f,
-            refraction = 0.99f,
-            refractionWidth = 0.36f,
-            depth = true,
-            rainbow = 0f,
-            rim = 0.5f,
-            shadow = 1.1f,
-            quality = 1f,
-        ),
-        darkIndicator = GlassIndicator(
-            restLens = true,
-            restRefraction = 0.56f,
-            restRefractionWidth = 0.33f,
-            liftRefraction = 0.93f,
-            liftRefractionWidth = 0.48f,
-            rainbow = 1.3f,
-            depth = true,
-            blur = 0.43f,
-            saturation = 0.63f,
-            brightness = 1.57f,
-            fill = 0.45f,
-            rim = 0.75f,
-            innerShadow = 2f,
-            innerRadius = 1.01f,
-            shadow = 1.01f,
-            lift = 0.79f,
-            iconLift = 0.19f,
-            squash = 0.39f,
-        ),
+        custom = DEFAULT_GLASS_CUSTOM,
+        indicator = DEFAULT_GLASS_INDICATOR,
+        darkCustom = DEFAULT_GLASS_CUSTOM,
+        darkIndicator = DEFAULT_GLASS_INDICATOR,
     );
 
     /** Nilai custom preset ini untuk tema terang atau gelap. */
@@ -343,8 +318,8 @@ data class GlassBarLayout(
     val labelGap: Float = 1.5f,
     val pillInset: Float = 4.5f,
     val playerHeight: Float = 42.5f,
-    val playerArt: Float = 30.4f,
-    val playerTitleSize: Float = 12.5f,
+    val playerArt: Float = 30f,
+    val playerTitleSize: Float = 13f,
     val playerArtistSize: Float = 12f,
     val componentGap: Float = 8.5f,
     val sideMargin: Float = 18f,
@@ -352,7 +327,7 @@ data class GlassBarLayout(
     val inlineGutter: Float = 23.5f,
     val inlineGap: Float = 6f,
     val inlineLift: Float = 7f,
-    val edgeDepth: Float = 1.7f,
+    val edgeDepth: Float = 1.85f,
 ) {
     val isDefault: Boolean get() = this == DEFAULT
 
@@ -795,6 +770,9 @@ object AppSettings {
     /** Id playlist (tanpa awalan "VL") yang dibuat sebagai Mix: hanya di sana pilihan transisi custom berlaku. */
     val mixPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Halaman mix -> browseId playlist salinannya yang disimpan lewat tombol +. */
+    val mixSavedCopies = MutableStateFlow<Map<String, String>>(emptyMap())
+
     /** Pasangan lagu ("idKeluar>idMasuk") yang sedang diputar dari playlist Mix; hanya pasangan ini yang boleh diedit. */
     val mixCustomizablePair = MutableStateFlow<String?>(null)
 
@@ -1044,6 +1022,10 @@ object AppSettings {
     private var lyricsOffsetByTrack: Map<String, Int> = emptyMap()
     private var lyricsOffsetTrackId: String? = null
 
+    /** true = [lyricsOffsetMs] berlaku untuk semua lagu, bukan per lagu. */
+    val lyricsOffsetGlobal = MutableStateFlow(false)
+    private var lyricsOffsetGlobalMs: Int = 0
+
     /**
      * Which language the lyrics translate button translates *into*.
      *
@@ -1104,6 +1086,12 @@ object AppSettings {
      */
     val canvasProviderOrder = MutableStateFlow(CanvasProvider.defaultOrder)
 
+    /** Urutan lengkap termasuk penyedia yang dimatikan; dipakai dialog pengaturan. */
+    val canvasProviderFullOrder = MutableStateFlow(CanvasProvider.defaultOrder)
+
+    /** Penyedia canvas yang dimatikan. Zenith tidak pernah masuk ke sini. */
+    val canvasDisabledProviders = MutableStateFlow(emptySet<CanvasProvider>())
+
     /**
      * Secondary artist art: a user-hosted artist-signature API used only when
      * Apple Music has no title logo. Blank URL means unconfigured and the
@@ -1153,6 +1141,7 @@ object AppSettings {
 
     /** Apple Music-style smooth, deeper artwork blur backdrop behind player controls. */
     val appleMusicBlur = MutableStateFlow(false)
+    val swiftAnimation = MutableStateFlow(true)
 
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
@@ -1483,7 +1472,11 @@ object AppSettings {
             metered = meteredConnection.value,
             override = streamCeilingOverride.value,
         )
-        if (streamCeilingOverride.value != null) return base
+        // On a metered connection the listener's mobile data rung is final.
+        // The per-track floor would otherwise lift Low back to Lossless for any
+        // track once heard on an addon (e.g. Dolby Atmos over Wi-Fi), which
+        // re-enables addons and streams hundreds of MB/hr on mobile data.
+        if (streamCeilingOverride.value != null || meteredConnection.value == true) return base
         val kept = TrackQualityMemory.floorFor(track) ?: return base
         return if (kept.ordinal > base.ordinal) kept else base
     }
@@ -1632,6 +1625,7 @@ object AppSettings {
     }
 
     private fun readAll() {
+        migrateGlassIos27()
         migrateSingleQuality()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
@@ -1686,6 +1680,8 @@ object AppSettings {
         mixPointsByTrack.value = readMixPoints()
         mixPairConfigs.value = readMixPairConfigs()
         mixPlaylistIds.value = prefs.getStringSet(KEY_MIX_PLAYLIST_IDS, emptySet())?.toSet() ?: emptySet()
+        mixSavedCopies.value = prefs.getStringSet(KEY_MIX_SAVED_COPIES, emptySet()).orEmpty()
+            .associate { it.substringBefore('\t') to it.substringAfter('\t') }
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -1835,6 +1831,10 @@ object AppSettings {
         liquidFlow.value = prefs.getBoolean(KEY_LIQUID_FLOW, true)
         lyricsSparkle.value = prefs.getBoolean(KEY_LYRICS_SPARKLE, true)
         lyricsOffsetByTrack = readLyricsOffsetByTrack()
+        lyricsOffsetGlobal.value = prefs.getBoolean(KEY_LYRICS_OFFSET_GLOBAL, false)
+        lyricsOffsetGlobalMs = prefs.getInt(KEY_LYRICS_OFFSET_GLOBAL_MS, 0)
+            .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+        if (lyricsOffsetGlobal.value) lyricsOffsetMs.value = lyricsOffsetGlobalMs
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
         aiTranslate.value = readAiTranslate()
         if (highPerformanceMode.value) {
@@ -1845,7 +1845,9 @@ object AppSettings {
         canvasOverCellular.value = prefs.getBoolean(KEY_CANVAS_OVER_CELLULAR, false)
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
         prioritizeSpotifyCanvas.value = prefs.getBoolean(KEY_PRIORITIZE_SPOTIFY_CANVAS, false)
-        canvasProviderOrder.value = readCanvasProviderOrder()
+        canvasProviderFullOrder.value = readCanvasProviderOrder()
+        canvasDisabledProviders.value = readCanvasDisabledProviders()
+        publishCanvasProviderOrder()
         signatureApiEnabled.value = prefs.getBoolean(KEY_SIGNATURE_API_ENABLED, false)
         signatureApiUrl.value = normalizeSignatureApiUrl(prefs.getString(KEY_SIGNATURE_API_URL, "").orEmpty())
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
@@ -1854,6 +1856,8 @@ object AppSettings {
         legacyMeshGradient.value = prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)
         // Data lama bisa menyimpan keduanya ON: legacy mesh menang, Apple Music blur dimatikan.
         appleMusicBlur.value = !legacyMeshGradient.value && prefs.getBoolean(KEY_APPLE_MUSIC_BLUR, false)
+        swiftAnimation.value = prefs.getBoolean(KEY_SWIFT_ANIMATION, true)
+        com.music.zenith.ui.player.SwiftAnimationState.enabled = swiftAnimation.value
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
@@ -1965,6 +1969,23 @@ object AppSettings {
     }
 
     /**
+     * Whether the on-disk image cache has to be wiped. Coil keeps the raw bytes
+     * the network served, keyed by URL, and every transformation carries its own
+     * versioned cache key, so a new build does not make them stale: only a bump
+     * of [IMAGE_CACHE_FORMAT] does. Wiping on every update re-downloaded every
+     * cover and artist/album logo after each release.
+     *
+     * A build that has never recorded a format (stored 0) adopts the current one
+     * without wiping: what is on disk was written by the same scheme.
+     */
+    fun consumeImageCacheFormat(): Boolean {
+        val stored = prefs.getInt(KEY_IMAGE_CACHE_FORMAT, 0)
+        if (stored == IMAGE_CACHE_FORMAT) return false
+        prefs.edit().putInt(KEY_IMAGE_CACHE_FORMAT, IMAGE_CACHE_FORMAT).apply()
+        return stored != 0
+    }
+
+    /**
      * A ceiling saved when there was only one applies to both connections.
      * Someone who picked Low to protect a data plan would not thank us for
      * quietly putting Wi-Fi *and* mobile back on High.
@@ -1976,6 +1997,123 @@ object AppSettings {
             .putString(KEY_QUALITY_CELLULAR, legacy)
             .remove(KEY_QUALITY_LEGACY)
             .apply()
+    }
+
+    /**
+     * Preset Default kini memakai tuning iOS 27. Pengguna lama yang kaca atau
+     * nav bar-nya masih persis default lama dipindah ke yang baru dengan
+     * menghapus kuncinya, sehingga [readAll] jatuh ke nilai bawaan baru. Yang
+     * pernah mengubah nilainya dibiarkan. Berjalan sekali.
+     */
+    private fun migrateGlassIos27() {
+        if (prefs.getBoolean(KEY_GLASS_IOS27_MIGRATED, false)) return
+        val edit = prefs.edit().putBoolean(KEY_GLASS_IOS27_MIGRATED, true)
+
+        val oldCustomLight = GlassCustom(
+            blur = 0.66f, saturation = 1f, tint = 1.67f, refraction = 0.99f,
+            refractionWidth = 0.36f, depth = true, rainbow = 0f, rim = 1f,
+            shadow = 1f, quality = 1f,
+        )
+        val oldCustomDark = GlassCustom(
+            blur = 0.66f, saturation = 2.2f, tint = 2.3f, refraction = 0.99f,
+            refractionWidth = 0.36f, depth = true, rainbow = 0f, rim = 0.5f,
+            shadow = 1.1f, quality = 1f,
+        )
+        val oldIndicatorLight = GlassIndicator(
+            restLens = true, restRefraction = 2.5f, restRefractionWidth = 2.13f,
+            liftRefraction = 0.93f, liftRefractionWidth = 0.46f, rainbow = 1f,
+            depth = true, blur = 1f, saturation = 2.16f, brightness = 1f,
+            fill = 1f, rim = 1f, innerShadow = 1f, innerRadius = 1f, shadow = 1f,
+            lift = 0.79f, iconLift = 0.19f, squash = 0.39f,
+        )
+        val oldIndicatorDark = GlassIndicator(
+            restLens = true, restRefraction = 0.56f, restRefractionWidth = 0.33f,
+            liftRefraction = 0.93f, liftRefractionWidth = 0.48f, rainbow = 1.3f,
+            depth = true, blur = 0.43f, saturation = 0.63f, brightness = 1.57f,
+            fill = 0.45f, rim = 0.75f, innerShadow = 2f, innerRadius = 1.01f,
+            shadow = 1.01f, lift = 0.79f, iconLift = 0.19f, squash = 0.39f,
+        )
+        val oldBar = GlassBarLayout(playerArt = 30.4f, playerTitleSize = 12.5f, edgeDepth = 1.7f)
+
+        // Kunci yang belum tersimpan dibaca sebagai default lama, jadi aman dihapus.
+        val c = oldCustomLight
+        val storedCustom = GlassCustom(
+            blur = prefs.getFloat(KEY_GLASS_BLUR, c.blur),
+            saturation = prefs.getFloat(KEY_GLASS_SATURATION, c.saturation),
+            tint = prefs.getFloat(KEY_GLASS_TINT, c.tint),
+            refraction = prefs.getFloat(KEY_GLASS_REFRACTION, c.refraction),
+            refractionWidth = prefs.getFloat(KEY_GLASS_REFRACTION_WIDTH, c.refractionWidth),
+            depth = prefs.getBoolean(KEY_GLASS_DEPTH, c.depth),
+            rainbow = prefs.getFloat(KEY_GLASS_RAINBOW, c.rainbow),
+            rim = prefs.getFloat(KEY_GLASS_RIM, c.rim),
+            shadow = prefs.getFloat(KEY_GLASS_SHADOW, c.shadow),
+            quality = prefs.getFloat(KEY_GLASS_QUALITY, c.quality),
+        ).coerced()
+        val i = oldIndicatorLight
+        val storedIndicator = GlassIndicator(
+            restLens = prefs.getBoolean(KEY_GIND_REST_LENS, i.restLens),
+            restRefraction = prefs.getFloat(KEY_GIND_REST_REFRACTION, i.restRefraction),
+            restRefractionWidth = prefs.getFloat(KEY_GIND_REST_WIDTH, i.restRefractionWidth),
+            liftRefraction = prefs.getFloat(KEY_GIND_LIFT_REFRACTION, i.liftRefraction),
+            liftRefractionWidth = prefs.getFloat(KEY_GIND_LIFT_WIDTH, i.liftRefractionWidth),
+            rainbow = prefs.getFloat(KEY_GIND_RAINBOW, i.rainbow),
+            depth = prefs.getBoolean(KEY_GIND_DEPTH, i.depth),
+            blur = prefs.getFloat(KEY_GIND_BLUR, i.blur),
+            saturation = prefs.getFloat(KEY_GIND_SATURATION, i.saturation),
+            brightness = prefs.getFloat(KEY_GIND_BRIGHTNESS, i.brightness),
+            fill = prefs.getFloat(KEY_GIND_FILL, i.fill),
+            rim = prefs.getFloat(KEY_GIND_RIM, i.rim),
+            innerShadow = prefs.getFloat(KEY_GIND_INNER_SHADOW, i.innerShadow),
+            innerRadius = prefs.getFloat(KEY_GIND_INNER_RADIUS, i.innerRadius),
+            shadow = prefs.getFloat(KEY_GIND_SHADOW, i.shadow),
+            lift = prefs.getFloat(KEY_GIND_LIFT, i.lift),
+            iconLift = prefs.getFloat(KEY_GIND_ICON_LIFT, i.iconLift),
+            squash = prefs.getFloat(KEY_GIND_SQUASH, i.squash),
+        ).coerced()
+        val usesOldGlass =
+            (storedCustom == oldCustomLight.coerced() && storedIndicator == oldIndicatorLight.coerced()) ||
+                (storedCustom == oldCustomDark.coerced() && storedIndicator == oldIndicatorDark.coerced())
+        if (usesOldGlass) {
+            edit.remove(KEY_GLASS_BLUR).remove(KEY_GLASS_SATURATION).remove(KEY_GLASS_TINT)
+                .remove(KEY_GLASS_REFRACTION).remove(KEY_GLASS_REFRACTION_WIDTH)
+                .remove(KEY_GLASS_DEPTH).remove(KEY_GLASS_RAINBOW).remove(KEY_GLASS_RIM)
+                .remove(KEY_GLASS_SHADOW).remove(KEY_GLASS_QUALITY)
+                .remove(KEY_GIND_REST_LENS).remove(KEY_GIND_REST_REFRACTION)
+                .remove(KEY_GIND_REST_WIDTH).remove(KEY_GIND_LIFT_REFRACTION)
+                .remove(KEY_GIND_LIFT_WIDTH).remove(KEY_GIND_RAINBOW).remove(KEY_GIND_DEPTH)
+                .remove(KEY_GIND_BLUR).remove(KEY_GIND_SATURATION).remove(KEY_GIND_BRIGHTNESS)
+                .remove(KEY_GIND_FILL).remove(KEY_GIND_RIM).remove(KEY_GIND_INNER_SHADOW)
+                .remove(KEY_GIND_INNER_RADIUS).remove(KEY_GIND_SHADOW).remove(KEY_GIND_LIFT)
+                .remove(KEY_GIND_ICON_LIFT).remove(KEY_GIND_SQUASH)
+        }
+
+        val storedBar = GlassBarLayout(
+            tabIconSize = prefs.getFloat(KEY_GBAR_TAB_ICON, oldBar.tabIconSize),
+            tabPadding = prefs.getFloat(KEY_GBAR_TAB_PADDING, oldBar.tabPadding),
+            labelGap = prefs.getFloat(KEY_GBAR_LABEL_GAP, oldBar.labelGap),
+            pillInset = prefs.getFloat(KEY_GBAR_PILL_INSET, oldBar.pillInset),
+            playerHeight = prefs.getFloat(KEY_GBAR_PLAYER_HEIGHT, oldBar.playerHeight),
+            playerArt = prefs.getFloat(KEY_GBAR_PLAYER_ART, oldBar.playerArt),
+            playerTitleSize = prefs.getFloat(KEY_GBAR_PLAYER_TITLE, oldBar.playerTitleSize),
+            playerArtistSize = prefs.getFloat(KEY_GBAR_PLAYER_ARTIST, oldBar.playerArtistSize),
+            componentGap = prefs.getFloat(KEY_GBAR_COMPONENT_GAP, oldBar.componentGap),
+            sideMargin = prefs.getFloat(KEY_GBAR_SIDE_MARGIN, oldBar.sideMargin),
+            bottomLift = prefs.getFloat(KEY_GBAR_BOTTOM_LIFT, oldBar.bottomLift),
+            inlineGutter = prefs.getFloat(KEY_GBAR_INLINE_GUTTER, oldBar.inlineGutter),
+            inlineGap = prefs.getFloat(KEY_GBAR_INLINE_GAP, oldBar.inlineGap),
+            inlineLift = prefs.getFloat(KEY_GBAR_INLINE_LIFT, oldBar.inlineLift),
+            edgeDepth = prefs.getFloat(KEY_GBAR_EDGE_DEPTH, oldBar.edgeDepth),
+        ).coerced()
+        if (storedBar == oldBar.coerced()) {
+            edit.remove(KEY_GBAR_TAB_ICON).remove(KEY_GBAR_TAB_PADDING).remove(KEY_GBAR_LABEL_GAP)
+                .remove(KEY_GBAR_PILL_INSET).remove(KEY_GBAR_PLAYER_HEIGHT)
+                .remove(KEY_GBAR_PLAYER_ART).remove(KEY_GBAR_PLAYER_TITLE)
+                .remove(KEY_GBAR_PLAYER_ARTIST).remove(KEY_GBAR_COMPONENT_GAP)
+                .remove(KEY_GBAR_SIDE_MARGIN).remove(KEY_GBAR_BOTTOM_LIFT)
+                .remove(KEY_GBAR_INLINE_GUTTER).remove(KEY_GBAR_INLINE_GAP)
+                .remove(KEY_GBAR_INLINE_LIFT).remove(KEY_GBAR_EDGE_DEPTH)
+        }
+        edit.apply()
     }
 
     private fun readQuality(key: String): AudioQuality {
@@ -2156,21 +2294,27 @@ object AppSettings {
         )
     }
 
-    /** Menghapus kedua titik mix [trackId], kembali ke pilihan Automix. */
-    fun clearMixPoints(trackId: String) = writeMixPoints(trackId, null)
+    fun setMixSavedCopy(mixId: String, playlistId: String) {
+        putMixSavedCopies(mixSavedCopies.value + (mixId to playlistId))
+    }
+
+    /** Dipanggil saat playlist dihapus, supaya mix-nya bisa disimpan lagi. */
+    fun forgetMixSavedCopy(playlistId: String) {
+        putMixSavedCopies(mixSavedCopies.value.filterValues { it != playlistId })
+    }
+
+    private fun putMixSavedCopies(copies: Map<String, String>) {
+        mixSavedCopies.value = copies
+        prefs.edit()
+            .putStringSet(KEY_MIX_SAVED_COPIES, copies.map { "${it.key}\t${it.value}" }.toSet())
+            .apply()
+    }
 
     /** Menandai playlist [playlistId] sebagai Mix, sehingga edit transisi custom berlaku di dalamnya. */
     fun addMixPlaylist(playlistId: String) {
         val id = playlistId.removePrefix("VL")
         if (id.isBlank()) return
         val next = mixPlaylistIds.value + id
-        mixPlaylistIds.value = next
-        prefs.edit().putStringSet(KEY_MIX_PLAYLIST_IDS, next).apply()
-    }
-
-    /** Mencabut tanda Mix dari playlist [playlistId]. */
-    fun removeMixPlaylist(playlistId: String) {
-        val next = mixPlaylistIds.value - playlistId.removePrefix("VL")
         mixPlaylistIds.value = next
         prefs.edit().putStringSet(KEY_MIX_PLAYLIST_IDS, next).apply()
     }
@@ -2975,6 +3119,11 @@ object AppSettings {
         val normalized = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         if (lyricsOffsetMs.value == normalized) return
         lyricsOffsetMs.value = normalized
+        if (lyricsOffsetGlobal.value) {
+            lyricsOffsetGlobalMs = normalized
+            prefs.edit().putInt(KEY_LYRICS_OFFSET_GLOBAL_MS, normalized).apply()
+            return
+        }
         val trackId = lyricsOffsetTrackId ?: return
         val next = LinkedHashMap(lyricsOffsetByTrack)
         next.remove(trackId)
@@ -2989,7 +3138,31 @@ object AppSettings {
     /** Points [lyricsOffsetMs] at [trackId]'s own saved offset, or 0 when it has none. */
     fun setLyricsOffsetTrack(trackId: String?) {
         lyricsOffsetTrackId = trackId?.takeIf { it.isNotBlank() }
-        lyricsOffsetMs.value = lyricsOffsetTrackId?.let { lyricsOffsetByTrack[it] } ?: 0
+        lyricsOffsetMs.value = if (lyricsOffsetGlobal.value) {
+            lyricsOffsetGlobalMs
+        } else {
+            lyricsOffsetTrackId?.let { lyricsOffsetByTrack[it] } ?: 0
+        }
+    }
+
+    /**
+     * Menyalakan: offset yang sedang tampil jadi offset semua lagu (kecuali sudah ada nilai
+     * global tersimpan). Mematikan: kembali ke offset milik lagu yang sedang diputar.
+     */
+    fun setLyricsOffsetGlobal(value: Boolean) {
+        if (lyricsOffsetGlobal.value == value) return
+        lyricsOffsetGlobal.value = value
+        val editor = prefs.edit().putBoolean(KEY_LYRICS_OFFSET_GLOBAL, value)
+        if (value) {
+            if (lyricsOffsetGlobalMs == 0) {
+                lyricsOffsetGlobalMs = lyricsOffsetMs.value
+                editor.putInt(KEY_LYRICS_OFFSET_GLOBAL_MS, lyricsOffsetGlobalMs)
+            }
+            lyricsOffsetMs.value = lyricsOffsetGlobalMs
+        } else {
+            lyricsOffsetMs.value = lyricsOffsetTrackId?.let { lyricsOffsetByTrack[it] } ?: 0
+        }
+        editor.apply()
     }
 
     private fun readLyricsOffsetByTrack(): Map<String, Int> {
@@ -3191,13 +3364,44 @@ object AppSettings {
 
     fun setCanvasProviderOrder(value: List<CanvasProvider>) {
         val order = CanvasProvider.ordered(value)
-        canvasProviderOrder.value = order
+        canvasProviderFullOrder.value = order
+        publishCanvasProviderOrder()
         prefs.edit().putString(KEY_CANVAS_PROVIDER_ORDER, order.joinToString(",") { it.name }).apply()
     }
 
+    fun setCanvasProviderEnabled(provider: CanvasProvider, enabled: Boolean) {
+        if (provider == CanvasProvider.ZENITH) return
+        val disabled = if (enabled) {
+            canvasDisabledProviders.value - provider
+        } else {
+            canvasDisabledProviders.value + provider
+        }
+        canvasDisabledProviders.value = disabled
+        publishCanvasProviderOrder()
+        prefs.edit()
+            .putString(KEY_CANVAS_DISABLED_PROVIDERS, disabled.joinToString(",") { it.name })
+            .apply()
+    }
+
     fun resetCanvasProviderOrder() {
+        canvasDisabledProviders.value = emptySet()
+        prefs.edit().remove(KEY_CANVAS_DISABLED_PROVIDERS).apply()
         setCanvasProviderOrder(CanvasProvider.defaultOrder)
     }
+
+    /** Urutan yang benar-benar ditanyai: hanya penyedia yang aktif. */
+    private fun publishCanvasProviderOrder() {
+        val disabled = canvasDisabledProviders.value
+        canvasProviderOrder.value = canvasProviderFullOrder.value.filter { it !in disabled }
+    }
+
+    private fun readCanvasDisabledProviders(): Set<CanvasProvider> =
+        prefs.getString(KEY_CANVAS_DISABLED_PROVIDERS, null)
+            .orEmpty()
+            .split(",")
+            .mapNotNull { name -> CanvasProvider.entries.firstOrNull { it.name == name } }
+            .filter { it != CanvasProvider.ZENITH }
+            .toSet()
 
     /**
      * Nothing stored yet: an upgrade from the old switch keeps what it chose
@@ -3247,6 +3451,12 @@ object AppSettings {
             editor.putBoolean(KEY_APPLE_MUSIC_BLUR, false)
         }
         editor.apply()
+    }
+
+    fun setSwiftAnimation(value: Boolean) {
+        swiftAnimation.value = value
+        com.music.zenith.ui.player.SwiftAnimationState.enabled = value
+        prefs.edit().putBoolean(KEY_SWIFT_ANIMATION, value).apply()
     }
 
     /** Menyalakan Apple Music blur otomatis mematikan legacy mesh (keduanya saling eksklusif). */
@@ -3835,6 +4045,7 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_DOWNLOAD_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
+        KEY_IMAGE_CACHE_FORMAT,
         KEY_ONBOARDING_COMPLETE,
     )
 
@@ -3842,6 +4053,9 @@ object AppSettings {
     const val MAX_CACHE_LIMIT_BYTES = 10L * 1024 * 1024 * 1024
 
     const val DEFAULT_CANVAS_CACHE_LIMIT_BYTES = 256L * 1024 * 1024
+
+    /** Bump only when the bytes Coil keeps on disk would be wrong for a new build; see [consumeImageCacheFormat]. */
+    const val IMAGE_CACHE_FORMAT = 1
     const val MIN_CANVAS_CACHE_LIMIT_BYTES = 128L * 1024 * 1024
     const val MAX_CANVAS_CACHE_LIMIT_BYTES = 5L * 1024 * 1024 * 1024
 
@@ -3896,6 +4110,7 @@ object AppSettings {
     private const val MAX_MIX_POINT_TRACKS = 2000
     private const val KEY_MIX_PAIR_CONFIGS = "mix_pair_configs"
     private const val KEY_MIX_PLAYLIST_IDS = "mix_playlist_ids"
+    private const val KEY_MIX_SAVED_COPIES = "mix_saved_copies"
     private const val MAX_MIX_PAIR_CONFIGS = 2000
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
@@ -3997,6 +4212,7 @@ object AppSettings {
     private const val KEY_GBAR_INLINE_LIFT = "glass_bar_inline_lift"
     private const val KEY_GBAR_EDGE_DEPTH = "glass_bar_edge_depth"
     private const val KEY_GLASS_USER_PRESETS = "glass_user_presets"
+    private const val KEY_GLASS_IOS27_MIGRATED = "glass_ios27_migrated"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LIQUID_FLOW = "liquid_flow_motion"
@@ -4004,6 +4220,8 @@ object AppSettings {
     private const val KEY_PLAYBACK_RATE = "playback_rate"
     private const val KEY_PLAYBACK_TEMPO = "playback_tempo"
     private const val KEY_LYRICS_OFFSET_BY_TRACK = "lyrics_offset_by_track"
+    private const val KEY_LYRICS_OFFSET_GLOBAL = "lyrics_offset_global"
+    private const val KEY_LYRICS_OFFSET_GLOBAL_MS = "lyrics_offset_global_ms"
     private const val MAX_LYRICS_OFFSET_TRACKS = 5000
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_AI_ENABLED = "ai_translate_enabled"
@@ -4014,6 +4232,7 @@ object AppSettings {
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"
     private const val KEY_PRIORITIZE_SPOTIFY_CANVAS = "prioritize_spotify_canvas"
     private const val KEY_CANVAS_PROVIDER_ORDER = "canvas_provider_order"
+    private const val KEY_CANVAS_DISABLED_PROVIDERS = "canvas_disabled_providers"
     private const val KEY_SIGNATURE_API_ENABLED = "signature_api_enabled"
     private const val KEY_SIGNATURE_API_URL = "signature_api_url"
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
@@ -4021,6 +4240,7 @@ object AppSettings {
     private const val KEY_CANVAS_PANEL_DEFAULT_BACKDROP = "canvas_panel_default_backdrop"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_APPLE_MUSIC_BLUR = "apple_music_blur"
+    private const val KEY_SWIFT_ANIMATION = "swift_animation"
     private const val KEY_ROCKLY_STAR_GATE_DONE = "rockly_flow_star_gate_done"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
@@ -4086,6 +4306,7 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+    private const val KEY_IMAGE_CACHE_FORMAT = "image_cache_format"
 }
 
 

@@ -1,7 +1,10 @@
 package com.music.zenith.ui.components
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeEffectScope
@@ -58,8 +61,12 @@ fun menuFrost(fill: Color, alpha: Float = MENU_FROST_ALPHA): HazeStyle = HazeSty
  * under a blur this wide and a slab this opaque, more pixels than that are not
  * there to be seen.
  */
-fun Modifier.liveMenuFrost(state: HazeState, fill: Color): Modifier =
-    optimizedHazeEffect(state = state, style = menuFrost(fill)) {
+fun Modifier.liveMenuFrost(
+    state: HazeState,
+    fill: Color,
+    alpha: Float = MENU_FROST_ALPHA,
+): Modifier =
+    optimizedHazeEffect(state = state, style = menuFrost(fill, alpha)) {
         inputScale = HazeInputScale.Fixed(LIVE_FROST_INPUT_SCALE)
     }
 
@@ -70,3 +77,28 @@ const val MENU_FROST_ALPHA = 0.80f
 
 /** The menu panel's charcoal, and the player's — which is dark whatever the theme. */
 val MenuFrostDark = Color(0xFF1C1C1E)
+
+/** Tint kaca abu-abu netral ala Apple Music untuk drawer dan popup di atas player. */
+val PlayerGlassTint = Color(0xFF8E8E93)
+
+/** Seberapa pekat [PlayerGlassTint] menutupi frost-nya. */
+const val PLAYER_GLASS_ALPHA = 0.50f
+
+/** Saturasi frost untuk tint netral: warna sampul tidak lagi menjadikan panel cokelat atau biru. */
+const val PLAYER_GLASS_SATURATION = 0.4f
+
+/** Tint kaca player saat tema aplikasi gelap: abu-abu sedikit lebih gelap dari versi terang. */
+val PlayerGlassTintDark = Color(0xFF5C5C61)
+
+/** Seberapa pekat [PlayerGlassTintDark] menutupi frost-nya. */
+const val PLAYER_GLASS_ALPHA_DARK = 0.55f
+
+/** Tint kaca player: abu-abu netral di tema terang, charcoal pekat di tema gelap. */
+@Composable
+fun playerGlassTint(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) PlayerGlassTintDark else PlayerGlassTint
+
+/** Alpha tint kaca player sesuai tema aplikasi. */
+@Composable
+fun playerGlassAlpha(): Float =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) PLAYER_GLASS_ALPHA_DARK else PLAYER_GLASS_ALPHA

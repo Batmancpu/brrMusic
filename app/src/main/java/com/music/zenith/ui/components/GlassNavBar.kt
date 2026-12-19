@@ -68,7 +68,6 @@ import com.music.zenith.data.model.artworkAt
 import com.music.zenith.ui.components.floatingtabbar.FloatingTabBar
 import com.music.zenith.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.zenith.ui.components.floatingtabbar.FloatingTabBarScrollConnection
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.draw.drawWithContent
@@ -97,9 +96,8 @@ import androidx.compose.foundation.layout.fillMaxSize
  * [scrollConnection], which the page's scroll has to be dispatched into for any
  * of this to move; see MainActivity's `nestedScroll`.
  *
- * Every surface here samples the app backdrop through [Modifier.liquidGlass], so
- * this is only ever used where that is supported and switched on — off either,
- * MainActivity draws [MiniPlayer] and [FloatingBottomBar] instead.
+ * Every surface here samples the app backdrop through [Modifier.liquidGlass];
+ * with glass off or unsupported only the material differs.
  *
  * [song] null means nothing is playing, and the accessory is simply absent: the
  * bar is then the tab pill and Search alone, and the collapse still works.
@@ -254,9 +252,9 @@ val haptics = rememberHaptics()
             indicatorColor = if (!glass) {
                 (PageChromeAccent.active ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.14f)
             } else if (isDarkGlass) {
-                Color.Black.copy(alpha = 0.30f)
+                Color.Black.copy(alpha = 0.42f)
             } else {
-                glassIndicatorColor()
+                Color.Black.copy(alpha = 0.08f)
             },
             selectedContentColor = selectedColor,
         ),
@@ -748,6 +746,7 @@ private fun PillTinted(
 ) {
     val geometry = LocalTabPillGeometry.current
     val mask = LocalTabPillMask.current
+    val coverage = com.music.zenith.ui.components.floatingtabbar.LocalTabPillCoverage.current
     val hasPill by remember(geometry) { derivedStateOf { !geometry().isUnspecified } }
     if (!hasPill) {
         content(if (isSelected) selected else unselected)
@@ -765,6 +764,13 @@ private fun PillTinted(
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
+                    // Pil diam di tab ini: warnai penuh tanpa hitung koordinat. Ikon yang
+                    // baru kembali dari bar inline (shared element) koordinatnya belum
+                    // mengendap, dan tidak digambar ulang sesudahnya, jadi tinggal putih.
+                    if (coverage() >= 0.99f) {
+                        drawContent()
+                        return@drawWithContent
+                    }
                     // Mask mengikuti bentuk pil asli (rounded rect, ikut stretch/squash/lift),
                     // dikonversi ke koordinat kotak ini tiap frame.
                     val rowCoords = mask?.rowCoordinates

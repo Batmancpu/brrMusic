@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
-const { isMaintenance } = require("./_maintenance");
+const { isMaintenance, isTestUser } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -65,7 +65,8 @@ async function isAdmin(userId) {
   const json = await res.json();
   if (!json.ok) return false;
   const status = json.result.status;
-  return status === "creator" || status === "administrator";
+  if (status !== "creator" && status !== "administrator") return false;
+  return !(await isTestUser(userId));
 }
 
 function str(field) {
@@ -75,6 +76,54 @@ function str(field) {
 function fold(text) {
   return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+const CANVAS_DAILY_LIMIT = 3;
+const ART_DAILY_LIMIT = 5;
+function dayKey(offsetDays) {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000 + (offsetDays || 0) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function countUploads(token, uid) {
+  const r = await fetch(FS + ":runQuery", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "uploadLog" }],
+        where: { fieldFilter: { field: { fieldPath: "uid" }, op: "EQUAL", value: { stringValue: uid } } },
+        limit: 200
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!r.ok) throw new Error("firestore query " + r.status);
+  const since = Date.now() - 24 * 60 * 60 * 1000;
+  const out = { canvas: 0, art: 0 };
+  for (const row of await r.json()) {
+    const f = row.document && row.document.fields;
+    if (!f) continue;
+    const at = f.at && f.at.timestampValue ? Date.parse(f.at.timestampValue) : 0;
+    if (at < since) continue;
+    if (str(f.type) === "art") {
+      if (!(f.paid && f.paid.booleanValue)) out.art += 1;
+    } else out.canvas += 1;
+  }
+  return out;
+}
+
+async function bonusOf(token, uid) {
+  const r = await fetch(FS + "/bonusUploads/" + uid, {
+    headers: { Authorization: "Bearer " + token },
+    signal: AbortSignal.timeout(8000)
+  });
+  const empty = { credits: 0, streak: 0, best: 0, wins: 0 };
+  if (!r.ok) return empty;
+  const f = (await r.json()).fields || {};
+  const num = (field) => (field && field.integerValue ? Math.max(0, parseInt(field.integerValue, 10) || 0) : 0);
+  const lastDay = f.lastDay && f.lastDay.stringValue ? f.lastDay.stringValue : "";
+  const alive = lastDay === dayKey(0) || lastDay === dayKey(-1);
+  return { credits: num(f.credits), streak: alive ? num(f.streak) : 0, best: num(f.bestStreak), wins: num(f.wins) };
 }
 
 const findCache = new Map();
@@ -124,6 +173,32 @@ module.exports = async (req, res) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     if (body.action === "role") {
       res.status(200).json({ admin: await isAdmin(session.uid) });
+      return;
+    }
+    if (body.action === "quota") {
+      const me = String(session.uid);
+      const admin = await isAdmin(me);
+      let target = me;
+      if (body.uid !== undefined && String(body.uid) !== me) {
+        if (!/^\d{1,20}$/.test(String(body.uid))) {
+          res.status(400).json({ error: "bad_uid" });
+          return;
+        }
+        if (!admin) {
+          res.status(403).json({ error: "forbidden" });
+          return;
+        }
+        target = String(body.uid);
+      }
+      const unlimited = target === me ? admin : await isAdmin(target);
+      const used = await countUploads(token, target);
+      const bonus = await bonusOf(token, target);
+      res.status(200).json({
+        unlimited,
+        canvas: { used: used.canvas, limit: CANVAS_DAILY_LIMIT },
+        art: { used: used.art, limit: ART_DAILY_LIMIT, bonus: bonus.credits },
+        streak: { current: bonus.streak, best: bonus.best, wins: bonus.wins }
+      });
       return;
     }
     if (body.action === "find") {
@@ -223,7 +298,7 @@ module.exports = async (req, res) => {
         }).catch(() => {});
       }
       const fileName = str(df.url).split("/").pop();
-      if (/^\d+-[0-9a-f-]{36}\.(mp4|png|gif)$/.test(fileName)) {
+      if (/^\d+-[0-9a-f-]{36}\.(mp4|png|gif|webp)$/.test(fileName)) {
         await fetch(SUPABASE_URL + "/storage/v1/object/" + (coll === "artworks" ? "artwork" : "canvas") + "/" + fileName, {
           method: "DELETE",
           headers: { apikey: process.env.SUPABASE_SECRET_KEY },

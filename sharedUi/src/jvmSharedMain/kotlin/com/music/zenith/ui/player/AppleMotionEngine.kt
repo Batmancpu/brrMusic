@@ -27,6 +27,21 @@ interface AppleMotionEngine {
         onFrame: (ImageBitmap) -> Unit,
     )
 
+    /**
+     * Seperti [render], tetapi animasi swirl dimulai [startOffsetMs] ms ke dalam loop-nya,
+     * supaya player yang dibuka lagi melanjutkan dari fase terakhir, bukan dari awal.
+     * Implementasi yang belum mendukung boleh mengabaikan offset (bawaan: mulai dari awal).
+     */
+    suspend fun renderFrom(
+        source: ImageBitmap,
+        viewWidthPx: Int,
+        viewHeightPx: Int,
+        density: Density,
+        layoutDirection: LayoutDirection,
+        startOffsetMs: Long,
+        onFrame: (ImageBitmap) -> Unit,
+    ) = render(source, viewWidthPx, viewHeightPx, density, layoutDirection, onFrame)
+
     /** Strip bawah frame klip yang dikecilkan dan di-blur sendiri (wash dan sambungan). */
     fun buildStrip(source: ImageBitmap): MotionStrip?
 
@@ -74,6 +89,15 @@ interface AppleMotionEngine {
     /** Alpha sambungan blur canvas saat dock: memudar halus menuju mini player. */
     fun dockExtensionFade(t: Float): Float
 
+    /**
+     * Lebar panel yang tumbuh dari pill (0 di pill, 1 selebar layar) untuk jarak buka [t].
+     * Bawaan: menyusul lebih cepat dari naiknya, penuh di 80% jalan.
+     */
+    fun dockPanelWide(t: Float): Float {
+        val x = (t / 0.8f).coerceIn(0f, 1f)
+        return 1f - (1f - x) * (1f - x)
+    }
+
     /** Kaki blur 40% bawah frame klip untuk halaman album (sejajar dengan klip, tidak digelapkan). */
     fun buildAlbumStrip(source: ImageBitmap): MotionStrip?
 
@@ -101,6 +125,49 @@ interface AppleMotionEngine {
      * [phase] 0..1 adalah satu putaran loop yang mulus. False berarti tidak digambar.
      */
     fun drawReplayMesh(scope: DrawScope, phase: Float): Boolean = false
+
+    /**
+     * Menggambar frame swirl langsung ke [scope] (seluruh ukurannya) lengkap dengan scrim
+     * dan dither di resolusi layar, tanpa pembulatan 8-bit di antaranya, sehingga gradasi
+     * gelap tidak bergaris. [seamY] > 0 memakai tata letak seam (cermin di bawah banner).
+     * False berarti tidak didukung (API < 33); pemanggil memakai jalur gambar lama.
+     */
+    fun drawDitheredSwirl(
+        scope: DrawScope,
+        frame: ImageBitmap,
+        seamY: Float,
+        isDarkTheme: Boolean,
+    ): Boolean = false
+
+    /** True: cover, isi, dan kontrol bergerak linear seperti morph SwiftUI, dengan atau tanpa canvas. */
+    val dockSwiftMorph: Boolean get() = false
+
+    /** Gerak bar saat mini player pindah ke inline dan sebaliknya; null memakai bawaan. */
+    fun barMotion(): SwiftBarMotion? = null
+
+    /** Progres (0..1) lebar canvas menuju tepi panel untuk jarak buka [t]; null memakai bawaan. */
+    fun dockCanvasWide(t: Float): Float? = null
+
+    /** Kekakuan pegas buka/tutup player; null memakai bawaan. */
+    fun dockSpringStiffness(): Float? = null
+
+    /** Alpha baris mini di atas panel untuk jarak buka [t]; null memakai bawaan. */
+    fun dockRowAlpha(t: Float): Float? = null
+
+    /** Sudut panel (px) untuk jarak buka [t]; null memakai bawaan. */
+    fun dockPanelCornerPx(t: Float, pillCornerPx: Float, sheetCornerPx: Float): Float? = null
+
+    /** Setelah ditarik turun: true tetap terbuka, false ditutup, null memakai bawaan. */
+    fun dockKeepsOpen(pulled: Float, velocity: Float, travel: Float): Boolean? = null
+
+    /** Skala halaman di belakang player; [t] 0 = mini player, 1 = terbuka penuh. 1 = tanpa zoom-out. */
+    fun stackScale(t: Float): Float = 1f
+
+    /** Geser ke bawah halaman di belakang player, dalam dp, untuk [t]. */
+    fun stackShiftDp(t: Float): Float = 0f
+
+    /** Sudut halaman di belakang player, dalam dp, untuk [t]. 0 = tidak dibulatkan. */
+    fun stackCornerDp(t: Float): Float = 0f
 }
 
 /**

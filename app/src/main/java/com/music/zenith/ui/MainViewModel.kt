@@ -14,6 +14,7 @@ import com.music.zenith.auth.adjacentProfile
 import com.music.zenith.data.AppUpdateChecker
 import com.music.zenith.data.LocalMediaRepository
 import com.music.zenith.data.LikeState
+import com.music.zenith.data.LikedMusicCache
 import com.music.zenith.data.YtMusicRepository
 import com.music.zenith.data.TopPicks
 import com.music.zenith.data.AppleArtistPhotos
@@ -66,7 +67,6 @@ import com.music.zenith.data.model.SubscriptionState
 import com.music.zenith.data.model.UiState
 import com.music.zenith.data.model.UserPlaylist
 import com.music.zenith.data.model.SearchHistoryEntity
-import com.music.zenith.data.model.EntityType
 import com.music.zenith.data.settings.SearchHistory
 import com.music.zenith.download.Downloads
 import android.util.LruCache
@@ -642,7 +642,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val channels: StateFlow<List<AccountChannel>> = _channels.asStateFlow()
 
     private val _channelsLoading = MutableStateFlow(false)
-    val channelsLoading: StateFlow<Boolean> = _channelsLoading.asStateFlow()
 
     /**
      * The chosen channel's [AccountChannel.key], or null while the app is
@@ -651,7 +650,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _selectedChannelKey = MutableStateFlow(
         authStore.activeSession?.activeProfileId ?: authStore.channelPageId ?: authStore.channelDataSyncId,
     )
-    val selectedChannelKey: StateFlow<String?> = _selectedChannelKey.asStateFlow()
 
     private val _selectedChannelName = MutableStateFlow(
         authStore.activeSession?.profiles?.firstOrNull { it.profileId == authStore.activeProfileId }?.name
@@ -1270,6 +1268,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Mix yang salinannya sedang dibuat, supaya tombol + tidak membuat playlist dobel. */
+    private val _savingMixes = MutableStateFlow<Set<String>>(emptySet())
+    val savingMixes: StateFlow<Set<String>> = _savingMixes.asStateFlow()
+
+    fun saveMixCopy(mixId: String, title: String, songs: List<Song>) {
+        if (mixId in _savingMixes.value) return
+        _savingMixes.value += mixId
+        createPlaylistWithVideoIds(
+            title = title,
+            privacy = PlaylistPrivacy.PRIVATE,
+            videoIds = songs.map { it.videoId },
+            songs = songs,
+        ) { browseId, _, _ ->
+            if (browseId != null) AppSettings.setMixSavedCopy(mixId, browseId)
+            _savingMixes.value -= mixId
+        }
+    }
+
     /**
      * Drops [song] from the playlist page it is being read on, and takes the
      * row out from under the reader rather than waiting for a re-fetch.
@@ -1481,6 +1497,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.deletePlaylist(playlist.playlistId).fold(
                 onSuccess = {
+                    AppSettings.forgetMixSavedCopy(playlist.browseId)
                     _playlists.value = _playlists.value
                         .filterNot { it.playlistId == playlist.playlistId }
                     // The card in the library tab, which is the surface the
@@ -1607,9 +1624,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // and the dozen-odd artwork browses after it went out at launch with
         // Home's own requests, to the same host, for a page not yet opened.
         if (_signedIn.value) {
-            loadLibrary()
             loadAccount()
-            loadPlaylists()
+            // Library (and the Liked Music sync it starts) and playlists are
+            // for tabs not yet open: they wait for Home's first page instead
+            // of racing it for bandwidth and main-thread time.
+            viewModelScope.launch {
+                withTimeoutOrNull(8_000L) { _homePendingShelves.first { it == 0 } }
+                delay(1_200L)
+                loadLibrary()
+                loadPlaylists()
+            }
         }
         viewModelScope.launch {
             // drop(1): the current value is just the count so far, not a play.
@@ -2066,7 +2090,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // only once the core feed is in, so the rows never swap places with
             // whichever request happened to answer first.
             val supplements = YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.map { browseId ->
-                async { runCatching { YtMusicRepository.homeSupplement(browseId).getOrNull() }.getOrNull() }
+                async {
+                    // Published only once the core feed is in, so asking any
+                    // earlier just splits the connection while Home is drawing.
+                    coreFeed.join()
+                    runCatching { YtMusicRepository.homeSupplement(browseId).getOrNull() }.getOrNull()
+                }
             }
             launch {
                 coreFeed.join()
@@ -2110,6 +2139,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             _topPicksLoading.value = _topPicks.value == null
+            if (!rebuild) {
+                // The rebuild fans out into history, mixes and a landing page
+                // per artist, which used to land just as Home drew its first
+                // covers. Let Home's own requests finish first; with a row
+                // already on screen, give the covers a moment more.
+                withTimeoutOrNull(8_000L) { _homePendingShelves.first { it == 0 } }
+                if (stored != null) delay(1_500L)
+            }
             val picks = buildTopPicks()?.takeIf { it.isNotEmpty() }
             if (identity != listenerKey()) return@launch
             _topPicksLoading.value = false
@@ -2187,6 +2224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return TopPicks.LocalTaste(
             artists = month.artists.take(10).map { ArtistRef(name = it.title, browseId = it.browseId) },
             songs = month.songs.take(5).map { it.song },
+            monthSongs = month.songs.take(30).map { it.song },
             genres = month.genres.take(3).map { it.title },
             topSongs = runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }
                 .getOrNull()?.songs.orEmpty().take(30).map { it.song },
@@ -2496,77 +2534,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun recordEntity(entity: SearchHistoryEntity) = SearchHistory.record(entity)
 
     /**
-     * Records a track entity from a search hit.
-     * Checks _typeaheadResults first (live media while typing), then _results
-     * (committed search). Falls back to recording the raw query if no song data
-     * is available.
-     */
-    fun recordSearch() {
-        val q = _query.value.trim()
-        if (q.isEmpty()) return
-        // Prefer typeahead results — they are live and always available while typing.
-        val fromTypeahead = _typeaheadResults.value.firstOrNull {
-            it is SearchResult.TopTrack || it is SearchResult.Track
-        }
-        if (fromTypeahead is SearchResult.Track) {
-            recordEntity(SearchHistoryEntity(
-                id = fromTypeahead.song.videoId,
-                title = fromTypeahead.song.title,
-                subtitle = listOfNotNull(fromTypeahead.song.artist).joinToString(" · "),
-                artworkUrl = fromTypeahead.song.thumbnailUrl,
-                entityType = EntityType.TRACK,
-            ))
-            return
-        }
-        if (fromTypeahead is SearchResult.TopTrack) {
-            recordEntity(SearchHistoryEntity(
-                id = fromTypeahead.song.videoId,
-                title = fromTypeahead.song.title,
-                subtitle = listOfNotNull(fromTypeahead.song.artist).joinToString(" · "),
-                artworkUrl = fromTypeahead.song.thumbnailUrl,
-                entityType = EntityType.TRACK,
-            ))
-            return
-        }
-        // Fall back to committed search results.
-        val topResult = (_results.value as? UiState.Success)?.data?.firstOrNull {
-            it is SearchResult.TopTrack || it is SearchResult.Track
-        }
-        if (topResult is SearchResult.Track) {
-            recordEntity(SearchHistoryEntity(
-                id = topResult.song.videoId,
-                title = topResult.song.title,
-                subtitle = listOfNotNull(topResult.song.artist).joinToString(" · "),
-                artworkUrl = topResult.song.thumbnailUrl,
-                entityType = EntityType.TRACK,
-            ))
-        } else if (topResult is SearchResult.TopTrack) {
-            recordEntity(SearchHistoryEntity(
-                id = topResult.song.videoId,
-                title = topResult.song.title,
-                subtitle = listOfNotNull(topResult.song.artist).joinToString(" · "),
-                artworkUrl = topResult.song.thumbnailUrl,
-                entityType = EntityType.TRACK,
-            ))
-        } else {
-            // Fallback: record as a raw-text entity for backwards compatibility
-            recordEntity(SearchHistoryEntity(
-                id = "q:$q",
-                title = q,
-                subtitle = "",
-                artworkUrl = null,
-                entityType = EntityType.TRACK,
-            ))
-        }
-    }
-
-    /**
      * Runs a term the user picked out of a list rather than typed — a recent
      * search, or one of [suggestions] — and floats it to the top of the
      * history. Picking is as deliberate as submitting, so it searches on the
      * spot.
      *
-     * Recording happens downstream via [recordSearch] when the user actually
+     * Recording happens downstream via [recordEntity] when the user actually
      * interacts with a result (taps a song, album, or artist card), which
      * ensures the saved entity carries real artwork and metadata instead of
      * a blank placeholder.
@@ -3215,12 +3188,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
             OfflinePlaylists.get(browseId)?.let { name = it.title }
-            // The Downloads folder is verified file by file, which is slow for a
-            // big library. The newest tracks go up first and the full read below
-            // replaces them when it finishes.
+            // Verifying the Downloads folder file by file is slow for a big
+            // library. Every track from the record goes up at once, unverified,
+            // and the full read below replaces it when it finishes.
             var quickShown = false
             if (browseId == "local:downloads") {
-                val firstBatch = Downloads.getDownloadedSongs(getApplication<Application>(), limit = 50)
+                val firstBatch = Downloads.getDownloadedSongs(
+                    getApplication<Application>(),
+                    verify = false,
+                )
                 if (firstBatch.isNotEmpty()) {
                     quickShown = true
                     _detailStack.value = _detailStack.value.map {
@@ -3228,6 +3204,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             it.copy(songs = UiState.Success(firstBatch))
                         } else it
                     }
+                }
+            }
+            val likedKey = if (browseId == YtMusicRepository.LIKED_MUSIC) listenerKey() else null
+            val cachedLiked = likedKey?.let { LikedMusicCache.read(getApplication<Application>(), it) }.orEmpty()
+            if (cachedLiked.isNotEmpty()) {
+                quickShown = true
+                _detailStack.value = _detailStack.value.map {
+                    if (it.browseId == browseId && it.songs is UiState.Loading) {
+                        it.copy(songs = UiState.Success(cachedLiked))
+                    } else it
                 }
             }
             val local = localPageState(browseId)
@@ -3293,16 +3279,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             if (page.songs.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
-                                more = page.continuation
+                                var rows = page.songs
+                                var token = page.continuation
+                                // Cache sudah tampil: kumpulkan semua halaman dulu supaya
+                                // daftar tidak menyusut lalu tumbuh lagi.
+                                if (cachedLiked.isNotEmpty()) {
+                                    val seen = HashSet<String>()
+                                    while (true) {
+                                        val current = token ?: break
+                                        if (!seen.add(current)) break
+                                        val next = retryingOrNull(FILL_IN_RETRIES_MS) {
+                                            YtMusicRepository.moreSongs(current).getOrNull()
+                                        } ?: break
+                                        rows = rows + next.songs
+                                        token = next.continuation
+                                    }
+                                    if (token != null) rows = rows + cachedLiked
+                                    rows = rows.distinctBy { it.contextEntryKey() }
+                                    token = null
+                                }
+                                if (likedKey != null && token == null) {
+                                    LikedMusicCache.write(getApplication<Application>(), likedKey, rows)
+                                }
+                                more = token
                                 suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
                                 library = page.library
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                                UiState.Success(rows.withArtwork(thumbnailUrl ?: artwork))
                             }
                         },
                         onFailure = {
                             // Offline / gagal: Liked Music jatuh ke salinan unduhan.
                             val offline = if (browseId == YtMusicRepository.LIKED_MUSIC) {
-                                downloadedCopyOf(browseId)
+                                cachedLiked.ifEmpty { downloadedCopyOf(browseId) }
                             } else {
                                 emptyList()
                             }
@@ -3695,6 +3703,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (!progressed) return@launch
                 _detailStack.value = updated
                 next = fetched.continuation
+            }
+            if (browseId == YtMusicRepository.LIKED_MUSIC) {
+                val key = listenerKey() ?: return@launch
+                val full = _detailStack.value.lastOrNull { it.browseId == browseId }?.songs
+                if (full is UiState.Success) {
+                    LikedMusicCache.write(getApplication<Application>(), key, full.data)
+                }
             }
         }.also { job ->
             job.invokeOnCompletion {

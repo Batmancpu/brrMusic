@@ -64,6 +64,8 @@ internal fun AudioPopupCard(
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = LocalPlayerFrost.current
+    val glassTint = playerGlassTint()
+    val glassAlpha = playerGlassAlpha()
     // onDismiss now fires once the exit has played; scrim, Back and Done all
     // go through the same reverse animation.
     val popup = rememberMacOSPopupState(onClosed = onDismiss)
@@ -93,13 +95,17 @@ internal fun AudioPopupCard(
                     when {
                         reduceDynamicBlur -> Modifier.background(MenuFrostDark)
                         frost != null -> with(frost) {
-                            Modifier.frostPanel(POPUP_CARD_SHAPE, MenuFrostDark.copy(alpha = MENU_FROST_ALPHA))
+                            Modifier.frostPanel(
+                                POPUP_CARD_SHAPE,
+                                glassTint.copy(alpha = glassAlpha),
+                                PLAYER_GLASS_SATURATION,
+                            )
                         }
-                        else -> Modifier.liveMenuFrost(hazeState, MenuFrostDark)
+                        else -> Modifier.liveMenuFrost(hazeState, glassTint, glassAlpha)
                     }
                 )
-                .liquidGlassRim(POPUP_CARD_SHAPE)
-                .touchGlow()
+                .liquidGlassRim(POPUP_CARD_SHAPE, strength = POPUP_RIM_STRENGTH)
+                .glassGlow(POPUP_CARD_SHAPE)
                 // Swallows the tap before it reaches the scrim behind, so
                 // touching the card itself never dismisses it.
                 .clickable(

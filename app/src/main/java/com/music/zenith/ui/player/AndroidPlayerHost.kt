@@ -78,6 +78,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val lyricsBlur get() = AppSettings.lyricsBlur
         override val liquidFlow get() = AppSettings.liquidFlow
         override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
+        override val lyricsOffsetGlobal get() = AppSettings.lyricsOffsetGlobal
         override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
         override val meteredConnection get() = AppSettings.meteredConnection
         override val streamCeilingOverride get() = AppSettings.streamCeilingOverride
@@ -121,6 +122,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
+        override fun setLyricsOffsetGlobal(value: Boolean) = AppSettings.setLyricsOffsetGlobal(value)
         override fun setMixEditorWanted(value: Boolean) {
             AppSettings.mixEditorWanted.value = value
         }
@@ -408,7 +410,14 @@ private class BackdropPlayerFrost(private val backdrop: LayerBackdrop) : PlayerF
 
     override fun Modifier.frostPanel(shape: Shape, fill: Color): Modifier = menuBackdropFrost(backdrop, shape, fill)
 
+    override fun Modifier.frostPanel(shape: Shape, fill: Color, saturation: Float): Modifier =
+        menuBackdropFrost(backdrop, shape, fill, saturation)
+
     @Composable
     override fun Modifier.frostRim(shape: Shape): Modifier =
-        if (shape is androidx.compose.foundation.shape.CornerBasedShape) liquidGlassRim(shape) else this
+        if (shape is androidx.compose.foundation.shape.CornerBasedShape) {
+            liquidGlassRim(shape, strength = com.music.zenith.ui.components.POPUP_RIM_STRENGTH)
+        } else {
+            this
+        }
 }

@@ -278,6 +278,8 @@ interface PlayerSettingsSource {
     /** Efek lirik LiquidFlow nyala: efek Motion dipakai. Mati: efek bawaan. */
     val liquidFlow: StateFlow<Boolean>
     val lyricsOffsetMs: StateFlow<Int>
+    /** true = satu offset lirik untuk semua lagu; false = offset per lagu. */
+    val lyricsOffsetGlobal: StateFlow<Boolean>
     val lyricsSourceOrder: StateFlow<List<LyricsSource>>
     val meteredConnection: StateFlow<Boolean?>
     /** A temporary cap over both ceilings, null when none applies — the watch's, on the phone. */
@@ -343,6 +345,7 @@ interface PlayerSettingsSource {
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+    fun setLyricsOffsetGlobal(value: Boolean)
 
     /** Tells the controller whether the transition editor is open, so it only lays the next blend out then. */
     fun setMixEditorWanted(value: Boolean)

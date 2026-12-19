@@ -103,7 +103,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -189,7 +188,6 @@ import com.music.zenith.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -345,8 +343,8 @@ private const val LIVE_BLUR_REFRESH_MS = 160L
 /** Refresh strip backdrop gaya Apple Music blur: tiap 42 ms, sekitar 24 fps. */
 private const val APPLE_MOTION_REFRESH_MS = 42L
 
-/** Lama peleburan antar strip blur Apple Music; sekitar dua frame refresh. */
-private const val APPLE_MOTION_BLEND_MS = 45f
+/** Lama peleburan antar strip blur Apple Music; sedikit di atas jeda antar strip. */
+private const val APPLE_MOTION_BLEND_MS = 70f
 
 /**
  * Lama peralihan sambungan blur Apple Music saat lagu berganti tanpa mix: warna strip dilebur
@@ -356,11 +354,20 @@ private const val APPLE_MOTION_BLEND_MS = 45f
 private const val APPLE_EXTENSION_SWITCH_MS = 1_200
 
 /**
+ * Lama sambungan blur naik kembali saat lagu berikut punya canvas (prev/next dari cover ke canvas).
+ * Lebih singkat dari [APPLE_EXTENSION_SWITCH_MS] supaya tepi bawah klip tidak lama tanpa sambungan.
+ */
+private const val APPLE_EXTENSION_RETURN_MS = 450
+
+/**
  * Jeda sebelum sambungan blur mulai memudar setelah lagu berganti dan canvas-nya sementara null.
  * Canvas lagu baru biasanya datang dari cache dalam beberapa frame; selama jeda itu sambungan
  * tetap tampil, jadi tidak hilang lalu muncul lagi saat next/prev manual.
  */
 private const val APPLE_EXTENSION_LEAVE_GRACE_MS = 700L
+
+/** Jarak drag (0..1) tempat backdrop Rockly Flow player naik penuh, supaya tidak muncul mendadak. */
+private const val APPLE_BACKDROP_DOCK_RAMP_END = 0.5f
 
 /** Legacy mesh only tints the cover edge off the clip: a slow readback is enough. */
 private const val LEGACY_MESH_EDGE_REFRESH_MS = 480L
@@ -668,6 +675,37 @@ private const val CLIP_MIX_FADE_IN_MS = 500
 /** Setelah mix/crossfade, klip lagu berikutnya ditahan sebentar supaya dissolve cover tuntas dulu. */
 private const val CLIP_MIX_HOLD_MS = 2_000
 
+/** Canvas lagu tujuan mulai disiapkan sejak sisa waktu lagu segini (jendela mix maksimal 30 dtk). */
+private const val MIX_CANVAS_PREP_MS = 40_000L
+
+/** Lama overlay frame awal canvas lagu tujuan melebur ke klip lagu baru setelah mix selesai. */
+private const val MIX_CANVAS_HANDOFF_MS = 350
+
+/** Batas tunggu klip lagu baru tampil sebelum overlay tetap dilepas. */
+private const val MIX_CANVAS_HANDOFF_WAIT_MS = 2_500L
+
+/**
+ * Klip canvas lagu tujuan yang disiapkan di player tersembunyi sebelum mix: dibekukan di frame
+ * awalnya, dilebur di atas klip lagu lama selama mix, lalu diserahkan ke klip lagu baru.
+ */
+private class MixIncomingClip(
+    val videoId: String,
+    val clip: com.music.zenith.data.canvas.CanvasArtwork,
+) {
+    /** Frame awal sudah tergambar di player tersembunyi. */
+    var ready by mutableStateOf(false)
+
+    /** Mix berjalan dengan mode hold ini (klip lama dijeda, bukan dipadamkan ke cover). */
+    var used by mutableStateOf(false)
+
+    /** Serah-terima ke klip lagu baru selesai; overlay dilepas. */
+    var done by mutableStateOf(false)
+    var aspect by mutableFloatStateOf(0f)
+
+    /** Frame awal klip tujuan, diambil saat klip disiapkan (sebelum mix mulai). */
+    var frame by mutableStateOf<ImageBitmap?>(null)
+}
+
 
 
 /** Seberapa jauh drag (0..1 dari mini ke penuh) saat cover sudah selebar panel dan menutup sudutnya. */
@@ -688,18 +726,6 @@ private fun dockEaseThumb(t: Float): Float {
 
 /** Drag sejauh ini cover masih seukuran cover mini, supaya muat di panel yang baru setinggi pill. */
 private const val DOCK_COVER_START_AT = 0.05f
-
-/**
- * Di awal drag cover kartu ditahan di tengah tinggi panel (jarak atas dan bawah
- * sama). Penuh sejak drag sejauh [DOCK_CENTRE_RISE_AT], bertahan sampai
- * [DOCK_CENTRE_HOLD_TO], lalu lepas bertahap sampai [DOCK_CENTRE_END_AT] ke
- * jalur terbang biasa. Di 0 pengaruhnya 0, jadi cover tidak melompat dari mini.
- */
-private const val DOCK_CENTRE_RISE_AT = 0.06f
-private const val DOCK_CENTRE_HOLD_TO = 0.30f
-private const val DOCK_CENTRE_END_AT = 0.70f
-
-
 
 private fun dockSmooth(x: Float): Float {
     val t = x.coerceIn(0f, 1f)
@@ -1098,6 +1124,52 @@ private fun SlidingPlayerDeck(
 }
 
 /**
+ * Membangun strip sambungan blur dari frame klip. Sengaja di luar [NowPlayingScreen]
+ * supaya method dex layar itu tidak membengkak (lihat [PlayerBoxSlice]).
+ */
+@Composable
+private fun LiveWashStripEffect(
+    canvasUrl: String?,
+    washClip: Boolean,
+    coverSource: State<ImageBitmap?>,
+    extensionMixing: Boolean,
+    edgeFrame: () -> ImageBitmap?,
+    fallback: State<() -> ImageBitmap?>,
+    strip: androidx.compose.runtime.MutableState<MotionStrip?>,
+) {
+    val currentEdgeFrame by rememberUpdatedState(edgeFrame)
+    LaunchedEffect(canvasUrl, washClip, coverSource.value, extensionMixing) {
+        TrackLog.d("SeamPerf", "effect washClip=$washClip mixing=$extensionMixing")
+        if (!washClip) return@LaunchedEffect
+        var seamLogs = 0
+        // collect, bukan collectLatest: frame klip datang tiap ~42 ms, jadi build yang belum
+        // selesai tidak boleh dibatalkan frame berikutnya.
+        snapshotFlow {
+            val frame = currentEdgeFrame()
+            // Selama mix/crossfade strip menuju cover tujuan.
+            val cover = if (extensionMixing) coverSource.value else null
+            cover ?: frame ?: fallback.value()
+        }.collect { source ->
+            if (source == null) return@collect
+            val buildStartNs = System.nanoTime()
+            var built = withContext(Dispatchers.Default) { buildMotionStrip(source) }
+            val buildMs = (System.nanoTime() - buildStartNs) / 1_000_000L
+            if (buildMs >= 4L) TrackLog.d("SeamPerf", "strip ${source.width}x${source.height} ${buildMs}ms")
+            // Frame awal klip sering hitam (fade-in). Bila belum ada strip sama sekali, pakai cover.
+            if (built == null && strip.value == null) {
+                val still = fallback.value()
+                built = withContext(Dispatchers.Default) { buildMotionStrip(still) }
+            }
+            if (seamLogs < 10 && (strip.value == null || built == null)) {
+                seamLogs++
+                TrackLog.d("SeamPerf", "frame=${source.width}x${source.height} built=${built != null}")
+            }
+            if (built != null) strip.value = built
+        }
+    }
+}
+
+/**
  * Memecah [NowPlayingScreen] menjadi beberapa method dex. Box dan Column bersifat inline,
  * sehingga tanpa ini isi player menumpuk dalam satu lambda raksasa yang kehabisan register
  * dan hasil R8-nya ditolak verifier ART (VerifyError). Jangan dijadikan inline.
@@ -1333,24 +1405,7 @@ fun NowPlayingScreen(
     val skipCrossfadeMs by PlayerSettings.skipCrossfadeMs.collectAsStateWithLifecycle()
     // Lama mix/crossfade yang sedang berjalan: transisi cover berlangsung selama itu.
     val mixFadeMs by PlayerSettings.mixFadeMs.collectAsStateWithLifecycle()
-    // Begitu mix atau crossfade berjalan, clip animasi cover dipadamkan halus
-    // sehingga yang tersisa adalah cover thumbnail; transisi ke cover lagu
-    // berikutnya lalu berangkat dari gambar diam, bukan dari video yang masih
-    // berputar. Kembali menyala setelah transisi selesai.
-    val clipMixFade = animateFloatAsState(
-        targetValue = if (mixing || crossfading) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = if (mixing || crossfading) CLIP_MIX_FADE_OUT_MS else CLIP_MIX_FADE_IN_MS,
-            delayMillis = if (mixing || crossfading) 0 else CLIP_MIX_HOLD_MS,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "clipMixFade",
-    )
-    // True selagi klip dipadamkan oleh mix/crossfade, dan sampai klip benar-benar
-    // kembali penuh. Selama itu yang tampil adalah cover diam, yang tepi bawahnya
-    // melebur ke backdrop blur — jadi backdrop itu harus menyala, bukan hitam.
-    // Derived: layar ini hanya recompose saat nilainya berganti, bukan tiap frame fade.
-    val clipDimmed by remember { derivedStateOf { clipMixFade.value < 0.999f } }
+    // clipMixFade dan clipDimmed ada di bawah, setelah canvas dan keputusan hold mix diketahui.
     // A music video plays its own picture where the sleeve is — see
     // [MusicVideoSurface] — and takes the place of any animated cover.
     val pictureCompanions by PlayerPlatform.host.musicVideoCompanions.collectAsStateWithLifecycle()
@@ -1406,6 +1461,84 @@ fun NowPlayingScreen(
     // frame of the fade, and the still art it governs is an AsyncImage whose
     // request is rebuilt on each pass and so would not be skipped.
     val canvasCover = remember(canvas?.url) { mutableFloatStateOf(0f) }
+    // Mix dengan canvas: klip lagu lama dijeda di frame terakhirnya (tidak dipadamkan ke cover).
+    // Klip lagu tujuan disiapkan lebih awal di player tersembunyi, dibekukan di frame awalnya,
+    // lalu dilebur di atas klip lama sepanjang mix. Klip baru baru diputar setelah mix selesai.
+    // Bila frame awal belum siap saat mix mulai, perilaku lama dipakai (klip padam ke cover).
+    val mixActive = mixing || crossfading
+    val mixHeroEligible = canvas != null && !videoMode && playerFillsWindow(windowWidth) &&
+        canvas.source != CanvasSource.SPOTIFY
+    val mixNextSong = queue.getOrNull(queueIndex + 1)?.takeIf { it.videoId != song.videoId }
+    val mixPrepNear by remember(durationMs) {
+        derivedStateOf { durationMs > 0L && durationMs - position.positionMs <= MIX_CANVAS_PREP_MS }
+    }
+    var mixIncoming by remember { mutableStateOf<MixIncomingClip?>(null) }
+    val mixLookupSong = mixNextSong?.takeIf {
+        mixHeroEligible && (mixPrepNear || mixActive) &&
+            mixIncoming?.let { held -> held.videoId == song.videoId && !held.done } != true
+    }
+    val mixNextCanvas = if (mixLookupSong != null) rememberCanvasArtwork(mixLookupSong) else null
+    val mixNextClip = mixNextCanvas?.takeIf { it.source != CanvasSource.SPOTIFY }?.let {
+        val tall = it.portraitUrl
+        if (tall != null && playerFillsWindow(windowWidth)) {
+            it.copy(url = tall, fallbackUrl = it.url, portraitUrl = null)
+        } else it
+    }
+    LaunchedEffect(mixLookupSong?.videoId, mixNextClip?.url) {
+        val next = mixLookupSong ?: return@LaunchedEffect
+        val clip = mixNextClip ?: return@LaunchedEffect
+        val held = mixIncoming
+        if (held != null && held.videoId == next.videoId && held.clip.url == clip.url) return@LaunchedEffect
+        mixIncoming = MixIncomingClip(next.videoId, clip)
+    }
+    // Diputuskan sekali, saat mix mulai: hanya bila frame awal lagu tujuan sudah siap.
+    val mixHoldInMix = remember(mixActive) {
+        mixActive && mixHeroEligible && canvasRenderedState.value &&
+            mixIncoming?.let { it.ready && it.videoId == mixNextSong?.videoId } == true
+    }
+    // Setelah lagu pindah: overlay bertahan sampai klip lagu baru tampil.
+    val mixHoldPost = mixIncoming?.let { it.videoId == song.videoId && it.used && !it.done } == true
+    val canvasMixHold = mixHoldInMix || mixHoldPost
+    SideEffect { if (mixHoldInMix) mixIncoming?.used = true }
+    val mixOverlayIn = remember { Animatable(0f) }
+    val mixOverlayOut = remember { Animatable(1f) }
+    LaunchedEffect(mixHoldInMix) {
+        if (!mixHoldInMix) return@LaunchedEffect
+        mixOverlayOut.snapTo(1f)
+        mixOverlayIn.snapTo(0f)
+        mixOverlayIn.animateTo(
+            1f,
+            tween(mixFadeMs.toInt().coerceIn(400, 60_000), easing = LinearEasing),
+        )
+    }
+    LaunchedEffect(mixIncoming, song.videoId) {
+        val held = mixIncoming ?: return@LaunchedEffect
+        // Lagu pindah tanpa hold (mix biasa / skip): tidak ada overlay yang perlu dilepas.
+        if (held.videoId == song.videoId && !held.used) held.done = true
+    }
+    LaunchedEffect(mixHoldPost, mixIncoming, canvas?.url) {
+        val held = mixIncoming ?: return@LaunchedEffect
+        if (!mixHoldPost) return@LaunchedEffect
+        withTimeoutOrNull(MIX_CANVAS_HANDOFF_WAIT_MS) {
+            snapshotFlow { canvasRenderedState.value }.first { it }
+        }
+        mixOverlayOut.animateTo(0f, tween(MIX_CANVAS_HANDOFF_MS, easing = FastOutSlowInEasing))
+        held.done = true
+    }
+    // Hold aktif: klip lama tetap tampil (dijeda). Selain itu padam ke cover seperti semula.
+    val clipFadesOut = mixActive && !canvasMixHold
+    val clipMixFade = animateFloatAsState(
+        targetValue = if (clipFadesOut) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (clipFadesOut) CLIP_MIX_FADE_OUT_MS else CLIP_MIX_FADE_IN_MS,
+            delayMillis = if (clipFadesOut || canvasMixHold) 0 else CLIP_MIX_HOLD_MS,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "clipMixFade",
+    )
+    // True selagi klip dipadamkan oleh mix/crossfade, dan sampai klip benar-benar
+    // kembali penuh. Derived: layar ini hanya recompose saat nilainya berganti.
+    val clipDimmed by remember { derivedStateOf { clipMixFade.value < 0.999f } }
     // Gaya backdrop: dua saklar Settings diterjemahkan SEKALI di sini. Di bawah ini jangan
     // membaca saklar mentahnya lagi; pakai [backdropStyle] atau tiga flag turunannya.
     val legacyMeshSwitch by PlayerSettings.legacyMeshGradient.collectAsStateWithLifecycle()
@@ -1421,6 +1554,7 @@ fun NowPlayingScreen(
     // Tanpa modul, semua lagu memakai gerakan legacy mesh.
     val dockMotion = AppleMotionEngines.current
     val appleFlight = appleDock && canvas != null && dockMotion != null
+    val swiftMorph = dockMotion?.dockSwiftMorph == true
     // Default: blur cover penuh dan animasi drag lama.
     val defaultBackdrop = backdropStyle == PlayerBackdropStyle.DEFAULT
     // How often a playing clip's colours are re-read for the legacy mesh — see
@@ -1462,6 +1596,23 @@ fun NowPlayingScreen(
             meshFrameClock[0] = nowMs
             canvasFrame = frame
         }
+    }
+
+    // Frame awal klip tujuan diambil jauh sebelum mix mulai (saat mixActive masih false),
+    // jadi dulu selalu terbuang. Sekarang disimpan di MixIncomingClip lalu dipakai begitu mix
+    // mulai: mesh legacy dan sambungan blur Rockly Flow melebur ke warna klip tujuan sepanjang
+    // mix, bukan ke cover lalu melompat ke warna klip setelah mix selesai.
+    var mixTargetFrame by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(mixHoldInMix) {
+        if (!mixHoldInMix) {
+            mixTargetFrame = null
+            return@LaunchedEffect
+        }
+        val held = mixIncoming ?: return@LaunchedEffect
+        val first = snapshotFlow { held.frame }.first { it != null } ?: return@LaunchedEffect
+        if (isLikelyBlackFrame(first)) return@LaunchedEffect
+        mixTargetFrame = first
+        if (legacyMesh) canvasFrame = first else canvasEdgeFrame = first
     }
 
     val scrub = rememberPlayerScrub(song.videoId, position, durationMs)
@@ -1894,18 +2045,34 @@ fun NowPlayingScreen(
     // read here, [collapseDone] recomposed this whole screen on the first frame
     // of every close — a sleeve already moving, and the heaviest pass this
     // player has, landing on its second frame.
+    // Flamingo-style: the panel fades up together with the sleeve flight
+    // (same start, ~same length) instead of waiting for [collapseDone].
     val panelFade = remember {
-        // Already up for a player opened onto a panel, as the animated value
-        // this replaces started at its first target.
-        Animatable(if (Snapshot.withoutReadObservation { collapseDone }) 1f else 0f)
+        Animatable(
+            if (Snapshot.withoutReadObservation { lyricsOpen || queueOpen || queueDragging }) 1f else 0f,
+        )
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { collapseDone }.collectLatest { settled ->
+        snapshotFlow { lyricsOpen || queueOpen || queueDragging }.collectLatest { wanted ->
             panelFade.animateTo(
-                if (settled) 1f else 0f,
-                tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                if (wanted) 1f else 0f,
+                tween(durationMillis = 320, easing = FastOutSlowInEasing),
             )
         }
+    }
+    val lyricAnim = remember { Animatable(0f) }
+    val queueAnim = remember { Animatable(0f) }
+    LaunchedEffect(lyricsOpen) {
+        lyricAnim.animateTo(
+            if (lyricsOpen) 1f else 0f,
+            spring(dampingRatio = 1.2f, stiffness = 800f, visibilityThreshold = 0.001f),
+        )
+    }
+    LaunchedEffect(queueOpen) {
+        queueAnim.animateTo(
+            if (queueOpen) 1f else 0f,
+            spring(dampingRatio = 1.2f, stiffness = 800f, visibilityThreshold = 0.001f),
+        )
     }
     val fullBleedSetting by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     // Full-bleed hanya diblokir saat klip video benar-benar tampil di tempat
@@ -2602,9 +2769,11 @@ fun NowPlayingScreen(
     val extensionSwitchMs = remember { mutableStateOf(0L) }
     val extensionAnchor = remember { arrayOfNulls<MotionStrip>(1) }
     val extensionAnchorFor = remember { longArrayOf(-1L) }
-    LaunchedEffect(song.videoId, extensionMixing) {
+    // Selama mix, pergantian lagu (handoff di tengah mix) tidak boleh mengulang jendela
+    // peleburan dari awal; kunci pertama tetap konstan selama mix berjalan.
+    LaunchedEffect(if (extensionMixing) null else song.videoId, extensionMixing) {
         extensionSwitchMs.value = if (extensionMixing) {
-            mixFadeMs.coerceIn(1_500L, 12_000L)
+            mixFadeMs.coerceIn(1_500L, 60_000L)
         } else {
             APPLE_EXTENSION_SWITCH_MS.toLong()
         }
@@ -2660,7 +2829,7 @@ fun NowPlayingScreen(
         animate(
             initialValue = extensionLeaveAlpha.floatValue,
             targetValue = 1f,
-            animationSpec = tween(APPLE_EXTENSION_SWITCH_MS, easing = FastOutSlowInEasing),
+            animationSpec = tween(APPLE_EXTENSION_RETURN_MS, easing = FastOutSlowInEasing),
         ) { value, _ -> extensionLeaveAlpha.floatValue = value }
     }
     // DEBUG sementara: jejak sambungan blur saat next/prev, masuk ke Salin log (TrackLog).
@@ -2702,25 +2871,31 @@ fun NowPlayingScreen(
     // Strip hanya dibangun kalau memang ada klip yang sedang tampil; lagu tanpa
     // klip tetap memakai swirl/blur diam seperti sebelumnya.
     val washClip = canvas != null && appleDock
-    LaunchedEffect(canvas?.url, washClip, currentFullArtworkSourceImage.value, extensionMixing) {
-        if (!washClip) return@LaunchedEffect
-        snapshotFlow { canvasEdgeFrame }.collectLatest { frame ->
-            // Selama mix/crossfade frame klip lama berhenti masuk; strip menuju cover tujuan,
-            // sama seperti mesh legacy yang memakai palet cover tujuan sejak mix mulai.
-            val source = if (extensionMixing) {
-                currentFullArtworkSourceImage.value ?: frame ?: currentWashFallback.value()
-            } else {
-                frame ?: currentWashFallback.value()
-            }
-            if (source == null) return@collectLatest
-            val built = withContext(Dispatchers.Default) { buildMotionStrip(source) }
-            if (built != null) liveWashStrip.value = built
-        }
+    // Selama mix dengan hold, sambungan blur menuju frame awal klip tujuan, bukan cover diam.
+    val mixWashSource = remember {
+        derivedStateOf<ImageBitmap?> { mixTargetFrame ?: currentFullArtworkSourceImage.value }
     }
+    LiveWashStripEffect(
+        canvasUrl = canvas?.url,
+        washClip = washClip,
+        coverSource = mixWashSource,
+        extensionMixing = extensionMixing,
+        edgeFrame = { canvasEdgeFrame },
+        fallback = currentWashFallback,
+        strip = liveWashStrip,
+    )
+    // Halaman player memakai swirl kalem; lirik dan antrean memakai swirl detail.
+    val currentBackdropCalm = rememberUpdatedState(appleDock && !lyricsOpen && !queueOpen)
     val fullArtworkBlurContent = remember {
         movableContentOf<Modifier> { backdropModifier ->
+            val frameDock = LocalPlayerDock.current
+            val reportFrame: (ImageBitmap) -> Unit = { frame ->
+                frameDock?.panelBlurFrame = frame
+                frameDock?.panelBlurFrameSource = currentFullArtworkSourceImage.value
+            }
             FullArtworkBlurBackdrop(
                 image = currentFullArtworkBlurImage.value,
+                onMotionFrame = if (frameDock == null) null else reportFrame,
                 motionSource = currentFullArtworkSourceImage.value,
                 modifier = backdropModifier,
                 outgoing = dissolve.heldBlur,
@@ -2729,6 +2904,13 @@ fun NowPlayingScreen(
                 clipOverlayAlpha = { clipMixFade.value },
                 seam = { blurSeamPx.value },
                 appleMusicStyle = appleDock,
+                calm = currentBackdropCalm.value,
+                // Selama mix, swirl/blur berganti sepanjang lama mix, bukan 1 detik tetap.
+                swapMillis = if (mixing || crossfading) {
+                    mixFadeMs.toInt().coerceIn(1_500, 60_000)
+                } else {
+                    null
+                },
             )
         }
     }
@@ -2743,6 +2925,7 @@ fun NowPlayingScreen(
     val blurDock = LocalPlayerDock.current
     if (blurDock != null) {
         SideEffect {
+            blurDock.panelBlurKey = song.videoId
             blurDock.panelBlur = if (legacyMesh) null else fullArtworkBlurImage
             blurDock.panelBlurApple = appleDock
             // Sumber swirl dan dasar artwork yang sama dengan latar utama,
@@ -2750,12 +2933,8 @@ fun NowPlayingScreen(
             blurDock.panelBlurSource =
                 if (legacyMesh) null else currentFullArtworkSourceImage.value
         }
-        DisposableEffect(blurDock) {
-            onDispose {
-                blurDock.panelBlur = null
-                blurDock.panelBlurSource = null
-            }
-        }
+        // Blur dan sumber swirl sengaja tidak dikosongkan saat player ditutup: panel dock
+        // memakainya sejak frame pertama drag berikutnya (dicocokkan lewat panelBlurKey).
     }
 
     // Docking into the mini player — see [PlayerDock]. Both shapes of the
@@ -2801,6 +2980,8 @@ fun NowPlayingScreen(
     // the trip, as for the collapse into the lyrics or the queue; a paused
     // clip keeps its last frame, so nothing blinks.
     val dockMoving by remember { derivedStateOf { docking() } }
+    // Klip juga dijeda selagi player digeser utuh (Swift animation), sejak tarikan dimulai.
+    val videoHeld by remember(dock) { derivedStateOf { dockMoving || (dock?.slideShift ?: 0f) > 0f } }
     // Chevron dan teks "Playing from" baru muncul setelah sheet 100% terbuka:
     // hilang cepat begitu di-drag, lalu fade in halus saat sudah menetap.
     // Dibaca di graphicsLayer (State), bukan di komposisi, supaya tidak recompose per frame.
@@ -2812,7 +2993,7 @@ fun NowPlayingScreen(
     // Apple Music blur: kurva log. Default dan legacy mesh: fade linear lama.
     val dockFade: () -> Float = {
         val t = dockT()
-        if (!appleFlight) {
+        if (!appleFlight && !swiftMorph) {
             ((t - DOCK_FADE_LEAD) / (DOCK_FADE_FULL - DOCK_FADE_LEAD)).coerceIn(0f, 1f)
         } else {
             dockMotion?.dockFade(t) ?: 0f
@@ -3034,16 +3215,24 @@ fun NowPlayingScreen(
                     translate(at.x, at.y) { drawLayer(stripLayer) }
                 }
                 val controlsAt = dockFrame.controls?.takeIf { it.isAttached }
-                if (appleFlight && controlsAt != null && titleHost != null && controlsLayer.size.width > 0) {
+                if ((appleFlight || swiftMorph) && controlsAt != null && titleHost != null && controlsLayer.size.width > 0) {
                     val at = titleHost.localPositionOf(controlsAt, Offset.Zero)
                     controlsLayer.alpha = dockFade().coerceAtLeast(DOCK_FADE_FLOOR)
-                    translate(at.x, at.y) { drawLayer(controlsLayer) }
+                    // Kontrol masuk dari bawah, seperti transition .move(edge: .bottom).
+                    val slide = if (swiftMorph) controlsLayer.size.height * (1f - dockT()) else 0f
+                    translate(at.x, at.y + slide) { drawLayer(controlsLayer) }
                 }
 
             }
         }
     val dockUiFadeModifier = Modifier.graphicsLayer {
         alpha = if (docking()) dockFade().coerceAtLeast(DOCK_FADE_FLOOR) else 1f
+        // Tanpa buffer offscreen selayar selagi fade berjalan tiap frame.
+        compositingStrategy = if (docking() && swiftMorph) {
+            CompositingStrategy.ModulateAlpha
+        } else {
+            CompositingStrategy.Auto
+        }
     }
     val dockHost: Modifier = dockHostBase.then(dockUiFadeModifier)
 
@@ -3216,6 +3405,7 @@ fun NowPlayingScreen(
                         else -> PlayerPane.Main
                     },
                     fullBleed = landscapeFullBleed,
+                    showHandle = !hideStatusBar,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
@@ -3234,7 +3424,7 @@ fun NowPlayingScreen(
                             frameGrab = canvasFrameGrab,
                             // A clip decoding behind a player on its way to the
                             // bar is work nobody sees — see [dockMoving].
-                            pausedForTransition = dockMoving || overlayOpen.value,
+                            pausedForTransition = videoHeld || overlayOpen.value,
                             // Sama seperti sleeve portrait: klip dipadamkan halus saat
                             // mix/crossfade supaya dissolve cover di bawahnya terlihat,
                             // lalu klip lagu baru menyala kembali.
@@ -3426,8 +3616,6 @@ fun NowPlayingScreen(
                             } else {
                                 lyricsLoadingText
                             },
-                            status = lyricsTranslation.status,
-                            onStatusClick = { showLyricsProviders = true },
                             picking = lyricPicker.picking,
                             pickBar = {
                                 LyricsPickBar(
@@ -3488,6 +3676,9 @@ fun NowPlayingScreen(
                                     looking = !lyricsUnavailable,
                                     isPlaying = isPlaying && position.advancing,
                                     onSeekToLine = seekToLyric,
+                                    providerFooter = lyricsTranslation.status
+                                        .takeIf { it.isNotBlank() && !lyrics.isNullOrEmpty() },
+                                    onProviderFooterClick = { showLyricsProviders = true },
                                     controlsOpen = true,
                                     onRevealControls = {},
                                     onHideControls = {},
@@ -3532,7 +3723,13 @@ fun NowPlayingScreen(
             // ikut fade seluruh player (dockHost) seperti semula.
             val backdropDockFadeModifier = if (appleFlight) {
                 Modifier.graphicsLayer {
-                    alpha = if (docking()) (dockMotion?.dockFadeIn(dockT()) ?: 1f).coerceIn(DOCK_FADE_FLOOR, 1f) else 1f
+                    alpha = if (docking()) {
+                        ((dockMotion?.dockFadeIn(dockT()) ?: 1f) *
+                            smootherStep((dockT() / APPLE_BACKDROP_DOCK_RAMP_END).coerceIn(0f, 1f)))
+                            .coerceIn(DOCK_FADE_FLOOR, 1f)
+                    } else {
+                        1f
+                    }
                 }
             } else {
                 Modifier
@@ -3668,7 +3865,7 @@ fun NowPlayingScreen(
                         continuous = true,
                         driftMillis = 20_000,
                         colorFadeMillis = if (mixing || crossfading) {
-                            mixFadeMs.toInt().coerceIn(1_500, 12_000)
+                            mixFadeMs.toInt().coerceIn(1_500, 60_000)
                         } else {
                             3_500
                         },
@@ -3789,7 +3986,7 @@ fun NowPlayingScreen(
                                 // Strip baru ditimpa tiap 42 ms; ~2 frame peleburan cukup
                                 // untuk menghaluskan tanpa membuat blur tertinggal dari klip.
                                 val t = ((nowNs - startNs) / 1_000_000f / APPLE_MOTION_BLEND_MS).coerceIn(0f, 1f)
-                                shownStrip.value = blendMotionStrips(from, next, smootherStep(t))
+                                shownStrip.value = blendMotionStrips(from, next, t)
                                 if (t >= 1f) break
                             }
                         }
@@ -3866,6 +4063,13 @@ fun NowPlayingScreen(
                                 // tepi bawah tetap layar penuh seperti saat diam, jadi tidak ada tepi
                                 // bawah tajam dan tidak ada lonjakan ketika p mencapai 0.
                                 val dragging = docked
+                                // Selagi morph, sambungan blur selebar cover dan turun sampai tepi
+                                // bawah panel, supaya bagian bawah tidak kosong.
+                                val fillPanel = if (docked && swiftMorph && dock != null) {
+                                    dock.panelBounds(Size(playerBounds.width.toFloat(), playerBounds.height.toFloat()))
+                                } else {
+                                    null
+                                }
                                 val left = if (docked) dockFrame.portalLeft else 0f
                                 val top = if (docked || collapsing) dockFrame.portalTop else 0f
                                 val width = if (docked) dockFrame.sleeve.width else size.width
@@ -3877,7 +4081,7 @@ fun NowPlayingScreen(
                                     1f
                                 }
                                 val sleeveBottom = top + dockFrame.sleeve.height
-                                val bottom = if (docked) {
+                                val bottom = fillPanel?.height ?: if (docked) {
                                     sleeveBottom + (size.height - sleeveBottom).coerceAtLeast(0f) * dockExtend
                                 } else {
                                     size.height
@@ -3941,20 +4145,33 @@ fun NowPlayingScreen(
                                 }
                                 // player_motion_barrier_margin = -150dp
                                 val overlap = minOf(150.dp.toPx(), (coverBottom - top) * 0.5f)
-                                val start = coverBottom - overlap
-                                extDbg(
-                                    "draw aHero=$appleCanvasHero leaving=${extensionLeaving.value} " +
-                                        "alpha=${dbgF(extensionReveal * extensionLeaveAlpha.floatValue)} " +
-                                        "collapse=${dbgF(maxOf(p(), queueSlide.floatValue))} " +
-                                        "still=${stillBaseHeight.roundToInt()} clip=${clipBaseHeight.roundToInt()} " +
-                                        "live=${liveBaseHeight.roundToInt()} hold=${extensionBaseHold[0].roundToInt()} " +
-                                        "base=${baseHeight.roundToInt()} coverBottom=${coverBottom.roundToInt()} " +
-                                        "start=${start.roundToInt()} bottom=${bottom.roundToInt()} " +
-                                        "docked=$docked collapsing=$collapsing",
-                                )
-                                if (bottom - start < 1f || width < 1f) {
-                                    extDbg("draw SKIP bottom-start=${(bottom - start).roundToInt()} width=${width.roundToInt()}")
-                                    return@drawBehind
+                                // Dibulatkan ke piksel utuh: tepi atas pecahan menyisakan baris
+                                // setengah-terhapus oleh masker busur, tampak sebagai garis tipis
+                                // gelap di atas video (paling jelas saat panel digeser).
+                                val start = kotlin.math.floor(coverBottom - overlap)
+                                if (bottom - start < 1f || width < 1f) return@drawBehind
+
+                                // Selagi morph dipakai satu gradien warna yang murah. Di 30%
+                                // terakhir blur penuh melebur masuk, tidak muncul mendadak.
+                                val detail = if (docked && swiftMorph) {
+                                    smootherStep(((dockT() - 0.7f) / 0.3f).coerceIn(0f, 1f))
+                                } else {
+                                    1f
+                                }
+                                if (detail < 1f) {
+                                    val edge = coverBottom.coerceIn(start, bottom)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            1f to extensionTint,
+                                            startY = start,
+                                            endY = edge + 1f,
+                                        ),
+                                        topLeft = Offset(left, start),
+                                        size = Size(width, bottom - start),
+                                        alpha = 1f - detail,
+                                    )
+                                    if (detail <= 0f) return@drawBehind
                                 }
 
                                 // Gradien keterbacaan: warna #171717 alpha 0.70 x
@@ -3973,13 +4190,14 @@ fun NowPlayingScreen(
                                     ),
                                     topLeft = Offset(left, top),
                                     size = Size(width, bottom - top),
+                                    alpha = detail,
                                 )
 
                                 // Strip blur + tint + masker busur dalam satu layer terpisah, supaya
                                 // DstIn hanya memotong lapisan ini dan tidak menghapus legibility.
                                 drawContext.canvas.saveLayer(
-                                    androidx.compose.ui.geometry.Rect(left, start, left + width, bottom),
-                                    androidx.compose.ui.graphics.Paint(),
+                                    androidx.compose.ui.geometry.Rect(left, start - 2f, left + width, bottom),
+                                    androidx.compose.ui.graphics.Paint().apply { alpha = detail },
                                 )
 
                                 // motion_blur: strip 1/8 terbawah, dicerminkan, lebar 1.25x.
@@ -4061,8 +4279,9 @@ fun NowPlayingScreen(
                                         center = Offset(left + width * 0.5f, arcCenterY),
                                         radius = r1,
                                     ),
-                                    topLeft = Offset(left, start),
-                                    size = Size(width, bottom - start),
+                                    // 2px lebih ke atas dari konten: baris batas ikut terhapus penuh.
+                                    topLeft = Offset(left, start - 2f),
+                                    size = Size(width, bottom - start + 2f),
                                     blendMode = BlendMode.DstIn,
                                 )
 
@@ -4113,8 +4332,9 @@ fun NowPlayingScreen(
                             // Not for the drawers, popups and ⋯ menu over a
                             // full-screen Spotify Canvas, though: that is the whole
                             // screen, and keeps playing under them, blurred live.
-                            pausedForTransition = (!liveCanvasPanels && (lyricsOpen || queueOpen)) ||
-                                (dockMoving && CanvasFadeTuning.pausesWhileDocking()) ||
+                            pausedForTransition = mixHoldInMix ||
+                                (!liveCanvasPanels && (lyricsOpen || queueOpen)) ||
+                                (videoHeld && (swiftMorph || CanvasFadeTuning.pausesWhileDocking())) ||
                                 queueDragging ||
                                 (collapseStarted && !(liveCanvasPanels && (lyricsOpen || queueOpen))) ||
                                 (liveCanvasPanels && !clipFullscreen && (lyricsOpen || queueOpen) && !collapseDone) ||
@@ -4161,7 +4381,9 @@ fun NowPlayingScreen(
                             // setting off with the end of the movement.
                             resumeDelayMs = if (clipFullscreen) SPOTIFY_CANVAS_RESUME_DELAY_MS else 0L,
                             startPositionMs = stillStart?.positionMs ?: 0L,
-                            revealInstantly = stillStart != null,
+                            // Overlay klip tujuan masih menutupi dengan frame yang sama: muncul
+                            // seketika agar tidak ada celah transparan saat dua klip bersilang.
+                            revealInstantly = stillStart != null || mixHoldPost,
                             // Live blur on: the clip keeps playing under the panel and the
                             // still is never shown there, so a per-frame PixelCopy loop would
                             // only stall the render thread and delay the blur.
@@ -4280,6 +4502,64 @@ fun NowPlayingScreen(
                                 .hazeSource(playerHaze),
                         )
                     }
+                }
+                // Klip lagu tujuan: dibekukan di frame awalnya, dilebur di atas klip lagu lama
+                // selama mix, lalu diserahkan ke klip lagu baru. Dimuat sejak mix mendekat
+                // (alpha 0) supaya frame awalnya sudah siap saat mix mulai.
+                val mixHeld = mixIncoming
+                if (mixHeld != null && !mixHeld.done && heroMode && heroHeight > 0.dp &&
+                    !clipFullscreen && (mixPrepNear || mixActive || mixHeld.videoId == song.videoId)
+                ) {
+                    DisposableEffect(mixHeld) { onDispose { mixHeld.ready = false } }
+                    val incomingPortrait = mixHeld.aspect > 0f && mixHeld.aspect < 1f
+                    CanvasArtworkPlayer(
+                        canvas = mixHeld.clip,
+                        isPlaying = false,
+                        // isPlaying diabaikan player Android; tanpa ini klip tujuan terus
+                        // berputar selama mix lalu melompat ke frame awal saat serah-terima.
+                        pausedForTransition = true,
+                        contentMode = CanvasContentMode.FIT_PORTRAIT,
+                        alignPortraitTop = incomingPortrait,
+                        onAspectRatioChanged = { if (it > 0f) mixHeld.aspect = it },
+                        portraitRevealBounds = playerBounds,
+                        presentationAlpha = {
+                            if (!CanvasFadeTuning.layerOn(CanvasFadeTuning.layerVideo) ||
+                                stillTakesOver() || dockMoving || lyricsOpen || queueOpen
+                            ) {
+                                0f
+                            } else {
+                                AppleCanvasFade.video(p()) * dockFade() *
+                                    (if (mixHeld.videoId == song.videoId) mixOverlayOut.value else mixOverlayIn.value)
+                            }
+                        },
+                        onRenderedChanged = { mixHeld.ready = it },
+                        // Warna backdrop ikut frame awal lagu tujuan selama mix, sehingga
+                        // peralihannya berjalan sepanjang mix dan bukan setelah selesai.
+                        frameCapturePx = if (legacyMesh) CANVAS_FRAME_CAPTURE_PX else LIVE_BLUR_CAPTURE_PX,
+                        onFrameCaptured = { frame ->
+                            mixHeld.frame = frame
+                            if (mixActive) {
+                                if (legacyMesh) canvasFrame = frame else canvasEdgeFrame = frame
+                            }
+                        },
+                        bottomFade = when {
+                            appleCanvasHero -> 0f
+                            incomingPortrait -> clipFadeFraction
+                            else -> HERO_FADE_FRACTION
+                        },
+                        bottomFadeEndPx = if (incomingPortrait) with(density) { clipBottom.toPx() } else null,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .then(
+                                if (incomingPortrait) {
+                                    Modifier.fillMaxSize()
+                                } else {
+                                    Modifier.fillMaxWidth().height(
+                                        heroHeight + CanvasFadeTuning.offset().coerceAtLeast(0f).dp,
+                                    )
+                                },
+                            ),
+                    )
                 }
                 }
 
@@ -4414,7 +4694,11 @@ fun NowPlayingScreen(
                 val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
                     showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
                     lyricsShare != null
-                val topGradientAlpha = if (playerSubviewOpen) {
+                // With the status bar hidden there are no glyphs to protect, so
+                // the top scrim is dropped entirely.
+                val topGradientAlpha = if (hideStatusBar) {
+                    0f
+                } else if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
                 } else {
                     artworkStatusScrimAlpha
@@ -4930,15 +5214,13 @@ fun NowPlayingScreen(
                         // centimetre on anything taller, and since the group is centred,
                         // half of it used to land between the credits and the lyric strip
                         // as one wide hole in the middle of the controls.
-                        val slack = (roomy - wantArt - ART_TITLE_GAP - HEADER_HEIGHT)
-                            .coerceAtLeast(0.dp)
                         // Handed to the two gaps around the transport row instead, which
                         // is where a tall screen should be doing its breathing.
                         //
-                        // Assigned, not added to: [slack] is stated in terms the spread
-                        // cannot move, so this is the whole answer in one step, and it
-                        // gives the room back just as readily when the controls grow
-                        // into it again.
+                        // Assigned, not added to: the leftover room is stated in terms
+                        // the spread cannot move, so this is the whole answer in one
+                        // step, and it gives the room back just as readily when the
+                        // controls grow into it again.
                         //
                         // The settled spread is retained while either panel is up. It is
                         // part of the controls' footprint, not part of the artwork, and
@@ -5007,7 +5289,11 @@ fun NowPlayingScreen(
                             val squeezed = with(density) {
                                 val currentPx = artSqueeze.roundToPx()
                                 val diff = squeezeTarget.roundToPx() - currentPx
-                                val step = if (kotlin.math.abs(diff) <= 2) diff else (diff * 0.4f).roundToInt()
+                                // Dead band wider than the combined per-gap pixel rounding error
+                                // (ControlGap rounds each gap separately), so the measurement can
+                                // no longer chase its own rounding noise and oscillate forever.
+                                val deadbandPx = 6
+                                val step = if (kotlin.math.abs(diff) <= deadbandPx) 0 else (diff * 0.4f).roundToInt()
                                 (currentPx + step).toDp()
                             }
                             if (squeezed != artSqueeze) {
@@ -5288,37 +5574,7 @@ fun NowPlayingScreen(
                             // selalu ada di dalam panel, jadi centring, jarak kaki, dan tarikan
                             // "settle" yang membuat cover naik turun dihapus. Tinggal pengaman
                             // supaya cover tidak keluar dari tepi panel.
-                            // Cover (kartu maupun banner full-bleed) diletakkan di tengah tinggi
-                            // panel selagi panel masih tumbuh dari pill, lalu dilepas pelan ke
-                            // garis lurusnya, supaya tidak menempel ke tepi atas panel.
-                            val centred = if (dock == null || playerBounds.height <= 0) {
-                                rawSource
-                            } else {
-                                val open = dock.openFraction()
-                                val rise = dockSmooth(open / DOCK_CENTRE_RISE_AT)
-                                val fall = dockSmooth(
-                                    (open - DOCK_CENTRE_HOLD_TO) / (DOCK_CENTRE_END_AT - DOCK_CENTRE_HOLD_TO),
-                                )
-                                // Hanya banner full-bleed yang masih diletakkan di tengah panel.
-                                // Cover kartu mengikuti jalur sheet-nya sendiri, tanpa dorongan
-                                // ke tengah yang membuatnya naik turun.
-                                // No vertical centring any more: the flight stays inside the
-                                // panel by itself, and centring is what moved the cover up
-                                // and down.
-                                val share = 0f
-                                if (share <= 0f) {
-                                    rawSource
-                                } else {
-                                    val panel = dock.panelBounds(
-                                        Size(playerBounds.width.toFloat(), playerBounds.height.toFloat()),
-                                    )
-                                    val panelTop = bannerTopPx.toFloat()
-                                    val panelHeight = panel.bottom - panel.top
-                                    val centredTop = panelTop + (panelHeight - rawSource.height) / 2f
-                                    rawSource.translate(0f, (centredTop - rawSource.top) * share)
-                                }
-                            }
-                            val rect = centred
+                            val rect = rawSource
                             // Kaki cover tidak boleh terpotong tepi bawah panel selagi panel
                             // masih tumbuh dari pill. Cover hanya diangkat sebesar bagian yang
                             // melewati tepi bawah (0 di mini player dan di posisi akhir), jadi
@@ -5387,6 +5643,8 @@ fun NowPlayingScreen(
                             val base = if (appleFlight) {
                                 dockMotion?.dockFlightEase(open, fullBleedFlight, canvas != null, dockCardEase(open))
                                     ?: dockCardEase(open)
+                            } else if (swiftMorph) {
+                                open
                             } else if (heroMode) {
                                 dockFlyEaseClassic(open)
                             } else {
@@ -5396,26 +5654,46 @@ fun NowPlayingScreen(
                             // Both card and canvas move in panel-local coordinates from mini to
                             // target, rising together with the sheet so the bottom backdrop stays
                             // directly connected below the cover.
-                            val target = if (appleFlight) rect else rect.translate(0f, if (heroMode) -unridden else 0f)
+                            val target = if (appleFlight || swiftMorph) rect else rect.translate(0f, if (heroMode) -unridden else 0f)
                             val pillTravel = dock?.travel() ?: 0f
                             // Titik awal dihitung relatif terhadap panel:
                             // jarak cover ke tepi atas panel menyusut lurus dari posisinya
                             // di mini player sampai 0, tanpa melorot di tengah drag.
-                            val riding = if ((!appleFlight && heroMode) || pillTravel <= 0f) 0f else
+                            val riding = if ((!appleFlight && !swiftMorph && heroMode) || pillTravel <= 0f) 0f else
                                 (dockFrame.offset - pillTravel).coerceAtMost(0f) * (1f - p())
                             val start = mini.translate(0f, riding)
                             // Vertical position leads the size a little, so the cover climbs
                             // toward the panel's top-left instead of hanging low in it. The
                             // lead is zero at both ends, so it still leaves and lands exactly.
-                            val lift = if (!appleFlight && heroMode) 0.25f else 0f
+                            val lift = if (!appleFlight && !swiftMorph && heroMode) 0.25f else 0f
                             val lifted = ease + (1f - ease) * ease * lift * (1f - p())
-                            val left = start.left + (target.left - start.left) * ease
-                            val right = start.right + (target.right - start.right) * ease
+                            // Canvas: tepi kiri dan kanan menempel ke tepi panel lebih awal
+                            // daripada tingginya.
+                            val wide = if (canvas != null && fullBleedFlight && p() <= 0f) {
+                                dockMotion?.dockCanvasWide(open)
+                            } else {
+                                null
+                            }
+                            val panel = if (wide != null && dock != null) {
+                                dock.panelBounds(Size(playerBounds.width.toFloat(), playerBounds.height.toFloat()))
+                            } else {
+                                null
+                            }
+                            val left = if (wide != null && panel != null) {
+                                start.left + (panel.left - boxLeftPx - start.left) * wide
+                            } else {
+                                start.left + (target.left - start.left) * ease
+                            }
+                            val right = if (wide != null && panel != null) {
+                                start.right + (panel.right - boxLeftPx - start.right) * wide
+                            } else {
+                                start.right + (target.right - start.right) * ease
+                            }
                             val height = start.height + (target.height - start.height) * ease
                             // A gentle bow downwards through the middle of the flight, zero at both
                             // ends, so the card cover is not hugging the panel's top edge on its way
                             // yet still lands exactly. Same curve as size and slide, so it stays in step.
-                            val bow = if (appleFlight || heroMode) 0f else {
+                            val bow = if (appleFlight || swiftMorph || heroMode) 0f else {
                                 target.height * 0.10f * 4f * ease * (1f - ease) * (1f - p())
                             }
                             val top = start.top + (target.top - start.top) * lifted + bow
@@ -5443,9 +5721,17 @@ fun NowPlayingScreen(
                             // opens; zero at both ends, so it still leaves and lands exactly.
                             // Cover statis: relatif terhadap panel dan linear sepanjang drag,
                             // seperti kartu yang menempel pada panel.
-                            if (appleFlight) {
+                            if (appleFlight || swiftMorph) {
                                 val u = dockMotion?.dockCardProgress(dockT()) ?: dockT().coerceIn(0f, 1f)
-                                val from = mini.translate(0f, (dockFrame.offset - dock.travel()).coerceAtMost(0f))
+                                // Posisi awal diukur dari tepi atas panel (bannerTopPx), sama
+                                // seperti di pill, supaya cover tidak naik melewati panel.
+                                val inset = dock.miniArtInset() ?: 0f
+                                val from = Rect(
+                                    mini.left,
+                                    bannerTopPx + inset,
+                                    mini.right,
+                                    bannerTopPx + inset + mini.height,
+                                )
                                 return Rect(
                                     from.left + (rect.left - from.left) * u,
                                     from.top + (rect.top - from.top) * u,
@@ -5738,6 +6024,21 @@ fun NowPlayingScreen(
                                         // sementara sambungan masih tampil memudar: tetap digambar di atas
                                         // sleeve, kalau tidak sleeve menutupinya dengan tepi bawah tajam.
                                         if (appleCanvasHero || extensionLeaving.value) {
+                                            // Sambungan belum/tidak tampil penuh: sedang memudar (canvas lagu
+                                            // baru belum ada), atau baru naik (cover -> canvas saat prev/next,
+                                            // strip belum jadi atau alpha masih naik). Pudar bawah sleeve
+                                            // mengisi selisihnya, supaya tepi bawah cover tidak terbuka flat
+                                            // sebelum sambungan blur menutupinya.
+                                            val extensionVisible =
+                                                (extensionReveal * extensionLeaveAlpha.floatValue).coerceIn(0f, 1f)
+                                            val leaveMask = 1f - extensionVisible
+                                            if (leaveMask > 0.001f) {
+                                                drawTunedFadeMask(
+                                                    endY = dockCoverHeight(size.width, size.height),
+                                                    fadeFraction = stillFadeFraction(),
+                                                    shown = shown * leaveMask,
+                                                )
+                                            }
                                             extDbg("sleeve redrawExt layerW=${extensionLayer.size.width} docking=${docking()}")
                                             // Selagi docking, portal sudah menggambarnya di atas sleeve.
                                             if (!docking() && extensionLayer.size.width > 0 &&
@@ -6106,7 +6407,7 @@ fun NowPlayingScreen(
                                         // for is paused from the tap, and then never
                                         // asks after its first frame of movement.
                                         pausedForTransition = lyricsOpen || queueOpen || queueDragging ||
-                                            collapseStarted || dockMoving || overlayOpen.value,
+                                            collapseStarted || videoHeld || overlayOpen.value,
                                         // The same stand-in as the banner's clip; here
                                         // the still is drawn by the sleeve around it.
                                         presentationAlpha = { if (stillTakesOver()) 0f else clipMixFade.value },
@@ -6483,11 +6784,12 @@ fun NowPlayingScreen(
                                             color = Color.White,
                                             enabled = scrolling,
                                             edgeBleed = bleed,
-                                            leading = if (shown.isExplicit == true) {
+                                            badge = if (shown.isExplicit == true) {
                                                 { ExplicitBadge(color = artistColor) }
                                             } else {
                                                 null
                                             },
+                                            badgeWidth = com.music.zenith.ui.components.explicitBadgeSide(),
                                             onOverflowChange = { titleOverflowing = it },
                                             modifier = Modifier.opensPage(shown.albumId, onOpenAlbum),
                                         )
@@ -6579,9 +6881,10 @@ Spacer(Modifier.width(12.dp))
                         // [lyricsOpen] asked first: a close has already hidden the
                         // panel, and doesn't then listen for the sleeve leaving the
                         // header — which is its first frame of moving.
-                        val lyricsPanelVisible = lyricsOpen && collapseDone
+                        val lyricsPanelVisible = lyricsOpen
                         val lyricsPanelShown = lyricsPanelVisible || (leavingLyrics && !lyricsOpen)
-                        if (lyricsPanelShown) {
+                        // Prewarmed offscreen (stage 2) so opening costs no composition.
+                        if (lyricsPanelShown || playerPrewarmStage >= 2) {
                                 LyricsTranslationMotion(
                                     trigger = lyricsTranslation.transition,
                                     reduceMotion = lyricsTranslation.reduceMotion,
@@ -6591,7 +6894,7 @@ Spacer(Modifier.width(12.dp))
                                         // Keep the prepared list measured but completely
                                         // outside hit-testing/drawing until it is needed.
                                         .offset {
-                                            if (lyricsPanelShown) IntOffset.Zero else IntOffset(100_000, 0)
+                                            if (lyricsPanelShown || lyricAnim.value > 0.001f) IntOffset.Zero else IntOffset(100_000, 0)
                                         }
                                         // Arrives after the sleeve has finished collapsing
                                         // into the header rather than during — see
@@ -6602,18 +6905,25 @@ Spacer(Modifier.width(12.dp))
                                         .graphicsLayer {
                                             val swap = paneSwap.floatValue
                                             val travel = 18.dp.toPx()
+                                            val a = lyricAnim.value
                                             if (lyricsPanelVisible) {
-                                                alpha = panelFade.value * swap
-                                                translationY = (1f - swap) * travel
-                                                val s = 0.97f + 0.03f * swap
-                                                scaleX = s
-                                                scaleY = s
+                                                alpha = (a - 0.3f).coerceAtLeast(0f) / 0.7f
+                                                if (leavingQueue) {
+                                                    val s = 0.9f + 0.1f * a
+                                                    scaleX = s
+                                                    scaleY = s
+                                                } else {
+                                                    translationY = (1f - a) * 800f
+                                                }
                                             } else if (lyricsPanelShown) {
                                                 alpha = panelFade.value * (1f - swap)
                                                 translationY = -swap * travel * 0.5f
                                                 val s = 1f - 0.03f * swap
                                                 scaleX = s
                                                 scaleY = s
+                                            } else if (a > 0.001f) {
+                                                alpha = (a - 0.3f).coerceAtLeast(0f) / 0.7f
+                                                translationY = (1f - a) * 800f
                                             } else {
                                                 alpha = 0f
                                             }
@@ -6673,7 +6983,7 @@ Spacer(Modifier.width(12.dp))
                             // for reading, and a control parked over the words when
                             // nobody asked for the controls is one more thing between
                             // the reader and them.
-                            val translateShown = lyricsPanelVisible && lyricsControlsOpen
+                            val translateShown = lyricsPanelVisible && collapseDone && lyricsControlsOpen
                             val translateFade by animateFloatAsState(
                                 targetValue = if (translateShown) 1f else 0f,
                                 animationSpec = tween(if (translateShown) 220 else 160),
@@ -6756,9 +7066,10 @@ Spacer(Modifier.width(12.dp))
                         // than a frame later when the sleeve first moves: listening
                         // for that frame was a recomposition on it.
                         val queuePanelVisible = !lyricsOpen &&
-                            (queueDragging || (queueOpen && queueShowing && collapseDone))
+                            (queueDragging || (queueOpen && queueShowing))
                         val queuePanelShown = queuePanelVisible || (leavingQueue && lyricsOpen)
-                        if (queuePanelShown) {
+                        // Prewarmed offscreen (stage 3) so opening costs no composition.
+                        if (queuePanelShown || playerPrewarmStage >= 3) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -6794,10 +7105,18 @@ Spacer(Modifier.width(12.dp))
                                             alpha = if (queueDragging) {
                                                 ((queueSlide.floatValue - 0.45f) / 0.55f).coerceIn(0f, 1f)
                                             } else {
-                                                panelFade.value * swap
+                                                maxOf(
+                                                    queueAnim.value,
+                                                    ((queueSlide.floatValue - 0.45f) / 0.55f).coerceIn(0f, 1f),
+                                                ) * swap
                                             }
-                                            translationY = (1f - queueSlide.floatValue) * 26.dp.toPx() +
-                                                (1f - swap) * travel
+                                            translationY = (
+                                                if (queueDragging) {
+                                                    (1f - queueSlide.floatValue) * 26.dp.toPx()
+                                                } else {
+                                                    (1f - queueAnim.value) * 200f
+                                                }
+                                            ) + (1f - swap) * travel
                                             val s = 0.97f + 0.03f * swap
                                             scaleX = s
                                             scaleY = s
@@ -6931,7 +7250,7 @@ Spacer(Modifier.width(12.dp))
                             .graphicsLayer { alpha = deckDockFade() }
                             .onGloballyPositioned { dockFrame.controls = it }
                             .drawWithContent {
-                                if (appleFlight && docking()) {
+                                if ((appleFlight || swiftMorph) && docking()) {
                                     controlsLayer.record { this@drawWithContent.drawContent() }
                                 } else {
                                     drawContent()

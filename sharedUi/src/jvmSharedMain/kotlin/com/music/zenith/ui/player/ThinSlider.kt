@@ -109,14 +109,25 @@ fun ThinSlider(
     additive: Boolean = false,
     /** Warna isi saat jari menekan (Apple Music: #F0FFFFFF). Null = tetap [activeColor]. */
     pressedActiveColor: Color? = null,
+    /** Tinggi area sentuh; null = [activeHeight] + 22dp. Dipakai agar slot layout tetap walau bar lebih tebal. */
+    touchHeight: Dp? = null,
+    /** Nilai mengikuti jari lewat spring dan bar melebar sedikit dengan pantulan saat ditekan. */
+    fluid: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val fluidValue by animateFloatAsState(
+        targetValue = value,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "sliderFluidValue",
+    )
+
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         // Stiff enough to answer the touch at once; a slow spring made a quick
         // tap lift its finger before the bar had finished thickening.
         animationSpec = spring(
-            dampingRatio = 0.65f,
+            // Mode fluid: tinggi sedikit memantul saat ditekan/dilepas, tanpa keluar dari batas bar.
+            dampingRatio = if (fluid) 0.55f else 0.65f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "sliderHeight",
@@ -164,7 +175,7 @@ fun ThinSlider(
         modifier = modifier
             .fillMaxWidth()
             // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(activeHeight + 22.dp)
+            .height(touchHeight ?: (activeHeight + 22.dp))
             .then(if (additive) Modifier.plusLighter() else Modifier)
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
@@ -245,7 +256,7 @@ fun ThinSlider(
             // brightest on each beat, easing down between them over the unplayed
             // track colour. A drag in progress always shows the finger.
             val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
+            val base = (if (fluid) fluidValue else value).coerceIn(0f, 1f)
             val fraction = base + (1f - base) * cover
             // Scaled by [fillFactor]: retracted to nothing while the sheen
             // runs (two white signals on one bar would read as progress
