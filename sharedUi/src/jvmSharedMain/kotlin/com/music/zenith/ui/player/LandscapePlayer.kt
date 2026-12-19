@@ -691,12 +691,13 @@ internal fun LandscapeCredits(
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                     onOverflowChange = { titleOverflowing = it },
-                    // After the title, in the artist line's colour.
-                    trailing = if (song.isExplicit == true) {
+                    // After the title, in the artist line's colour; it travels with a crawling title.
+                    badge = if (song.isExplicit == true) {
                         { ExplicitBadge(artistColor) }
                     } else {
                         null
                     },
+                    badgeWidth = com.music.zenith.ui.components.explicitBadgeSide(),
                     modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
                 )
                 Spacer(Modifier.height(2.dp))

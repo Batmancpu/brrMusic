@@ -1634,7 +1634,8 @@ internal const val MARQUEE_ARTIST_STAGGER_MS = 3_000L
  * A line too long for its width fades out at its end rather than stopping at
  * a hard edge, as Apple's does, and once it is crawling at its start too — see
  * [marqueeFade]. [leading] and [trailing] sit either side of the line,
- * outside the crawl — the explicit badge goes after the title.
+ * outside the crawl. [badge] is different: it is drawn after every copy of the
+ * line, so the explicit badge travels with a title that crawls.
  *
  * With [enabled] false the line holds still at its start — no copies, no
  * animation, nothing left running off screen — and only fades at its end.
@@ -1649,6 +1650,10 @@ internal fun MarqueeText(
     startDelayMillis: Long = 0L,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** Drawn after each copy of the line, so it moves with the title when that crawls. */
+    badge: (@Composable () -> Unit)? = null,
+    /** The [badge]'s width, needed up front to tell whether title and badge together overflow. */
+    badgeWidth: Dp = 0.dp,
     onOverflowChange: (Boolean) -> Unit = {},
     // Room the parent has given this line to its left, out to the screen's edge:
     // the line rests this far in, and crawls and fades out across it.
@@ -1670,14 +1675,16 @@ internal fun MarqueeText(
             val layout = remember(text, style, maxWidthPx) {
                 textMeasurer.measure(text = text, style = style, maxLines = 1, softWrap = false)
             }
-            val overflowing = layout.size.width > maxWidthPx
+            val badgePx = if (badge != null) with(density) { (badgeWidth + 6.dp).roundToPx() } else 0
+            val contentWidth = layout.size.width + badgePx
+            val overflowing = contentWidth > maxWidthPx
             val crawls = enabled && overflowing
             LaunchedEffect(crawls) { onOverflowChange(crawls) }
 
             // One whole copy plus the gap behind it: that is the distance at
             // which the second copy is sitting exactly where the first was.
             val travelPx = if (crawls) {
-                layout.size.width + with(density) { MARQUEE_GAP.roundToPx() }
+                contentWidth + with(density) { MARQUEE_GAP.roundToPx() }
             } else {
                 0
             }
@@ -1712,9 +1719,17 @@ internal fun MarqueeText(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MarqueeLine(text = text, style = style, color = color)
+                if (badge != null) {
+                    Spacer(Modifier.width(6.dp))
+                    badge()
+                }
                 if (crawls) {
                     Spacer(Modifier.width(MARQUEE_GAP))
                     MarqueeLine(text = text, style = style, color = color)
+                    if (badge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        badge()
+                    }
                 }
             }
         }

@@ -299,3 +299,11 @@ fun ExplicitBadge(color: Color, modifier: Modifier = Modifier) {
 private val BADGE_LETTER_SIZE = 10.5.sp
 private const val BADGE_CAP_SHARE = 0.52f
 private const val CAP_HEIGHT = 0.705f
+
+/** The side of [ExplicitBadge]'s tile, for callers that need its width before it is drawn. */
+@Composable
+fun explicitBadgeSide(): androidx.compose.ui.unit.Dp {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val capPx = with(density) { BADGE_LETTER_SIZE.toPx() } * CAP_HEIGHT
+    return with(density) { (capPx / BADGE_CAP_SHARE).toDp() }
+}

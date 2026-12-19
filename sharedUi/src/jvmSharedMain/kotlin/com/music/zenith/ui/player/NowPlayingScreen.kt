@@ -6784,11 +6784,12 @@ fun NowPlayingScreen(
                                             color = Color.White,
                                             enabled = scrolling,
                                             edgeBleed = bleed,
-                                            trailing = if (shown.isExplicit == true) {
+                                            badge = if (shown.isExplicit == true) {
                                                 { ExplicitBadge(color = artistColor) }
                                             } else {
                                                 null
                                             },
+                                            badgeWidth = com.music.zenith.ui.components.explicitBadgeSide(),
                                             onOverflowChange = { titleOverflowing = it },
                                             modifier = Modifier.opensPage(shown.albumId, onOpenAlbum),
                                         )
