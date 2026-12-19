@@ -409,6 +409,29 @@ object AlbumCustomizer {
             }.getOrDefault(false)
         }
 
+    /** Writes the design to the share folder and opens the system share sheet for it. */
+    internal suspend fun shareDesign(context: Context, d: AlbumCustom, fileName: String): Boolean {
+        val file = withContext(Dispatchers.IO) {
+            File(File(context.cacheDir, "shared").apply { mkdirs() }, fileName)
+        }
+        if (!exportDesign(context, Uri.fromFile(file), d)) return false
+        return runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("application/octet-stream")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(
+                android.content.Intent.createChooser(send, null)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+    }
+
     /** Reads a design file made by [exportDesign]; null when it is not one or is damaged. */
     internal suspend fun importDesign(context: Context, uri: Uri): AlbumCustom? =
         withContext(Dispatchers.IO) {
@@ -1167,11 +1190,26 @@ internal fun AlbumCustomizerHost(browseId: String, title: String = "") {
                 TextButton(
                     colors = panelButtonColors(),
                     onClick = { importer.launch(arrayOf("*/*")) },
-                ) { Text("Import design") }
+                ) { Text("Import") }
                 TextButton(
                     colors = panelButtonColors(),
                     onClick = { exporter.launch(designFileName(title)) },
-                ) { Text("Export design") }
+                ) { Text("Export") }
+                TextButton(
+                    colors = panelButtonColors(),
+                    onClick = {
+                        scope.launch {
+                            val ok = AlbumCustomizer.shareDesign(context, AlbumCustomizer.draft, designFileName(title))
+                            if (!ok) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Could not share design",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    },
+                ) { Text("Share") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row {
