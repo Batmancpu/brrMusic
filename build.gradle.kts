@@ -41,8 +41,8 @@ buildscript {
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["zenithVersionCode"] = 46
-extra["zenithVersionName"] = "16.2.9"
+extra["zenithVersionCode"] = 47
+extra["zenithVersionName"] = "16.3.5"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
