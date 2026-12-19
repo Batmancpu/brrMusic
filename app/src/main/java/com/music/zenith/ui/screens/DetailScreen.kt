@@ -628,7 +628,7 @@ fun DetailScreen(
         SideEffect {
             if (page.type != BrowseType.ALBUM) PageChromeAccent.set(page.browseId, legibleChromeAccent)
         }
-        if (page.type == BrowseType.ALBUM) AlbumCustomizerHost(page.browseId)
+        if (page.type == BrowseType.ALBUM) AlbumCustomizerHost(page.browseId, page.title)
 
         // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list

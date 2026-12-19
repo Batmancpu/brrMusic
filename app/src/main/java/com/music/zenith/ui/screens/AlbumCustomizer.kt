@@ -1003,8 +1003,14 @@ internal fun CustomAlbumLogo(
     }
 }
 
+/** "Positions" -> "Positions.zenithdesign", with characters a file name can't hold dropped. */
+private fun designFileName(title: String): String {
+    val clean = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").trim().take(60).trim()
+    return "${clean.ifEmpty { "album-design" }}.zenithdesign"
+}
+
 @Composable
-internal fun AlbumCustomizerHost(browseId: String) {
+internal fun AlbumCustomizerHost(browseId: String, title: String = "") {
     val context = LocalContext.current
     DisposableEffect(browseId) {
         onDispose {
@@ -1164,7 +1170,7 @@ internal fun AlbumCustomizerHost(browseId: String) {
                 ) { Text("Import design") }
                 TextButton(
                     colors = panelButtonColors(),
-                    onClick = { exporter.launch("album-design.zenithdesign") },
+                    onClick = { exporter.launch(designFileName(title)) },
                 ) { Text("Export design") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
