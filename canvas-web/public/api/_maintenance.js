@@ -73,7 +73,10 @@ async function getMaintenance(fresh) {
 
 async function notifyDiscord(state) {
   const url = process.env.DISCORD_STATUS_WEBHOOK_URL;
-  if (!url) return;
+  if (!url) {
+    console.error("DISCORD_STATUS_WEBHOOK_URL is not set");
+    return;
+  }
   const embed = state.on
     ? {
         title: "\uD83D\uDEE0 Server maintenance",
@@ -87,7 +90,7 @@ async function notifyDiscord(state) {
       };
   embed.timestamp = new Date().toISOString();
   try {
-    await fetch(url, {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -97,7 +100,10 @@ async function notifyDiscord(state) {
       }),
       signal: AbortSignal.timeout(5000)
     });
-  } catch (error) {}
+    if (!res.ok) console.error("discord status webhook", res.status, await res.text());
+  } catch (error) {
+    console.error("discord status webhook", error);
+  }
 }
 
 async function setMaintenance(on, message, by) {
