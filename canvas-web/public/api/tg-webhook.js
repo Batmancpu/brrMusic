@@ -489,7 +489,7 @@ async function handlePushNotifyCommand(msg) {
     const on = m[1] ? await setPushNotify(m[1].toLowerCase() === "on") : await getPushNotify();
     const text = on
       ? "\uD83D\uDD14 Push notifications: ON\nEvery push to the repository is sent here.\n\nSend /pushnotify off to mute them."
-      : "\uD83D\uDD15 Push notifications: OFF\nPushes are no longer sent here. Other events still are.\n\nSend /pushnotify on to turn them back on.";
+      : "\uD83D\uDD15 Push notifications: OFF\nBranch pushes are no longer sent here. Tags and other events still are.\n\nSend /pushnotify on to turn them back on.";
     await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text }, extra));
   } catch (error) {
     await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to update push notifications." }, extra));
