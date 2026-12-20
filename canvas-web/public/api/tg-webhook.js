@@ -444,6 +444,58 @@ async function handleTestUserCommand(msg) {
   }
 }
 
+function ghVariableRequest(method, path, body) {
+  const repo = process.env.GH_REPO;
+  const token = process.env.GH_ACTIONS_TOKEN;
+  if (!repo || !token) throw new Error("github not configured");
+  return fetch("https://api.github.com/repos/" + repo + "/actions/variables" + path, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json"
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(8000)
+  });
+}
+
+async function getPushNotify() {
+  const res = await ghVariableRequest("GET", "/PUSH_NOTIFY");
+  if (res.status === 404) return true;
+  if (!res.ok) throw new Error("github get " + res.status);
+  const json = await res.json();
+  return json.value !== "off";
+}
+
+async function setPushNotify(on) {
+  const body = { name: "PUSH_NOTIFY", value: on ? "on" : "off" };
+  let res = await ghVariableRequest("PATCH", "/PUSH_NOTIFY", body);
+  if (res.status === 404) res = await ghVariableRequest("POST", "", body);
+  if (!res.ok) throw new Error("github set " + res.status);
+  return on;
+}
+
+async function handlePushNotifyCommand(msg) {
+  const m = /^\/pushnotify(?:@\w+)?(?:\s+(on|off))?\s*$/i.exec(String(msg.text || "").trim());
+  if (!m || !msg.from || !msg.chat) return;
+  const extra = msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {};
+  if (!(await isChatAdmin(msg.from.id))) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Only group admins can use this command." }, extra));
+    return;
+  }
+  try {
+    const on = m[1] ? await setPushNotify(m[1].toLowerCase() === "on") : await getPushNotify();
+    const text = on
+      ? "\uD83D\uDD14 Push notifications: ON\nEvery push to the repository is sent here.\n\nSend /pushnotify off to mute them."
+      : "\uD83D\uDD15 Push notifications: OFF\nPushes are no longer sent here. Other events still are.\n\nSend /pushnotify on to turn them back on.";
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text }, extra));
+  } catch (error) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to update push notifications." }, extra));
+  }
+}
+
 async function handleMaintenance(cb) {
   const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
   const m = /^mt:(on|off)$/.exec(String(cb.data || ""));
@@ -483,6 +535,7 @@ module.exports = async (req, res) => {
       await handleStart(message);
       await handleMaintenanceCommand(message);
       await handleTestUserCommand(message);
+      await handlePushNotifyCommand(message);
     } catch (error) {}
   }
   const cb = req.body && typeof req.body === "object" ? req.body.callback_query : null;

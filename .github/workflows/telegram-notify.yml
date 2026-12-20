@@ -21,6 +21,8 @@ permissions:
 
 jobs:
   notify:
+    # Set the repo variable PUSH_NOTIFY to "off" to mute push events only.
+    if: github.event_name != 'push' || vars.PUSH_NOTIFY != 'off'
     runs-on: ubuntu-latest
     steps:
       - name: Send Telegram message
