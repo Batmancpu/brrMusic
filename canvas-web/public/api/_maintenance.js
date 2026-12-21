@@ -71,8 +71,44 @@ async function getMaintenance(fresh) {
   return stateCache.value;
 }
 
+async function notifyDiscord(state) {
+  const url = process.env.DISCORD_STATUS_WEBHOOK_URL;
+  if (!url) {
+    console.error("DISCORD_STATUS_WEBHOOK_URL is not set");
+    return;
+  }
+  const embed = state.on
+    ? {
+        title: "\uD83D\uDEE0 Server maintenance",
+        description: state.message || "Zenith Canvas is under maintenance. We will be back soon.",
+        color: 0xf59e0b
+      }
+    : {
+        title: "\u2705 Server is back online",
+        description: "Zenith Canvas is up and running again. Thanks for your patience!",
+        color: 0x22c55e
+      };
+  embed.timestamp = new Date().toISOString();
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: process.env.DISCORD_STATUS_USERNAME || "Zenith Canvas",
+        embeds: [embed],
+        allowed_mentions: { parse: [] }
+      }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) console.error("discord status webhook", res.status, await res.text());
+  } catch (error) {
+    console.error("discord status webhook", error);
+  }
+}
+
 async function setMaintenance(on, message, by) {
   const token = await googleToken();
+  const previous = await getMaintenance(true);
   const cleanMessage = String(message || "").trim().slice(0, 200);
   const cleanBy = String(by || "").slice(0, 100);
   const res = await fetch(
@@ -94,6 +130,9 @@ async function setMaintenance(on, message, by) {
   if (!res.ok) throw new Error("firestore patch " + res.status);
   const value = { on: !!on, message: cleanMessage, by: cleanBy };
   stateCache = { value, exp: Date.now() + CACHE_MS };
+  if (previous.on !== value.on || (value.on && previous.message !== value.message)) {
+    await notifyDiscord(value);
+  }
   return value;
 }
 
