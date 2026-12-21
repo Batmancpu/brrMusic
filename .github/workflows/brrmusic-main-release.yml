@@ -110,7 +110,7 @@ jobs:
               since="$(jq -r .ahead_by <<< "$released_compare")"
             fi
             echo "Upstream pending: $ahead; already synced since release: $since"
-            if (( ahead >= 5 || ahead + since >= 50 )); then run=true; fi
+            if (( ahead >= 3 || ahead + since >= 50 )); then run=true; fi
           fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             MODE=validate
@@ -121,6 +121,7 @@ jobs:
               old="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/sync-request.txt?ref=$before" --jq .content | base64 --decode)"
               new="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/sync-request.txt?ref=$after" --jq .content | base64 --decode)"
               if [[ "$new" != "$old" ]] && grep -qx 'mode=corrective' <<< "$new"; then MODE=corrective; fi
+              if [[ "$new" != "$old" ]] && grep -qx "mode=release" <<< "$new"; then MODE=release; fi
             fi
           fi
           printf 'run=%s\nmode=%s\n' "$run" "$MODE" >> "$GITHUB_OUTPUT"

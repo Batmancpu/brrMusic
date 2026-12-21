@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan five-commit upstream first-parent batches, counting all newly reachable commits.
+"""Plan three-commit upstream first-parent batches, counting all newly reachable commits.
 A merge commit and its side history are indivisible. Never split or skip a dependency."""
 import subprocess
 import sys
@@ -26,7 +26,7 @@ def plan(synced, tip, published, mode):
         return result
     for target in chain:
         added = count(current, target)
-        if added >= 5 or (pending < 50 <= pending + added):
+        if added >= 3 or (pending < 50 <= pending + added):
             result.append((target, added))
             current = target
             pending = count(published, current)

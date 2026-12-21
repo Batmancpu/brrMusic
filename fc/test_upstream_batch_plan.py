@@ -28,13 +28,13 @@ class Batches(unittest.TestCase):
             self.git("commit", "--allow-empty", "-m", str(len(self.commits)))
             self.commits.append(self.git("rev-parse", "HEAD"))
         return self.commits[-1]
-    def test_10_then_remainder(self):
-        tip = self.add(12)
-        self.assertEqual(plan(self.base, tip, self.base, "auto"), [(self.commits[5],5),(self.commits[10],5)])
-        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "sync")], [5,5,2])
+    def test_9_then_remainder(self):
+        tip = self.add(11)
+        self.assertEqual(plan(self.base, tip, self.base, "auto"), [(self.commits[i],3) for i in (3,6,9)])
+        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "sync")], [3,3,3,2])
     def test_release_boundary(self):
         tip = self.add(80)
-        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "auto")], [5]*10)
+        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "auto")], [3]*16+[2])
         self.assertEqual(plan(self.commits[48], tip, self.base, "auto"), [(self.commits[50],2)])
     def test_release_after_manual_sync(self):
         tip = self.add(60)
@@ -45,18 +45,18 @@ class Batches(unittest.TestCase):
 
     def test_manual_release_includes_all(self):
         tip = self.add(8)
-        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "release")], [5,3])
+        self.assertEqual([size for _,size in plan(self.base, tip, self.base, "release")], [3,3,2])
     def test_no_work(self):
-        self.assertEqual(plan(self.base,self.add(4),self.base,"auto"), [])
+        self.assertEqual(plan(self.base,self.add(2),self.base,"auto"), [])
     def test_49_and_50(self):
         tip=self.add(50)
-        self.assertEqual(plan(self.commits[45],self.commits[49],self.base,"auto"),[])
-        self.assertEqual(plan(self.commits[45],tip,self.base,"auto"),[(tip,5)])
+        self.assertEqual(plan(self.commits[48],self.commits[49],self.base,"auto"),[])
+        self.assertEqual(plan(self.commits[48],tip,self.base,"auto"),[(tip,2)])
     def test_80_next_cycle_no_double_count(self):
         tip=self.add(80)
         first=plan(self.base,tip,self.base,"auto")[-1][0]
         self.assertEqual(first,self.commits[50])
-        self.assertEqual([n for _,n in plan(first,tip,first,"auto")],[5]*6)
+        self.assertEqual([n for _,n in plan(first,tip,first,"auto")],[3]*10)
     def test_rewrite_fails_closed(self):
         old=self.add(5)
         self.git("reset","--hard",self.base)

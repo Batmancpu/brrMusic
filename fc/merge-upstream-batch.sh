@@ -3,11 +3,27 @@ set -euo pipefail
 target="$1"
 # Check upstream changes before a merge or conflict resolver can execute them.
 upstream_base="$(git merge-base HEAD "$target")"
-git diff --exit-code "$upstream_base" "$target" -- fc .github ":(exclude).github/workflows/build-apk.yml"
+# Never import either project's automation. Restore the entire tracked
+# metadata tree from HEAD before executing any merged code.
+git diff --exit-code "$upstream_base" "$target" -- fc
+reviewed=false
+case "$target" in
+  818942f39886cce83fb42adf54cb116f9c32930f|2597f07abedfce3a5c5f43e75983dbf666dba075)
+    [[ "$upstream_base" != 288d7e89b59380a18042baf38e34784aabd8c2f5 ]] || reviewed=true ;;
+esac
 git merge --no-commit --no-ff "$target" || {
   while IFS= read -r path; do
     case "$path" in
       .github/workflows/build-apk.yml) git rm -f -- "$path" ;;
+       .github/*|README.md) git restore --source=HEAD --staged --worktree -- "$path" ;;
+      app/src/main/java/com/music/zenith/data/LocalMediaRepository.kt|app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt|canvas-web/public/index.html)
+        "$reviewed" || exit 1
+        # Preserve folder-only storage and fork branding in conflicting hunks.
+        git show ":2:$path" > "$RUNNER_TEMP/ours"
+        git show ":1:$path" > "$RUNNER_TEMP/base"
+        git show ":3:$path" > "$RUNNER_TEMP/theirs"
+        git merge-file --ours -p "$RUNNER_TEMP/ours" "$RUNNER_TEMP/base" "$RUNNER_TEMP/theirs" > "$path"
+        git add -- "$path" ;;
       build.gradle.kts) python3 fc/resolve-version-merge.py; git add -- "$path" ;;
       *) echo "Unresolved upstream source conflict: $path" >&2; exit 1 ;;
     esac
@@ -15,8 +31,14 @@ git merge --no-commit --no-ff "$target" || {
   test -z "$(git diff --name-only --diff-filter=U)"
 }
 test -f "$(git rev-parse --git-path MERGE_HEAD)"
+git restore --source=HEAD --staged --worktree -- .github README.md
+if "$reviewed"; then
+  pill=app/src/main/java/com/music/zenith/ui/components/floatingtabbar/GlassSelectionPill.kt
+  sed -i '551s/[[:space:]]*$//' "$pill"
+  git add -- "$pill"
+fi
 # Reject changes to fork-owned CI/signing before running merged scripts.
-git diff --cached --exit-code HEAD -- fc .github ":(exclude).github/workflows/build-apk.yml"
+git diff --cached --exit-code HEAD -- fc .github
 
 python3 - <<'PY'
 from pathlib import Path
