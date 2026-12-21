@@ -40,12 +40,14 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build host DSP for JVM tests
+      - name: Build host DSP for JVM tests when upstream source includes it
         run: |
           set -euo pipefail
-          cargo test --manifest-path native/zenith_dsp/Cargo.toml
-          cargo build --release --manifest-path native/zenith_dsp/Cargo.toml
-          printf 'JAVA_TOOL_OPTIONS=-Djava.library.path=%s\n' "$GITHUB_WORKSPACE/native/zenith_dsp/target/release" >> "$GITHUB_ENV"
+          if [[ -f native/zenith_dsp/Cargo.toml ]]; then
+            cargo test --manifest-path native/zenith_dsp/Cargo.toml
+            cargo build --release --manifest-path native/zenith_dsp/Cargo.toml
+            printf 'JAVA_TOOL_OPTIONS=-Djava.library.path=%s\n' "$GITHUB_WORKSPACE/native/zenith_dsp/target/release" >> "$GITHUB_ENV"
+          fi
       - name: Ensure native build tools
         run: |
           set -euo pipefail
@@ -178,13 +180,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
-      - name: Install cargo-ndk and build host DSP for JVM tests
+      - name: Install cargo-ndk for Android native packaging
         run: |
           set -euo pipefail
           cargo install cargo-ndk --locked
-          cargo test --manifest-path native/zenith_dsp/Cargo.toml
-          cargo build --release --manifest-path native/zenith_dsp/Cargo.toml
-          printf 'JAVA_TOOL_OPTIONS=-Djava.library.path=%s\n' "$GITHUB_WORKSPACE/native/zenith_dsp/target/release" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
       - name: Merge and validate each small batch
         id: prepare
