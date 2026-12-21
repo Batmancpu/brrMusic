@@ -39,6 +39,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build host DSP for JVM tests
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path native/zenith_dsp/Cargo.toml
+          cargo build --release --manifest-path native/zenith_dsp/Cargo.toml
+          printf 'JAVA_TOOL_OPTIONS=-Djava.library.path=%s\n' "$GITHUB_WORKSPACE/native/zenith_dsp/target/release" >> "$GITHUB_ENV"
       - name: Ensure native build tools
         run: |
           set -euo pipefail
@@ -168,6 +175,16 @@ jobs:
             yes | "$sdkm" --licenses >/dev/null || true
             "$sdkm" "ndk;27.0.12077973" "cmake;3.22.1"
           fi
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install cargo-ndk and build host DSP for JVM tests
+        run: |
+          set -euo pipefail
+          cargo install cargo-ndk --locked
+          cargo test --manifest-path native/zenith_dsp/Cargo.toml
+          cargo build --release --manifest-path native/zenith_dsp/Cargo.toml
+          printf 'JAVA_TOOL_OPTIONS=-Djava.library.path=%s\n' "$GITHUB_WORKSPACE/native/zenith_dsp/target/release" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
       - name: Merge and validate each small batch
         id: prepare
@@ -207,6 +224,12 @@ jobs:
         run: |
           set -euo pipefail
           bash ./gradlew :app:compileProdReleaseKotlin :app:testProdReleaseUnitTest :app:assembleProdRelease --no-daemon --build-cache --stacktrace -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          for abi in arm64-v8a armeabi-v7a; do
+            test -s "app/build/rustJniLibs/$abi/libzenith_dsp.so" || {
+              echo "::error::Missing Rust DSP library for $abi; refusing an incomplete release APK."
+              exit 1
+            }
+          done
           python3 fc/verify-upgrade-manifest.py
           git diff --exit-code
           git diff --cached --exit-code
