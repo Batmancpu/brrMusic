@@ -58,6 +58,8 @@ if private in s:
     p.write_text(s.replace(private,"AppSettings.swipeToPlayNext").replace(line,""))
 PY
 python3 fc/prepare-public-build.py
+python3 fc/complete-locales.py
+git add -- app/src/main/res/values-in/strings.xml app/src/main/res/values-ko/strings.xml
 git rm -f --ignore-unmatch .github/workflows/build-apk.yml
 git add -- app/src/main/java/com/music/zenith/MainActivity.kt app/src/main/java/com/music/zenith/ui/AndroidAppUiHost.kt settings.gradle.kts
 python3 fc/check-materialized-source.py
