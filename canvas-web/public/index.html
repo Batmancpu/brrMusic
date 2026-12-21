@@ -27,6 +27,7 @@
   .tabs button.tb { display: grid; justify-items: center; align-content: center; gap: 3px; height: 48px; padding: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 10px; font-weight: 500; }
   .tabs button.tb svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .tabs button.tb.on { color: var(--accent); }
+  .tabs.two { grid-template-columns: repeat(2, 1fr); }
 
   #browse { position: fixed; inset: 0 0 calc(56px + env(safe-area-inset-bottom, 0px)) 0; z-index: 10; background: #000; }
   .feed { height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
@@ -87,6 +88,32 @@
   .popNote { margin: 8px 2px 16px; color: var(--muted); font-size: 12.5px; }
   .popCard button.primary { padding: 12px 16px; font-size: 16px; }
   @media (prefers-reduced-motion: reduce) { #rulesPop, .popCard { transition: none; } }
+  #guidePop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,0); transition: background 0.18s ease; }
+  #guidePop.show { background: rgba(0,0,0,0.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .guideCard { display: flex; flex-direction: column; width: min(100%, 440px); max-height: min(88vh, 740px); border-radius: 22px; overflow: hidden; background: var(--card2); border: 0.5px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,0.55); transform: scale(0.94); opacity: 0; transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2), opacity 0.18s ease; }
+  #guidePop.show .guideCard { transform: none; opacity: 1; }
+  .guideHead { position: relative; flex: none; padding: 20px 56px 14px 20px; border-bottom: 0.5px solid var(--line); }
+  .guideHead h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.2px; }
+  .guideHead p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+  .guideX { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--muted); background: rgba(120,120,128,0.24); }
+  .guideBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 10px; }
+  .guideSec { margin: 18px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .gRule { display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 11px 0; border-bottom: 0.5px solid var(--line); }
+  .gRule:last-child { border-bottom: 0; }
+  .gRule i { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-style: normal; font-size: 13px; font-weight: 700; color: #fff; background: var(--accent); }
+  .gRule b { display: block; font-size: 15px; font-weight: 600; }
+  .gRule span { display: block; margin-top: 2px; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+  .gRule em { display: block; margin-top: 4px; font-style: normal; font-size: 12.5px; line-height: 1.4; color: var(--accent); }
+  .gWarn { margin: 6px 0 0; padding: 11px 13px; border-radius: 12px; font-size: 13.5px; line-height: 1.4; color: #ffd9a0; background: rgba(255,159,10,0.14); border: 0.5px solid rgba(255,159,10,0.35); }
+  .gWarn b { color: var(--warn); }
+  .gFeat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gFeat div { padding: 11px 12px; border-radius: 12px; background: var(--card); }
+  .gFeat b { display: block; font-size: 13.5px; font-weight: 600; }
+  .gFeat span { display: block; margin-top: 3px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .guideFoot { flex: none; padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 0.5px solid var(--line); background: var(--card2); }
+  .guideFoot .primary { padding: 13px 16px; font-size: 16px; }
+  @media (max-width: 360px) { .gFeat { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { #guidePop, .guideCard { transition: none; } }
   ul { list-style: none; padding: 0; margin: 0 0 14px; background: var(--card); border-radius: 12px; overflow: hidden; }
   ul:empty { display: none; }
   li { padding: 11px 14px; font-size: 14px; border-bottom: 0.5px solid var(--line); }
@@ -148,6 +175,24 @@
   .stats div:last-child { border-right: 0; }
   .stats b { font-size: 19px; font-weight: 600; }
   .stats span { font-size: 12px; color: var(--muted); }
+  .quota { margin: 0 0 14px; padding: 12px 14px 14px; border-radius: 12px; text-align: left; background: var(--card); }
+  .qHead { margin: 0 0 10px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+  .qRow + .qRow { margin-top: 12px; }
+  .qTop { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 13.5px; }
+  .qTop b { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+  .qBar { height: 6px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.08); }
+  .qBar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s ease; }
+  .qRow.full .qTop b { color: var(--bad); }
+  .qRow.inf .qTop b { color: var(--ok); }
+  .qRow.inf .qBar i { background: linear-gradient(90deg, var(--accent), var(--warn)); }
+  .qBonus { margin-top: 12px; padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; color: var(--warn); background: rgba(255,159,10,0.12); }
+  .qStreak { display: grid; grid-template-columns: 36px 1fr; gap: 4px 12px; align-items: center; margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 0.5px solid rgba(255,159,10,0.35); background: linear-gradient(135deg, rgba(250,88,106,0.16), rgba(255,159,10,0.14)); }
+  .qFlame { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; background: rgba(255,159,10,0.18); }
+  .qStreakText b { display: block; font-size: 14px; font-weight: 700; }
+  .qStreakText span { display: block; color: var(--muted); font-size: 12px; }
+  .qDots { grid-column: 2; display: flex; gap: 5px; margin-top: 2px; }
+  .qDots i { flex: 1; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); }
+  .qDots i.on { background: linear-gradient(90deg, var(--accent), var(--warn)); }
   .chipBtn { padding: 9px 26px; border-radius: 10px; font-size: 15px; color: var(--accent); background: var(--card); }
   #mine .note { text-align: center; padding: 8px 16px; }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding-top: 8px; }
@@ -366,8 +411,8 @@
 </div>
 <div id="maintBar" hidden>MAINTENANCE MODE ON - ONLY ADMINS CAN SEE THE SITE</div>
 <main>
-  <nav class="tabs">
-    <button id="tabBrowse" class="tb on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Explore</button>
+  <nav class="tabs two">
+    <button id="tabBrowse" class="tb" hidden><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Explore</button>
     <button id="tabUpload" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Upload</button>
     <button id="tabMine" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Me</button>
   </nav>
@@ -438,6 +483,7 @@
         </div>
       </div>
       <div id="rulesRow" class="rules"><button id="rulesBtn" class="infoBtn" type="button">Video requirements</button></div>
+      <div id="guideRow" class="rules" hidden><button id="guideBtn" class="infoBtn" type="button">Upload guidelines</button></div>
       <div id="ctlOv" class="ctlOv">
       <div class="ctlHead"><b>Adjust</b><button id="ctlHide" type="button">Hide</button></div>
       <div id="artOpts" class="optCard" hidden>
@@ -446,9 +492,41 @@
         <label class="optRow keyRow" hidden><span>Remove background</span><input id="optBg" type="checkbox" checked></label>
         <label class="optRow keyRow" hidden><span>Strength</span><input id="optTol" type="range" min="0" max="100" value="35"></label>
         <label class="optRow keyRow" hidden><span>Inside letters too</span><input id="optHoles" type="checkbox"></label>
+        <div id="inkRow" hidden>
+          <label class="optRow"><span>Solid logo color</span><input id="optInkOn" type="checkbox"></label>
+          <label id="inkPick" class="optRow" hidden><span>Logo color</span><input id="optInk" type="color" value="#ffffff"></label>
+        </div>
         <div id="accRow" hidden>
           <label class="optRow"><span>Custom button color</span><input id="optAccentOn" type="checkbox"></label>
-          <div id="accPick" class="optRow" hidden><span>Color (play button etc.)</span><div class="accCtl"><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB" aria-label="Hex color"><input id="optAccent" class="accInput" type="color" value="#ffffff"></div></div>
+          <div id="accPick" class="pgPick" hidden>
+            <button type="button" class="pgHide" aria-expanded="true">Hide</button>
+            <div id="acSw" class="pgSw"></div>
+            <label>Hue<input id="acHue" type="range" min="0" max="359" value="0"></label>
+            <label>Intensity<input id="acSat" type="range" min="0" max="100" value="0"></label>
+            <label>Brightness<input id="acLit" type="range" min="0" max="100" value="100"></label>
+            <label class="optRow"><span>HEX</span><input id="optAccentHex" class="hexInput" type="text" value="#FFFFFF" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="#RRGGBB"></label>
+            <input id="optAccent" type="hidden" value="#ffffff">
+          </div>
+        </div>
+        <label class="optRow"><span>Custom page color</span><input id="optPageOn" type="checkbox"></label>
+        <div id="pagePick" class="pgPick" hidden>
+          <style>
+            .pgPick { padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+            .pgPick[hidden] { display: none; }
+            .pgPick .pgHide { align-self: flex-end; padding: 6px 16px; border-radius: 999px; font-size: 13px; color: var(--accent); background: var(--card2); }
+            .pgPick.min > :not(.pgHide) { display: none; }
+            .pgSw { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+            .pgSw button { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+            .pgSw button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+            .pgPick input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 999px; margin: 6px 0; }
+            .pgPick input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,0.5); }
+          </style>
+          <button type="button" class="pgHide" aria-expanded="true">Hide</button>
+          <div id="pgSw" class="pgSw"></div>
+          <label>Hue<input id="pgHue" type="range" min="0" max="359" value="310"></label>
+          <label>Intensity<input id="pgSat" type="range" min="0" max="58" value="45"></label>
+          <label class="optRow"><span>HEX</span><input id="pgHex" class="hexInput" type="text" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#RRGGBB"></label>
+          <input id="optPage" type="hidden" value="#4a1c41">
         </div>
         <div id="artEdit" hidden>
           <label class="optRow"><span>Zoom</span><input id="optZoom" type="range" min="20" max="400" value="100"></label>
@@ -513,6 +591,7 @@
           <div><b id="stLike">0</b><span>Likes</span></div>
           <div><b id="stOk">0</b><span>Approved</span></div>
         </div>
+        <div id="quotaBox" class="quota" hidden></div>
         <button id="logout" class="chipBtn">Sign out</button>
       </div>
     </div>
@@ -538,6 +617,7 @@
     <div class="userHead">
       <div id="userAvatar" class="avatar">Z</div>
       <h2 id="userName"></h2>
+      <div id="userQuota" class="quota" hidden></div>
     </div>
     <p id="userStatus" class="note"></p>
     <div id="userList" class="grid"></div>
@@ -557,6 +637,56 @@
     <div class="popRow"><span>File size</span><b>Max 3 MB</b></div>
     <p class="popNote">Non-square videos (like 9:16) are rejected because they would be cropped in the app.</p>
     <button id="rulesClose" class="primary" type="button">Got it</button>
+  </div>
+</div>
+
+<div id="guidePop" hidden>
+  <div class="guideCard" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="guideHead">
+      <h3 id="guideTitle">Logo &amp; Signature Upload Guidelines</h3>
+      <p>Please follow these guidelines before submitting your designs.</p>
+      <button id="guideClose" class="guideX" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="guideBody" class="guideBody">
+      <div class="guideSec">Guidelines</div>
+      <div class="gRules">
+        <div class="gRule"><i>1</i><div><b>High Quality</b><span>Ensure all logos and signatures are uploaded in high resolution (HD), with clean and sharp details.</span><em>Tip: aim for at least 1000 px on the longest side. Avoid screenshots and blurry or heavily compressed images.</em></div></div>
+        <div class="gRule"><i>2</i><div><b>Color Compatibility</b><span>Choose icon colors that complement the artist or album page's overall theme and aesthetic.</span><em>Tip: turn on Custom button color to match the play button to the artwork.</em></div></div>
+        <div class="gRule"><i>3</i><div><b>Distinctive Styles</b><span>Keep Apple-style logos and signatures visually distinct. Each should have its own identity and design approach.</span><em>Tip: a signature is the artist's handwriting. Apple Music style is the artist's logo or wordmark.</em></div></div>
+        <div class="gRule"><i>4</i><div><b>Proper Positioning</b><span>Adjust the size and alignment carefully. Make sure the design looks balanced, not too large, too small, too high, or too low.</span><em>Tip: use Zoom and Position, and check the app preview before posting.</em></div></div>
+        <div class="gRule"><i>5</i><div><b>Visual Consistency</b><span>Ensure the final result looks polished, well-proportioned, and aesthetically pleasing.</span></div></div>
+      </div>
+      <div class="gWarn"><b>Important:</b> Submissions that fail to meet these standards may be rejected.</div>
+
+      <div class="guideSec">How to upload</div>
+      <div class="gRules">
+        <div class="gRule"><i>1</i><div><b>Pick a type</b><span>Choose Signature or Album logo at the top of the page.</span></div></div>
+        <div class="gRule"><i>2</i><div><b>Paste the song info</b><span>Copy the song info in the app, then tap Paste Song Info from App. The preview loads from Apple Music.</span></div></div>
+        <div class="gRule"><i>3</i><div><b>Choose and adjust your image</b><span>Select your image, then fine-tune it until it looks right in the app preview.</span></div></div>
+        <div class="gRule"><i>4</i><div><b>Check and post</b><span>Make sure every requirement line is green, then tap Post.</span></div></div>
+        <div class="gRule"><i>5</i><div><b>Wait for approval</b><span>An admin reviews every upload. Members can post up to 5 images per day. The Best Logo of the Day winner gets +5 bonus uploads that never expire until used, and consecutive wins build a streak.</span></div></div>
+      </div>
+
+      <div class="guideSec">What you can adjust</div>
+      <div class="gFeat">
+        <div><b>Live app preview</b><span>See how your design looks on the album or artist page before posting.</span></div>
+        <div><b>Theme colors</b><span>The preview uses the artist or album colors from Apple Music, like the app.</span></div>
+        <div><b>Button color</b><span>Set a custom color for the play button and accents with the color picker or a HEX code.</span></div>
+        <div><b>Size (Zoom)</b><span>Make the design larger or smaller with the Zoom slider.</span></div>
+        <div><b>Position</b><span>Drag the logo to move it. Use Center, Reset and the Grid guide to keep it balanced.</span></div>
+        <div><b>Background removal</b><span>A solid background is removed automatically. Adjust Strength, or clear the inside of letters too.</span></div>
+        <div><b>Preview background</b><span>Switch between Dark, Checker and Light to check the edges of your design.</span></div>
+        <div><b>Apple Music style</b><span>For signatures, switch on Apple Music style to upload a logo with the same frame and controls as an album logo.</span></div>
+      </div>
+
+      <div class="guideSec">Quick requirements</div>
+      <div class="popRow"><span>Formats</span><b>PNG, JPG, WebP or SVG (converted to PNG automatically)</b></div>
+      <div class="popRow"><span>File size</span><b>Max 1 MB</b></div>
+      <div class="popRow"><span>Signature shape</span><b>Width between 0.8x and 10x the height</b></div>
+      <div class="popRow"><span>Album logo shape</span><b>Square or wider, up to 8x the height</b></div>
+      <div class="popRow"><span>Animated GIF</span><b>Admin only for now</b></div>
+    </div>
+    <div class="guideFoot"><button id="guideOk" class="primary" type="button">Got it, let's start</button></div>
   </div>
 </div>
 
@@ -632,17 +762,44 @@ function session() {
   return DEV ? { token: "dev", name: "Dev Preview" } : null;
 }
 
-let isAdmin = false;
+const ADMIN_HINT = "zc_admin_hint";
+function adminHint() {
+  try { return !!session() && localStorage.getItem(ADMIN_HINT) === "1"; } catch (e) { return false; }
+}
+
+let isAdmin = adminHint();
+let userNav = false;
+
+function syncTabs() {
+  $("tabBrowse").hidden = !isAdmin;
+  document.querySelector(".tabs").classList.toggle("two", !isAdmin);
+}
 
 function refreshRole() {
-  if (!session()) { isAdmin = false; syncAdminSearch(); return; }
+  syncTabs();
+  syncAdminSearch();
+  if (!session()) {
+    isAdmin = false;
+    try { localStorage.removeItem(ADMIN_HINT); } catch (e) {}
+    syncTabs();
+    syncAdminSearch();
+    return;
+  }
   api("mine", { action: "role" }).then((d) => {
     const next = !!(d && d.admin);
-    if (next !== isAdmin) {
-      isAdmin = next;
-      syncAdminSearch();
-      $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
-      if (feedLoaded) renderFeed();
+    try { localStorage.setItem(ADMIN_HINT, next ? "1" : "0"); } catch (e) {}
+    const changed = next !== isAdmin;
+    isAdmin = next;
+    syncTabs();
+    syncAdminSearch();
+    $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
+    if (!changed) return;
+    if (feedLoaded) renderFeed();
+    if (next && !userNav && current !== "browse" && !document.body.classList.contains("review")) {
+      show("browse", true);
+      history.replaceState({ zc: "browse" }, "");
+    } else if (!next && current === "browse") {
+      show("upload", true);
     }
   }).catch(() => {});
 }
@@ -662,7 +819,7 @@ async function api(path, body) {
   const s = session();
   if (DEV && s && s.token === "dev") {
     await new Promise((r) => setTimeout(r, 400));
-    if (path === "mine") return body && body.action === "role" ? { admin: true } : { items: DEV_MINE };
+    if (path === "mine") return body && body.action === "role" ? { admin: true } : body && body.action === "quota" ? { unlimited: true } : { items: DEV_MINE };
     if (path === "upload") return { ok: true, name: "dev.mp4", uploadUrl: "", remaining: 5 };
     return { ok: true };
   }
@@ -671,7 +828,7 @@ async function api(path, body) {
   const res = await fetch("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) });
   let data = {};
   try { data = await res.json(); } catch (e) {}
-  if (res.status === 401) { localStorage.removeItem("zc_session"); renderAuth(); }
+  if (res.status === 401) { localStorage.removeItem("zc_session"); renderAuth(); if (current !== "mine") show("mine"); }
   if (!res.ok) {
     const err = new Error(data.error || data.message || "HTTP " + res.status);
     err.status = res.status;
@@ -795,6 +952,8 @@ function norm(text) {
 let current = "browse";
 
 function show(tab, fromPop) {
+  if (tab === "browse" && !isAdmin) tab = session() ? "upload" : "mine";
+  if (!fromPop) userNav = true;
   if (!fromPop && tab !== current) {
     if (tab === "browse") {
       if (history.state && history.state.zc) { history.back(); return; }
@@ -820,7 +979,7 @@ $("tabUpload").onclick = () => {
   if (!session()) { show("mine"); return; }
   show("upload");
 };
-$("upClose").onclick = () => show("browse");
+$("upClose").onclick = () => show(isAdmin ? "browse" : "mine");
 
 function closeRules() {
   const pop = $("rulesPop");
@@ -835,6 +994,35 @@ $("rulesBtn").onclick = () => {
 $("rulesClose").onclick = closeRules;
 $("rulesPop").onclick = (e) => { if (e.target === $("rulesPop")) closeRules(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("rulesPop").hidden) closeRules(); });
+
+const GUIDE_KEY = "zc_guide_v1";
+function guideSeen() {
+  try { return localStorage.getItem(GUIDE_KEY) === "1"; } catch (e) { return false; }
+}
+function closeGuide() {
+  const pop = $("guidePop");
+  pop.classList.remove("show");
+  setTimeout(() => { if (!pop.classList.contains("show")) pop.hidden = true; }, 200);
+}
+function openGuide() {
+  const pop = $("guidePop");
+  $("guideBody").scrollTop = 0;
+  pop.hidden = false;
+  requestAnimationFrame(() => pop.classList.add("show"));
+  $("guideOk").focus({ preventScroll: true });
+}
+// Shown once on this device the first time a signature or album logo is started;
+// the Upload guidelines button opens it again at any time.
+function maybeShowGuide() {
+  if (guideSeen()) return;
+  try { localStorage.setItem(GUIDE_KEY, "1"); } catch (e) {}
+  openGuide();
+}
+$("guideBtn").onclick = openGuide;
+$("guideClose").onclick = closeGuide;
+$("guideOk").onclick = closeGuide;
+$("guidePop").onclick = (e) => { if (e.target === $("guidePop")) closeGuide(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("guidePop").hidden) closeGuide(); });
 $("tabBrowse").onclick = () => show("browse");
 $("tabMine").onclick = () => show("mine");
 window.addEventListener("popstate", (e) => {
@@ -1054,8 +1242,17 @@ const ART_RULES = {
   album: { minW: 100, maxW: 2400, minH: 30, maxH: 1600, minAspect: 1, maxAspect: 8 }
 };
 const ART_MAX_SIDE = 1600;
+// Unframed art never shows wider than about 1100 px on a phone.
+const ART_PLAIN_SIDE = 1200;
 const ART_MAX_BYTES = 1024 * 1024;
 const ART_GIF_MAX_BYTES = 3 * 1024 * 1024;
+
+// KB below 1 MB, so a small file does not read as 0.03 MB.
+function sizeText(bytes) {
+  return bytes < 1048576
+    ? Math.max(1, Math.round(bytes / 1024)) + " KB"
+    : (bytes / 1048576).toFixed(2) + " MB";
+}
 const KIND_UI = {
   canvas: { title: "New Canvas", info: "Song info" },
   signature: {
@@ -1115,8 +1312,11 @@ function setArtPreview(blob) {
 }
 
 function resetUpload() {
+  $("optPageOn").checked = false;
   $("optAccentOn").checked = false;
   applyAccent();
+  $("optInkOn").checked = false;
+  $("inkPick").hidden = true;
   $("file").value = "";
   $("artFile").value = "";
   $("checks").innerHTML = "";
@@ -1143,10 +1343,13 @@ function applyKind(next) {
   $("drop").hidden = art;
   $("artBox").hidden = !art;
   $("rulesRow").hidden = art;
+  $("guideRow").hidden = !art;
+  if (art) maybeShowGuide();
   $("artRules").hidden = !art;
   $("artRules").textContent = art ? ui.hint : "";
   $("artOpts").hidden = !art;
   $("accRow").hidden = !framed(next);
+  $("inkRow").hidden = !framed(next);
   $("sigStyleRow").hidden = next !== "signature";
   for (const row of document.querySelectorAll(".keyRow")) row.hidden = !art;
   $("keyNote").textContent = "";
@@ -1313,9 +1516,12 @@ function cropToInk(cv) {
   return { canvas: out, coverage: ink / (sw * sh) };
 }
 
+const ART_WEBP_QUALITY = 0.9;
+
 function canvasBlob(cv) {
   return new Promise((resolve, reject) => {
-    cv.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable"))), "image/png");
+    // A browser that cannot encode WebP hands back a PNG; callers read blob.type.
+    cv.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable"))), "image/webp", ART_WEBP_QUALITY);
   });
 }
 
@@ -1374,20 +1580,23 @@ async function svgImage(file) {
 }
 
 async function processArtwork(file, forKind) {
-  const srcKey = [file.name, file.size, file.lastModified, forKind, framed(forKind), artBgState.on, artBgState.tol, artBgState.holes].join("|");
+  const srcKey = [file.name, file.size, file.lastModified, forKind, framed(forKind), artBgState.on, artBgState.tol, artBgState.holes, inkValue(forKind)].join("|");
   if (framed(forKind) && artSrc && srcKey === artSrcKey) return composeArt();
   if (forKind === "signature" && !framed(forKind) && sigSrc && srcKey === sigKey) return composeSig();
   const img = isSvg(file) ? await svgImage(file) : await readImage(file);
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
   if (!sw || !sh) throw new Error("unreadable");
-  const scale = Math.min(1, ART_MAX_SIDE / Math.max(sw, sh));
+  // Framed art keeps the larger source because it can be zoomed inside the 1280x720 frame.
+  const maxSide = framed(forKind) ? ART_MAX_SIDE : ART_PLAIN_SIDE;
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
   const w = Math.max(1, Math.round(sw * scale));
   const h = Math.max(1, Math.round(sh * scale));
   const cv = document.createElement("canvas");
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
   const frame = ctx.getImageData(0, 0, w, h);
   const keyed = artBgState.on ? keyBackground(frame.data, w, h, artBgState) : -1;
@@ -1395,6 +1604,14 @@ async function processArtwork(file, forKind) {
     ? "No solid background found, so nothing was removed."
     : "Background removed (" + keyed + "% of the image).";
   ctx.putImageData(frame, 0, 0);
+  const ink = inkValue(forKind);
+  if (ink) {
+    // Paints every visible pixel, keeping its transparency so edges stay smooth.
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = ink;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+  }
   const cropped = cropToInk(cv);
   if (!cropped) throw new Error("empty");
   if (cropped.coverage < 0.004) throw new Error("sparse");
@@ -1469,12 +1686,12 @@ $("artFile").onchange = async () => {
     const rules = ART_RULES[forKind];
     const aspect = out.width / out.height;
     const allOk = renderChecks([
-      [out.gif ? "Animated GIF kept as is" : "Converted to PNG", true],
+      [out.gif ? "Animated GIF kept as is" : out.blob.type === "image/webp" ? "Converted to WebP" : "Converted to PNG", true],
       ["Size " + out.width + "x" + out.height + " (width " + rules.minW + " to " + rules.maxW + ", height " + rules.minH + " to " + rules.maxH + ")",
         out.width >= rules.minW && out.width <= rules.maxW && out.height >= rules.minH && out.height <= rules.maxH],
       ["Shape " + aspect.toFixed(1) + " : 1 (" + rules.minAspect + " to " + rules.maxAspect + ")",
         aspect >= rules.minAspect && aspect <= rules.maxAspect],
-      ["File " + (out.blob.size / 1048576).toFixed(2) + " MB (max " + (out.gif ? 3 : 1) + " MB)", out.blob.size <= (out.gif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES)]
+      ["File " + sizeText(out.blob.size) + " (max " + (out.gif ? 3 : 1) + " MB)", out.blob.size <= (out.gif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES)]
     ]);
     $("status").textContent = "";
     if (allOk) { picked = { blob: out.blob, width: out.width, height: out.height, gif: !!out.gif }; updateSend(); }
@@ -1487,6 +1704,15 @@ $("artFile").onchange = async () => {
 };
 
 const artBgState = { on: true, tol: 35, holes: false };
+
+function inkValue(forKind) {
+  return framed(forKind) && $("optInkOn").checked ? $("optInk").value.toLowerCase() : "";
+}
+$("optInkOn").onchange = () => {
+  $("inkPick").hidden = !$("optInkOn").checked;
+  reprocessArt();
+};
+$("optInk").oninput = () => reprocessArt();
 let artReDelay = 0;
 
 // Runs the same file through the pipeline again with the new options.
@@ -1505,8 +1731,32 @@ $("optHoles").onchange = () => { artBgState.holes = $("optHoles").checked; repro
 function accentValue() {
   return framed(kind) && $("optAccentOn").checked ? $("optAccent").value.toLowerCase() : "";
 }
+function pageValue() {
+  return (kind === "album" || kind === "signature") && $("optPageOn").checked ? $("optPage").value.toLowerCase() : "";
+}
+// Set on the phones, not on #artBox, so turning it off brings the automatic colours back.
+function applyPage() {
+  $("pagePick").hidden = !$("optPageOn").checked;
+  syncPagePicker();
+  const hex = pageValue();
+  const pal = hex ? applePalette({ bg: hex }) : null;
+  for (const phone of [$("apPhone"), $("sgPhone")]) {
+    if (pal) {
+      phone.style.setProperty("--apWash", pal.wash);
+      phone.style.setProperty("--apElev", pal.elevated);
+      phone.style.background = pal.wash;
+    } else {
+      phone.style.removeProperty("--apWash");
+      phone.style.removeProperty("--apElev");
+      phone.style.removeProperty("background");
+    }
+  }
+}
+
 function applyAccent() {
+  applyPage();
   $("accPick").hidden = !$("optAccentOn").checked;
+  syncAccentPicker();
   const phones = [$("apPhone"), $("sgPhone")];
   const hex = accentValue() || appleKeyHex();
   if (hex) {
@@ -1524,6 +1774,106 @@ function applyAccent() {
   }
 }
 $("optAccentOn").onchange = applyAccent;
+$("optPageOn").onchange = applyPage;
+var pageShown = "";
+// Moves the controls only for a colour that came from elsewhere, so dragging never jumps.
+function syncPagePicker() {
+  const hex = $("optPage").value.toLowerCase();
+  if (hex !== pageShown) {
+    const [h, s] = rgbHsl(...hexRgb(hex));
+    $("pgHue").value = Math.round(h);
+    $("pgSat").value = Math.round(s * 100);
+    pageShown = hex;
+  }
+  if (document.activeElement !== $("pgHex")) $("pgHex").value = hex.toUpperCase();
+  const h = +$("pgHue").value;
+  const s = +$("pgSat").value / 100;
+  $("pgHue").style.background = "linear-gradient(90deg," + [0, 60, 120, 180, 240, 300, 359].map((d) => hslHex(d, 0.55, 0.35)).join(",") + ")";
+  $("pgSat").style.background = "linear-gradient(90deg," + hslHex(h, 0, 0.2) + "," + hslHex(h, 0.58, 0.25) + ")";
+  for (const b of $("pgSw").children) b.classList.toggle("on", b.dataset.hex === hex);
+  for (const id of ["pgHue", "pgSat"]) $(id).setAttribute("aria-valuetext", id === "pgHue" ? h + " degrees" : Math.round(s * 100) + " percent");
+}
+function setPageColor(hex, fromSlider) {
+  $("optPage").value = hex;
+  if (fromSlider) pageShown = hex;
+  try { localStorage.setItem("zenithPageColor", hex); } catch (e) {}
+  applyPage();
+}
+$("pgHue").oninput = $("pgSat").oninput = () => setPageColor(hslHex(+$("pgHue").value, +$("pgSat").value / 100, 0.2), true);
+$("pgHex").oninput = () => {
+  const hex = normHex($("pgHex").value);
+  if (hex) setPageColor(hex.toLowerCase());
+};
+$("pgHex").onblur = syncPagePicker;
+for (const hex of ["#511515", "#512e15", "#4a4215", "#1f4a1c", "#15484a", "#152e51", "#1f1c4a", "#35154f", "#4a1c41", "#511530", "#333333", "#141414"]) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.hex = hex;
+  b.style.background = hex;
+  b.setAttribute("aria-label", hex);
+  b.onclick = () => setPageColor(hex);
+  $("pgSw").appendChild(b);
+}
+try {
+  const saved = localStorage.getItem("zenithPageColor");
+  if (/^#[0-9a-f]{6}$/.test(saved || "")) $("optPage").value = saved;
+} catch (e) {}
+
+var accShown = "";
+function syncAccentPicker() {
+  const hex = $("optAccent").value.toLowerCase();
+  if (hex !== accShown) {
+    const [h, s, l] = rgbHsl(...hexRgb(hex));
+    $("acHue").value = Math.round(h);
+    $("acSat").value = Math.round(s * 100);
+    $("acLit").value = Math.round(l * 100);
+    accShown = hex;
+  }
+  const h = +$("acHue").value;
+  const s = +$("acSat").value / 100;
+  const l = +$("acLit").value / 100;
+  $("acHue").style.background = "linear-gradient(90deg," + [0, 60, 120, 180, 240, 300, 359].map((d) => hslHex(d, 0.9, 0.55)).join(",") + ")";
+  $("acSat").style.background = "linear-gradient(90deg," + hslHex(h, 0, 0.5) + "," + hslHex(h, 1, 0.5) + ")";
+  $("acLit").style.background = "linear-gradient(90deg,#000000," + hslHex(h, s, 0.5) + ",#ffffff)";
+  for (const b of $("acSw").children) b.classList.toggle("on", b.dataset.hex === hex);
+}
+function saveAccent() {
+  try { localStorage.setItem("zenithButtonColor", $("optAccent").value); } catch (e) {}
+}
+function setButtonColor(hex, fromSlider) {
+  $("optAccent").value = hex;
+  if (fromSlider) accShown = hex;
+  $("optAccentHex").value = hex.toUpperCase();
+  $("optAccentHex").classList.remove("bad");
+  saveAccent();
+  applyAccent();
+}
+$("acHue").oninput = $("acSat").oninput = $("acLit").oninput = () =>
+  setButtonColor(hslHex(+$("acHue").value, +$("acSat").value / 100, +$("acLit").value / 100), true);
+$("optAccentHex").addEventListener("input", saveAccent);
+for (const hex of ["#ffffff", "#000000", "#fa586a", "#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#40c8e0", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f"]) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.hex = hex;
+  b.style.background = hex;
+  b.setAttribute("aria-label", hex);
+  b.onclick = () => setButtonColor(hex);
+  $("acSw").appendChild(b);
+}
+try {
+  const last = localStorage.getItem("zenithButtonColor");
+  if (/^#[0-9a-f]{6}$/.test(last || "")) {
+    $("optAccent").value = last;
+    $("optAccentHex").value = last.toUpperCase();
+  }
+} catch (e) {}
+for (const btn of document.querySelectorAll(".pgHide")) {
+  btn.onclick = () => {
+    const min = btn.parentElement.classList.toggle("min");
+    btn.textContent = min ? "Show" : "Hide";
+    btn.setAttribute("aria-expanded", String(!min));
+  };
+}
 function normHex(raw) {
   let s = String(raw || "").trim().replace(/^#/, "");
   if (/^[0-9a-fA-F]{3}$/.test(s)) s = s.split("").map((c) => c + c).join("");
@@ -1559,6 +1909,7 @@ function setSigStyle(on) {
   $("apTitleText").textContent = on ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
   $("artRules").textContent = on ? SIG_LOGO_HINT : KIND_UI.signature.hint;
   $("accRow").hidden = !framed(kind);
+  $("inkRow").hidden = !framed(kind);
   $("optAccentOn").checked = false;
   applyAccent();
   sigZoom = 1;
@@ -2021,6 +2372,7 @@ async function sendArtwork() {
       artist: info.artist,
       album: kind === "album" ? info.album : "",
       accent: accentValue(),
+      pageColor: pageValue(),
       style: sigStyle(),
       appleId: previewAppleId(),
       cover: kind === "album" ? info.cover : "",
@@ -2520,7 +2872,7 @@ function inspect(file) {
 }
 
 async function uploadVideo(file, kind, gif, style) {
-  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : "png", style: style || "" } : { action: "ticket" });
+  const ticket = await api("upload", kind ? { action: "ticket", kind, ext: gif ? "gif" : file.type === "image/webp" ? "webp" : "png", style: style || "" } : { action: "ticket" });
   if (DEV && ticket.name === "dev.mp4") return ticket.name;
   if (!ticket.uploadUrl || !ticket.name) throw new Error("upload permission was not granted");
   const prog = $("prog");
@@ -2531,7 +2883,7 @@ async function uploadVideo(file, kind, gif, style) {
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", ticket.uploadUrl);
-      xhr.setRequestHeader("Content-Type", kind ? (gif ? "image/gif" : "image/png") : "video/mp4");
+      xhr.setRequestHeader("Content-Type", kind ? (gif ? "image/gif" : file.type === "image/webp" ? "image/webp" : "image/png") : "video/mp4");
       xhr.setRequestHeader("cache-control", "max-age=31536000");
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable) return;
@@ -2591,7 +2943,7 @@ $("file").onchange = async () => {
     ["Format MP4", file.type === "video/mp4"],
     ["Size " + meta.width + "x" + meta.height + " (must be square, 720 to 1280 px)", meta.width === meta.height && meta.width >= RULES.minSide && meta.width <= RULES.maxSide],
     ["Duration " + meta.duration + " seconds (3 to 8)", meta.duration >= RULES.minSec && meta.duration <= RULES.maxSec],
-    ["File " + (meta.size / 1048576).toFixed(2) + " MB (max 3 MB)", meta.size <= RULES.maxBytes]
+    ["File " + sizeText(meta.size) + " (max 3 MB)", meta.size <= RULES.maxBytes]
   ];
   let allOk = true;
   for (const [label, ok] of checks) {
@@ -2650,15 +3002,71 @@ let feedLoaded = false;
 let feedGuest = true;
 const FEED_LIMIT = 5;
 
+const feedClips = new Map();
+const FEED_CLIP_KEEP = 6;
+
+function feedClip(url) {
+  if (feedClips.has(url)) {
+    const hit = feedClips.get(url);
+    feedClips.delete(url);
+    feedClips.set(url, hit);
+    return hit;
+  }
+  const job = fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error("clip " + r.status);
+      return r.blob();
+    })
+    .then((b) => URL.createObjectURL(b))
+    .catch(() => {
+      feedClips.delete(url);
+      return url;
+    });
+  feedClips.set(url, job);
+  while (feedClips.size > FEED_CLIP_KEEP) {
+    const oldKey = feedClips.keys().next().value;
+    const old = feedClips.get(oldKey);
+    feedClips.delete(oldKey);
+    old.then((u) => { if (u !== oldKey) URL.revokeObjectURL(u); });
+  }
+  return job;
+}
+
+const thumbObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const v = e.target;
+    thumbObserver.unobserve(v);
+    v.preload = "metadata";
+    v.src = v.dataset.src;
+  }
+}, { rootMargin: "200px" });
+
+function lazyThumb(video, url) {
+  video.dataset.src = url + "#t=0.1";
+  video.preload = "none";
+  thumbObserver.observe(video);
+}
+
 const feedObserver = new IntersectionObserver((entries) => {
   for (const e of entries) {
     const v = e.target.querySelector("video");
     if (!v) continue;
     if (e.isIntersecting && e.intersectionRatio > 0.6) {
-      if (!v.getAttribute("src")) v.src = v.dataset.src;
-      v.play().catch(() => {});
+      if (v.getAttribute("src")) {
+        v.play().catch(() => {});
+      } else {
+        const want = v.dataset.src;
+        v.dataset.want = want;
+        feedClip(want).then((u) => {
+          if (v.dataset.want !== want) return;
+          if (!v.getAttribute("src")) v.src = u;
+          v.play().catch(() => {});
+        });
+      }
     } else {
       v.pause();
+      v.dataset.want = "";
       if (e.intersectionRatio === 0 && v.getAttribute("src")) {
         v.removeAttribute("src");
         v.load();
@@ -2981,6 +3389,8 @@ async function openUser(uid, name) {
   $("userList").innerHTML = "";
   $("userArt").innerHTML = "";
   $("userArtTitle").hidden = true;
+  $("userQuota").hidden = true;
+  api("mine", { action: "quota", uid }).then((d) => { if (run === userRun) renderQuota($("userQuota"), d); }).catch(() => {});
   $("userStatus").textContent = "Loading...";
   if ($("userView").hidden) history.pushState({ zc: current, user: 1 }, "");
   $("userView").hidden = false;
@@ -2997,12 +3407,11 @@ async function openUser(uid, name) {
       const cell = document.createElement("div");
       cell.className = "cell";
       const video = document.createElement("video");
-      video.src = it.url + "#t=0.1";
       video.muted = true;
       video.playsInline = true;
       video.controls = false;
       video.disablePictureInPicture = true;
-      video.preload = "metadata";
+      lazyThumb(video, it.url);
       cell.appendChild(video);
       cell.onclick = () => openViewer(data.items, idx);
       const del = document.createElement("button");
@@ -3065,6 +3474,55 @@ $("userClose").onclick = () => {
   else closeUser();
 };
 
+function quotaRow(label, used, limit, unlimited) {
+  const lim = Math.max(1, Number(limit) || 1);
+  const left = Math.max(0, lim - (Number(used) || 0));
+  const pct = unlimited ? 100 : Math.round((left / lim) * 100);
+  const text = unlimited ? "Unlimited \uD83D\uDE0E" : left + " of " + lim + " left";
+  const cls = unlimited ? " inf" : left === 0 ? " full" : "";
+  return '<div class="qRow' + cls + '"><div class="qTop"><span>' + label + "</span><b>" + text +
+    '</b></div><div class="qBar"><i style="width:' + pct + '%"></i></div></div>';
+}
+
+function streakHtml(s) {
+  const cur = Number(s.current) || 0;
+  const filled = ((cur - 1) % 7) + 1;
+  let dots = "";
+  for (let i = 0; i < 7; i++) dots += '<i class="' + (i < filled ? "on" : "") + '"></i>';
+  const wins = Number(s.wins) || 0;
+  return '<div class="qStreak"><div class="qFlame">\uD83D\uDD25</div><div class="qStreakText"><b>' + cur +
+    '-day win streak</b><span>Best ' + (Number(s.best) || cur) + " \u00B7 " + wins + (wins === 1 ? " win" : " wins") +
+    '</span></div><div class="qDots">' + dots + "</div></div>";
+}
+
+function renderQuota(box, d) {
+  if (!d || !(d.unlimited || (d.canvas && d.art))) { box.hidden = true; return; }
+  const u = !!d.unlimited;
+  let html = '<div class="qHead">Daily upload limit</div>' +
+    quotaRow("Canvas", u ? 0 : d.canvas.used, u ? 1 : d.canvas.limit, u) +
+    quotaRow("Logo / Signature", u ? 0 : Math.min(Number(d.art.used) || 0, Number(d.art.limit) || 0), u ? 1 : (Number(d.art.limit) || 0) + (Number(d.art.bonus) || 0), u);
+  if (!u && Number(d.art.bonus) > 0) {
+    html += '<div class="qBonus">Includes ' + Number(d.art.bonus) + " bonus logo uploads from Best Logo of the Day. Bonus uploads never expire until used.</div>";
+  }
+  if (d.streak && Number(d.streak.current) > 0) html += streakHtml(d.streak);
+  box.innerHTML = html;
+  box.hidden = false;
+}
+
+let quotaRun = 0;
+
+async function loadQuota() {
+  const run = ++quotaRun;
+  const box = $("quotaBox");
+  if (!session()) { box.hidden = true; return; }
+  try {
+    const d = await api("mine", { action: "quota" });
+    if (run === quotaRun) renderQuota(box, d);
+  } catch (error) {
+    if (run === quotaRun) box.hidden = true;
+  }
+}
+
 let mineRun = 0;
 
 async function loadMine() {
@@ -3073,6 +3531,7 @@ async function loadMine() {
   list.innerHTML = "";
   if (!session()) { $("mineStatus").textContent = "Sign in with Telegram to see your uploads."; return; }
   $("mineStatus").textContent = "Loading...";
+  loadQuota();
   try {
     const data = await api("mine", {});
     if (run !== mineRun) return;
@@ -3085,12 +3544,11 @@ async function loadMine() {
       const cell = document.createElement("div");
       cell.className = "cell";
       const video = document.createElement("video");
-      video.src = it.url + "#t=0.1";
       video.muted = true;
       video.playsInline = true;
       video.controls = false;
       video.disablePictureInPicture = true;
-      video.preload = "metadata";
+      lazyThumb(video, it.url);
       cell.appendChild(video);
       const itemIndex = data.items.indexOf(it);
       cell.onclick = () => openViewer(data.items, itemIndex);
@@ -3147,13 +3605,18 @@ async function openReview(id, sig) {
   $("artBox").hidden = true;
   let art;
   try {
-    const res = await fetch("/api/review?id=" + encodeURIComponent(id) + "&sig=" + encodeURIComponent(sig));
+    const s = session();
+    const res = await fetch("/api/review?id=" + encodeURIComponent(id) + "&sig=" + encodeURIComponent(sig), {
+      headers: s ? { Authorization: "Bearer " + s.token } : {}
+    });
     art = await res.json();
     if (!res.ok) throw new Error(art.error || "HTTP " + res.status);
   } catch (error) {
     note.textContent = error.message === "not_found"
       ? "This artwork no longer exists."
-      : "Preview could not be loaded: " + error.message;
+      : error.message === "admin_only"
+        ? "Admins only. Sign in with an admin account, then open the link again."
+        : "Preview could not be loaded: " + error.message;
     return;
   }
   kind = art.kind;
@@ -3163,6 +3626,8 @@ async function openReview(id, sig) {
   $("artBox").hidden = false;
   $("artBox").classList.toggle("sigLogo", sigLogo);
   $("apTitleText").textContent = sigLogo ? AP_TITLE_LOGO : AP_TITLE_ALBUM;
+  $("optPageOn").checked = !!art.pageColor;
+  if (art.pageColor) $("optPage").value = art.pageColor;
   if (art.accent) {
     $("optAccentOn").checked = true;
     $("optAccent").value = art.accent;
@@ -3202,7 +3667,12 @@ async function openReview(id, sig) {
 
 const reviewQuery = new URLSearchParams(location.search);
 if (reviewQuery.get("review")) openReview(reviewQuery.get("review"), reviewQuery.get("sig") || "");
-else show("browse");
+else {
+  const home = isAdmin ? "browse" : session() ? "upload" : "mine";
+  if (home !== "browse") current = home;
+  show(home);
+  userNav = !session();
+}
 </script>
 <script>
 (function () {

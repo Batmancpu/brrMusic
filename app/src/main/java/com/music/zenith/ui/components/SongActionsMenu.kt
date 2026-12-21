@@ -289,7 +289,7 @@ fun SongActionsMenu(
         // a substituted copy, the other for a track held on YouTube's own —
         // and between them they are the whole of the choice, which is why they
         // sit in the same group.
-        if (showingMore && (onRollbackToOriginal != null || onUpgradeQuality != null || onToggleAudioVersion != null)) {
+        if (showingMore && !showSleepTimer && (onRollbackToOriginal != null || onUpgradeQuality != null || onToggleAudioVersion != null)) {
             if (startsGroup()) IosMenuSeparator()
             (onRollbackToOriginal ?: onUpgradeQuality)?.let {
                 ActionRow(
@@ -408,26 +408,65 @@ fun SongActionsMenu(
 
         if (!showingMore) {
         if (startsGroup()) IosMenuSeparator()
-        // One line each, without the album or artist name: the player already shows both.
-        when (val id = song.albumId) {
-            null -> if (resolvingLinks) {
-                LoadingActionRow(SfIcons.Album, stringResource(R.string.open_album), palette)
+        if (showSleepTimer) {
+            // Di player, album dan artis dibuka lewat popup dari nama di bawah judul lagu;
+            // Upgrade quality dan Convert to video mengisi tempatnya di halaman utama.
+            (onRollbackToOriginal ?: onUpgradeQuality)?.let {
+                ActionRow(
+                    icon = if (onRollbackToOriginal != null) SfIcons.Revert else SfIcons.Upgrade,
+                    label = stringResource(
+                        if (onRollbackToOriginal != null) {
+                            R.string.revert_to_original
+                        } else {
+                            R.string.upgrade_quality
+                        },
+                    ),
+                    accent = palette.accent,
+                    enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
+                    onClick = it,
+                )
             }
-            else -> ActionRow(
-                SfIcons.Album,
-                stringResource(R.string.open_album),
-                accent = palette.accent,
-            ) { onOpenAlbum(id) }
+            onToggleAudioVersion?.let {
+                ActionRow(
+                    icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
+                    label = stringResource(
+                        when {
+                            audioVersionMissing && isAudioVersion -> R.string.no_video_version
+                            audioVersionMissing -> R.string.no_audio_version
+                            isAudioVersion -> R.string.convert_to_video
+                            else -> R.string.convert_to_audio
+                        },
+                    ),
+                    accent = palette.accent,
+                    enabled = !audioVersionMissing,
+                    onClick = it,
+                )
+            }
+        } else {
+            // One line each, without the album or artist name: the player already shows both.
+            when (val id = song.albumId) {
+                null -> if (resolvingLinks) {
+                    LoadingActionRow(SfIcons.Album, stringResource(R.string.open_album), palette)
+                }
+                else -> ActionRow(
+                    SfIcons.Album,
+                    stringResource(R.string.open_album),
+                    accent = palette.accent,
+                ) { onOpenAlbum(id) }
+            }
         }
-        when (val id = song.artistId) {
-            null -> if (resolvingLinks) {
-                LoadingActionRow(SfIcons.Artist, stringResource(R.string.open_artist), palette)
+        // Di player, artis dibuka lewat popup dari nama di bawah judul lagu.
+        if (!showSleepTimer) {
+            when (val id = song.artistId) {
+                null -> if (resolvingLinks) {
+                    LoadingActionRow(SfIcons.Artist, stringResource(R.string.open_artist), palette)
+                }
+                else -> ActionRow(
+                    SfIcons.Artist,
+                    stringResource(R.string.open_artist),
+                    accent = palette.accent,
+                ) { onOpenArtist(id) }
             }
-            else -> ActionRow(
-                SfIcons.Artist,
-                stringResource(R.string.open_artist),
-                accent = palette.accent,
-            ) { onOpenArtist(id) }
         }
         ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
             val openInfo = onShowSongInfo

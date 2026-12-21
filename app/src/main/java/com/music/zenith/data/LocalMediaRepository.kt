@@ -469,7 +469,7 @@ object LocalMediaRepository {
     /** File yang sudah ditemukan tetapi tag-nya belum dibaca. */
     private class PendingFile(val uri: String, val name: String, val scanned: ScannedTags)
 
-    private const val TAG_READ_PARALLELISM = 4
+    private const val TAG_READ_PARALLELISM = 8
 
     /** Membaca tag beberapa file sekaligus; urutan hasil sama dengan [files]. */
     private suspend fun buildSongs(context: Context, files: List<PendingFile>): List<Song> = coroutineScope {

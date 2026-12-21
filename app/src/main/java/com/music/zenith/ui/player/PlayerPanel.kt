@@ -92,6 +92,17 @@ private const val PANEL_RIM_FADE_SPAN = 0.4f
 
 private val MINI_ART_CORNER = 5.7.dp
 
+/** Lama backdrop blur panel melebur masuk bila baru tersedia di tengah drag. */
+private const val PANEL_BLUR_APPEAR_MS = 260
+
+/** Jarak drag tempat blur panel naik penuh; pelan supaya warna tidak melompat dari fill polos. */
+private const val PANEL_BLUR_RAMP_END = 0.5f
+
+private fun panelBlurRamp(open: Float): Float {
+    val x = (open / PANEL_BLUR_RAMP_END).coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
+}
+
 /** The pill's own radius, shrinking with the panel's progress — read at draw. */
 private class PanelCorner(private val dock: PlayerDock) : CornerSize {
     override fun toPx(shapeSize: Size, density: Density): Float =
@@ -146,7 +157,7 @@ fun PlayerPanel(
     val rowUntil = if (lightTheme) MINI_ROW_UNTIL_LIGHT else MINI_ROW_UNTIL
     val fillUntil = if (lightTheme) PANEL_FILL_UNTIL_LIGHT else PANEL_FILL_UNTIL_DARK
     val miniVisible by remember(dock, rowUntil) {
-        derivedStateOf { dock != null && dock.openFraction() < rowUntil }
+        derivedStateOf { dock != null && dock.openFraction() < dock.miniRowUntil(rowUntil) }
     }
     val glassOn = com.music.zenith.ui.components.LocalNavBarGlass.current && isGlassSupported()
     // The pill's own liquid glass is the container, so pill and panel are one
@@ -181,8 +192,8 @@ fun PlayerPanel(
                 // Not under a portrait player that is fully up: its own
                 // background is opaque, and a full-screen blend behind it
                 // would be paid on every frame for nothing anyone can see.
-                if (open > 0f && !(open >= 1f && dock.attached)) {
-                    drawRect(Color.Black.copy(alpha = scrimAlpha * open))
+                if (open > 0f && !(open >= 1f && dock.attached && dock.slideShift <= 0f)) {
+                    drawRect(Color.Black.copy(alpha = scrimAlpha * dock.stackFraction()))
                 }
             },
     ) {
@@ -221,12 +232,26 @@ fun PlayerPanel(
                 // memudar di atasnya saat panel bergerak, jadi yang tersisa di bawah adalah
                 // blur yang identik, bukan warna solid. Naik/turun bersama fill panel.
                 val panelBlur = dock?.panelBlur
-                if (dock != null && !covered && panelBlur != null) {
+                // Blur milik lagu lain tidak dipakai; yang cocok ikut sejak frame pertama
+                // drag, dan yang baru tiba di tengah drag dilebur masuk, bukan muncul mendadak.
+                val blurReady = dock != null && panelBlur != null && dock.panelBlurKey == song.videoId
+                val blurAppear by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (blurReady) 1f else 0f,
+                    animationSpec = androidx.compose.animation.core.tween(PANEL_BLUR_APPEAR_MS),
+                    label = "panelBlurAppear",
+                )
+                if (dock != null && !covered && panelBlur != null && blurAppear > 0.001f) {
+                    // Frame swirl terakhir player utama jadi gambar awal, supaya panel mulai dari
+                    // tampilan yang sama, bukan blur diam yang lalu berganti ke swirl.
+                    val seedFrame = dock.panelBlurFrame?.takeIf {
+                        dock.panelBlurApple && dock.panelBlurSource != null &&
+                            dock.panelBlurFrameSource === dock.panelBlurSource
+                    }
                     FullArtworkBlurBackdrop(
-                        image = panelBlur,
+                        image = seedFrame ?: panelBlur,
                         modifier = Modifier
                             .windowSized(dock) { full }
-                            .graphicsLayer { alpha = dock.panelFill(fillUntil) },
+                            .graphicsLayer { alpha = panelBlurRamp(dock.openFraction()) * blurAppear },
                         motionSource = dock.panelBlurSource,
                         appleMusicStyle = dock.panelBlurApple,
                     )
@@ -271,6 +296,9 @@ fun PlayerPanel(
                             .fillMaxWidth()
                             .height(rowHeight)
                             .graphicsLayer {
+                                // Swift animation memakai kurva pudar yang sama dengan mode default
+                                // (cepat), bukan linear 1 - t, supaya teks dan ikon mini player
+                                // tidak tertinggal di atas panel yang sedang membesar.
                                 alpha = if (dock.panelBlurApple) {
                                     kotlin.math.exp(-300.0 * dock.openFraction().toDouble()).toFloat().coerceIn(0f, 1f)
                                 } else {
@@ -293,7 +321,7 @@ private fun Modifier.panelBounds(dock: PlayerDock): Modifier = layout { measurab
     val height = rect.height.roundToInt().coerceAtLeast(1)
     val placeable = measurable.measure(Constraints.fixed(width, height))
     layout(constraints.maxWidth, constraints.maxHeight) {
-        placeable.place(rect.left.roundToInt(), rect.top.roundToInt())
+        placeable.place(rect.left.roundToInt(), rect.top.roundToInt() + dock.slideShift.roundToInt())
     }
 }
 

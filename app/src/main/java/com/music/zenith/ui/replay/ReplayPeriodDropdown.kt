@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.Icon
@@ -86,13 +85,10 @@ import coil3.compose.AsyncImage
 import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.R
 import com.music.zenith.data.stats.ReplayPeriod
-import com.music.zenith.ui.components.GLASS_JELLY_PRESS
-import com.music.zenith.ui.components.GLASS_JELLY_PRESS_WIDE
 import com.music.zenith.ui.components.IosMenuScrollEnvironment
 import com.music.zenith.ui.components.PAGE_GUTTER
 import com.music.zenith.ui.components.backdrop.Backdrop
 import com.music.zenith.ui.components.backdrop.backdrops.SnapshotBackdrop
-import com.music.zenith.ui.components.glassJelly
 import com.music.zenith.ui.components.iosMenuColors
 import com.music.zenith.ui.components.iosMenuJelly
 import com.music.zenith.ui.components.iosMenuTouchHost
@@ -107,9 +103,6 @@ import kotlin.math.roundToInt
 
 /** The period pill's height, also the room the heading keeps free for it. */
 internal val PERIOD_PILL_HEIGHT = 34.dp
-
-/** The purple the glass controls on this page lean towards. */
-internal val ReplayGlassTint = Color(0xFFB45CF0)
 
 private val PERIOD_MENU_WIDTH = 184.dp
 private val ESTIMATED_LIST_HEIGHT = 192.dp
@@ -145,44 +138,6 @@ internal fun Modifier.replayPeriodAnchor(
         menu.restY = it.positionInRoot().y + listState.firstVisibleItemScrollOffset
     }
 }
-
-/**
- * Liquid-glass look for in-page controls: tint, a soft sheen from the top, the
- * glass rim and a bright hairline, with the same jelly press as the Charts
- * button. The page is what the app records as the glass backdrop, so these
- * controls cannot sample it themselves — fill plus rim, like the Play pills.
- */
-@Composable
-internal fun Modifier.replayGlass(
-    shape: CornerBasedShape,
-    dark: Boolean,
-    tint: Color = ReplayGlassTint,
-    tintAlpha: Float = if (dark) 0.34f else 0.26f,
-    sheen: Float = 1f,
-    wide: Boolean = false,
-): Modifier = this
-    .glassJelly(if (wide) GLASS_JELLY_PRESS_WIDE else GLASS_JELLY_PRESS)
-    .clip(shape)
-    .background(tint.copy(alpha = tintAlpha), shape)
-    .background(
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = (if (dark) 0.12f else 0.22f) * sheen),
-                Color.White.copy(alpha = (if (dark) 0.02f else 0.04f) * sheen),
-            ),
-        ),
-        shape,
-    )
-    .border(
-        0.5.dp,
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = if (dark) 0.16f else 0.34f),
-                Color.White.copy(alpha = if (dark) 0.05f else 0.10f),
-            ),
-        ),
-        shape,
-    )
 
 /** The page's period menu, its scrim and its position, drawn over the list. */
 @Composable

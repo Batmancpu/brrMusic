@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { getMaintenance, setMaintenance } = require("./_maintenance");
+const { getMaintenance, setMaintenance, isTestUser, setTestUser } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
@@ -187,6 +187,7 @@ async function handle(cb) {
   }
   const approve = m[1] === "ok";
   const id = m[3];
+  const bestKeyboard = [[{ text: "\uD83C\uDFC6 Best of the Day", callback_data: "bd:" + id }]];
   const coll = m[2] ? "artworks" : "canvases";
   const token = await googleToken();
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
@@ -200,14 +201,14 @@ async function handle(cb) {
   const current = doc.fields && doc.fields.status ? doc.fields.status.stringValue : "";
   const by = [cb.from.first_name, cb.from.username ? "@" + cb.from.username : ""].filter(Boolean).join(" ");
   const original = String(msg.caption !== undefined ? msg.caption : msg.text || "");
-  const edit = (suffix) => {
-    const body = { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } };
+  const edit = (suffix, keyboard) => {
+    const body = { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: keyboard || [] } };
     if (msg.caption !== undefined) return tg("editMessageCaption", Object.assign(body, { caption: original + "\n\n" + suffix, caption_entities: msg.caption_entities }));
     return tg("editMessageText", Object.assign(body, { text: original + "\n\n" + suffix, entities: msg.entities }));
   };
   if (current !== "pending") {
     await answer("Already processed.");
-    await edit("Status: " + current);
+    await edit("Status: " + current, current === "approved" && coll === "artworks" ? bestKeyboard : []);
     return;
   }
   const patch = await fetch(
@@ -234,7 +235,153 @@ async function handle(cb) {
     }).catch(() => {});
   }
   await answer(approve ? "Canvas approved." : "Canvas rejected.");
-  await edit((approve ? "\u2705 Approved by " : "\u274C Rejected by ") + by);
+  await edit((approve ? "\u2705 Approved by " : "\u274C Rejected by ") + by, approve && coll === "artworks" ? bestKeyboard : []);
+}
+
+function dayKey(offsetDays) {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000 + (offsetDays || 0) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function streakBar(n) {
+  const filled = ((Math.max(1, n) - 1) % 7) + 1;
+  return "\u25B0".repeat(filled) + "\u25B1".repeat(7 - filled);
+}
+
+function esc(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function handleBest(cb) {
+  const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
+  const m = /^bd:([A-Za-z0-9]{10,40})$/.exec(String(cb.data || ""));
+  const msg = cb.message;
+  if (!m || !msg || !msg.chat || String(msg.chat.id) !== String(process.env.TELEGRAM_CHAT_ID)) {
+    await answer("Invalid action.");
+    return;
+  }
+  if (!(await isChatAdmin(cb.from.id))) {
+    await answer("Only group admins can do this.");
+    return;
+  }
+  const id = m[1];
+  const token = await googleToken();
+  const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  const found = await fetch(FS + "/artworks/" + id, { headers, signal: AbortSignal.timeout(8000) });
+  if (found.status === 404) {
+    await answer("Logo not found.");
+    return;
+  }
+  if (!found.ok) throw new Error("firestore get " + found.status);
+  const f = (await found.json()).fields || {};
+  const uid = f.uid && f.uid.stringValue ? f.uid.stringValue : "";
+  if (!f.status || f.status.stringValue !== "approved") {
+    await answer("Only approved logos can be picked.");
+    return;
+  }
+  if (!/^\d{1,20}$/.test(uid)) {
+    await answer("Uploader not found.");
+    return;
+  }
+  if (f.bestOfDay) {
+    await answer("This logo already won.");
+    return;
+  }
+  const day = dayKey();
+  const by = displayName(cb.from);
+  const now = Date.now();
+  const lock = await fetch(FS + "/bestOfDay?documentId=" + day, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      fields: {
+        artworkId: { stringValue: id },
+        uid: { stringValue: uid },
+        by: { stringValue: by.slice(0, 100) },
+        at: { timestampValue: new Date(now).toISOString() }
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (lock.status === 409) {
+    await answer("Today's winner is already chosen.");
+    return;
+  }
+  if (!lock.ok) throw new Error("firestore lock " + lock.status);
+  let credits = 5;
+  let wins = 1;
+  let streak = 1;
+  let best = 1;
+  try {
+    const prev = await fetch(FS + "/bonusUploads/" + uid, { headers, signal: AbortSignal.timeout(8000) });
+    let old = {};
+    if (prev.ok) old = (await prev.json()).fields || {};
+    else if (prev.status !== 404) throw new Error("firestore bonus get " + prev.status);
+    const num = (field) => (field && field.integerValue ? Math.max(0, parseInt(field.integerValue, 10) || 0) : 0);
+    const lastDay = old.lastDay && old.lastDay.stringValue ? old.lastDay.stringValue : "";
+    streak = lastDay === dayKey(-1) ? num(old.streak) + 1 : 1;
+    best = Math.max(num(old.bestStreak), streak);
+    const commit = await fetch(FS + ":commit", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        writes: [{
+          update: {
+            name: "projects/" + PROJECT_ID + "/databases/(default)/documents/bonusUploads/" + uid,
+            fields: {
+              streak: { integerValue: String(streak) },
+              bestStreak: { integerValue: String(best) },
+              lastDay: { stringValue: day },
+              lastArtworkId: { stringValue: id }
+            }
+          },
+          updateMask: { fieldPaths: ["streak", "bestStreak", "lastDay", "lastArtworkId"] },
+          updateTransforms: [
+            { fieldPath: "credits", increment: { integerValue: "5" } },
+            { fieldPath: "wins", increment: { integerValue: "1" } }
+          ]
+        }]
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!commit.ok) throw new Error("firestore bonus " + commit.status);
+    const done = await commit.json();
+    const tr = done.writeResults && done.writeResults[0] && done.writeResults[0].transformResults ? done.writeResults[0].transformResults : [];
+    if (tr[0] && tr[0].integerValue !== undefined) credits = parseInt(tr[0].integerValue, 10);
+    if (tr[1] && tr[1].integerValue !== undefined) wins = parseInt(tr[1].integerValue, 10);
+  } catch (error) {
+    await fetch(FS + "/bestOfDay/" + day, { method: "DELETE", headers, signal: AbortSignal.timeout(8000) }).catch(() => {});
+    throw error;
+  }
+  await fetch(FS + "/artworks/" + id + "?updateMask.fieldPaths=bestOfDay&currentDocument.exists=true", {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify({ fields: { bestOfDay: { stringValue: day } } }),
+    signal: AbortSignal.timeout(8000)
+  }).catch(() => {});
+  await answer("Best of the Day awarded.");
+  const uname = String(f.uname && f.uname.stringValue ? f.uname.stringValue : "user").slice(0, 60);
+  const artist = String(f.artist && f.artist.stringValue ? f.artist.stringValue : "-").slice(0, 120);
+  try {
+    await tg("sendMessage", {
+      chat_id: msg.chat.id,
+      parse_mode: "HTML",
+      text: "\uD83C\uDFC6 <b>Best Logo of the Day</b>\n\n" +
+        '<a href="tg://user?id=' + uid + '">' + esc(uname) + "</a> wins with <code>" + esc(artist) + "</code>.\n\n" +
+        "\uD83D\uDD25 <b>Win streak: " + streak + (streak === 1 ? " day" : " days") + "</b>\n" +
+        "<code>" + streakBar(streak) + "</code>\n" +
+        "Best streak: " + best + " \u00B7 Total wins: " + wins + "\n\n" +
+        "\uD83C\uDF81 <b>+5 logo uploads</b> added \u00B7 Balance: " + credits + "\n" +
+        "Bonus uploads never expire until used.\n\nCongratulations!",
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true }
+    });
+  } catch (error) {}
+  try {
+    const original = String(msg.caption !== undefined ? msg.caption : msg.text || "");
+    const suffix = "\uD83C\uDFC6 Best of the Day (" + by + ")";
+    const body = { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } };
+    if (msg.caption !== undefined) await tg("editMessageCaption", Object.assign(body, { caption: original + "\n\n" + suffix, caption_entities: msg.caption_entities }));
+    else await tg("editMessageText", Object.assign(body, { text: original + "\n\n" + suffix, entities: msg.entities }));
+  } catch (error) {}
 }
 
 async function isChatAdmin(userId) {
@@ -276,6 +423,27 @@ async function handleMaintenanceCommand(msg) {
   }
 }
 
+async function handleTestUserCommand(msg) {
+  const m = /^\/testuser(?:@\w+)?(?:\s+(on|off))?\s*$/i.exec(String(msg.text || "").trim());
+  if (!m || !msg.from || !msg.chat) return;
+  const extra = msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {};
+  if (!(await isChatAdmin(msg.from.id))) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Only group admins can use this command." }, extra));
+    return;
+  }
+  try {
+    const was = await isTestUser(msg.from.id);
+    const on = m[1] ? m[1].toLowerCase() === "on" : !was;
+    await setTestUser(msg.from.id, on);
+    const text = on
+      ? "\uD83E\uDDEA Test mode: ON\nThe website now treats you as a regular user. Reload the website to apply.\n\nSend /testuser off to get admin access back."
+      : "\uD83E\uDDEA Test mode: OFF\nThe website treats you as admin again. Reload the website to apply.";
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text }, extra));
+  } catch (error) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to update test mode." }, extra));
+  }
+}
+
 async function handleMaintenance(cb) {
   const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
   const m = /^mt:(on|off)$/.exec(String(cb.data || ""));
@@ -314,6 +482,7 @@ module.exports = async (req, res) => {
     try {
       await handleStart(message);
       await handleMaintenanceCommand(message);
+      await handleTestUserCommand(message);
     } catch (error) {}
   }
   const cb = req.body && typeof req.body === "object" ? req.body.callback_query : null;
@@ -322,6 +491,7 @@ module.exports = async (req, res) => {
       const data = String(cb.data || "");
       if (/^mt:(on|off)$/.test(data)) await handleMaintenance(cb);
       else if (/^l[gx]:/.test(data)) await handleLogin(cb);
+      else if (/^bd:/.test(data)) await handleBest(cb);
       else await handle(cb);
     } catch (error) {
       try {

@@ -7,7 +7,6 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -203,6 +202,24 @@ object Innertube {
 
     /** Protobuf-in-base64; always this shape, and nothing else in there is. */
     private val VISITOR_DATA = Regex("""Cg[A-Za-z0-9_%-]{40,}""")
+
+    /**
+     * An anonymous visitor id, kept apart from [visitorData]. visionOS sends no
+     * cookie, and YouTube answers it 400 FAILED_PRECONDITION when it is handed
+     * an id bound to the signed-in session, so [PlayabilityLog] swaps this in.
+     */
+    @Volatile
+    var anonymousVisitorId: String? = null
+        private set
+
+    suspend fun ensureAnonymousVisitorData(): String? {
+        anonymousVisitorId?.let { return it }
+        runCatching { fetchVisitorData() }
+            .onFailure { Log.w(TAG, "could not mint an anonymous visitor id: ${it.message}") }
+            .getOrNull()
+            ?.let { anonymousVisitorId = it }
+        return anonymousVisitorId
+    }
 
     // ---- Which account is this, exactly -------------------------------------
 

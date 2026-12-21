@@ -48,6 +48,9 @@ interface PlayerFrost {
      */
     fun Modifier.frostPanel(shape: Shape, fill: Color): Modifier
 
+    /** [frostPanel] dengan saturasi frost diatur; platform tanpa kontrol saturasi mengabaikannya. */
+    fun Modifier.frostPanel(shape: Shape, fill: Color, saturation: Float): Modifier = frostPanel(shape, fill)
+
     /** The platform's glass rim along this panel's edge; nothing where it has no glass. */
     @Composable
     fun Modifier.frostRim(shape: Shape): Modifier = this

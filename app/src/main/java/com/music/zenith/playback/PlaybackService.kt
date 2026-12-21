@@ -1850,6 +1850,7 @@ class PlaybackService : MediaLibraryService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
+            .setBitmapLoader(com.music.zenith.data.LocalArtBitmapLoader(this))
             .build()
         refreshCustomLayouts()
 
@@ -9558,7 +9559,10 @@ class PlaybackService : MediaLibraryService() {
             // 2. Fallback to local downloaded songs (offline-ready). Capped, as is
             // the device library below: this answers a headset's play button
             // with nothing queued, which has no use for the whole collection.
-            val downloaded = Downloads.getDownloadedSongs(this@PlaybackService)
+            val downloaded = Downloads.getDownloadedSongs(
+                this@PlaybackService,
+                limit = BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT,
+            )
             if (downloaded.isNotEmpty()) {
                 val items = downloaded.take(BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT).map { it.toMediaItem() }
                 return@future MediaSession.MediaItemsWithStartPosition(

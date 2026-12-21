@@ -102,8 +102,6 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val PopupShape = RoundedCornerShape(24.dp)
-private val ScrimColor = Color.Black.copy(alpha = 0.6f)
 private val PopupColor = Color(0xFF0D0D0D)
 private val PopupMaxWidth = 480.dp
 
@@ -1076,9 +1074,6 @@ private fun Modifier.waveLayer(shift: () -> Float): Modifier = this
         translationX = shift()
     }
 
-/** Detik sebelum titik mix-out tempat pratinjau mulai diputar. */
-private const val MixPreviewLeadSeconds = 4.0
-
 /** Detik tempat pratinjau mulai: tepi kiri waveform, supaya garis putar menyapu seluruh blok. */
 private fun mixPreviewFrom(view: MixTransitionView): Double =
     (view.outStart - (view.outEnd - view.outStart).coerceAtLeast(0.5) * ContextFraction).coerceAtLeast(0.0)
@@ -1155,15 +1150,6 @@ private fun seedCurve(fader: FloatArray): List<MixCurvePoint> =
 private fun saveCurve(view: MixTransitionView, outgoing: Boolean, lane: MixLane, points: List<MixCurvePoint>?) {
     val config = PlayerSettings.mixPairConfigs.value[mixPairKey(view.outId, view.inId)] ?: MixPairConfig()
     PlayerSettings.setMixPairConfig(view.outId, view.inId, config.withCurve(lane, outgoing, points))
-}
-
-/** Lebar satu beat di layar, untuk menempelkan geseran titik mix ke grid; 1 detik bila grid tidak ada. */
-private fun beatStepPx(view: MixTransitionView, outgoing: Boolean, widthPx: Float): Float {
-    val span = if (outgoing) view.outEnd - view.outStart else view.inEnd - view.inStart
-    if (span <= 0.0) return 0f
-    val pxPerSecond = widthPx / (span * (1f + 2f * ContextFraction))
-    val seconds = if (view.beats > 0) span / view.beats else 1.0
-    return (seconds * pxPerSecond).toFloat()
 }
 
 /** Pindahkan titik mix keluar/masuk sebesar [shiftPx] geseran waveform (waveform mengikuti jari). */

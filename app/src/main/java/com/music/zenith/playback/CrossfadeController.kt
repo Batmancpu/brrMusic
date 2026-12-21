@@ -1411,7 +1411,8 @@ class CrossfadeController(
         } else {
             null
         }
-        val pairBars = pairConfig?.bars ?: AppSettings.automixTransitionLength.value.phraseBars
+        // Panjang global dihapus: tanpa pilihan editor untuk pasangan ini, panjang selalu Auto.
+        val pairBars = pairConfig?.bars ?: AutomixTransitionLength.AUTO.phraseBars
         val pairStyle = pairConfig?.style ?: AppSettings.automixTransitionStyle.value
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
@@ -4707,12 +4708,6 @@ class CrossfadeController(
          * gets dropped.
          */
         const val ARM_LEAD_MS = 4_000L
-
-        /** Setelah blend pratinjau selesai, lagu masuk dibiarkan terdengar sebentar sebelum dijeda. */
-        const val MIX_PREVIEW_TAIL_MS = 4_000L
-
-        /** Pratinjau yang blend-nya tak pernah mulai dihentikan setelah ini. */
-        const val MIX_PREVIEW_TIMEOUT_MS = 90_000L
 
         /** Jeda arm Automix saat stream berikutnya belum siap; harus di bawah [ARM_TIMEOUT_MS]. */
         const val SLOW_STREAM_ARM_LEAD_MS = 8_000L

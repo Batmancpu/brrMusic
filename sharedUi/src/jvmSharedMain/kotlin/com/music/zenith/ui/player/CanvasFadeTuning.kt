@@ -321,7 +321,7 @@ object CanvasFadeTuning {
         }
         if (key == "STATIC") {
             return floatArrayOf(
-                0.40f, 0.06f, 0.64f, 30.56f, 0.57f, 50.56f,
+                0.40f, 0.06f, 0.64f, 30.56f, 1.35f, 10.42f,
                 4f, 1.95f, APPLE_FULL_BLEED_OFFSET_DP,
             )
         }

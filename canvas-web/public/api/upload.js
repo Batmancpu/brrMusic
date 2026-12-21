@@ -1,13 +1,14 @@
 const crypto = require("crypto");
 const zlib = require("zlib");
 const { guard } = require("./_guard");
-const { isMaintenance } = require("./_maintenance");
+const { isMaintenance, isTestUser } = require("./_maintenance");
 
 const PROJECT_ID = "zenith-canvas-17133";
 const SUPABASE_URL = "https://ljckgisqhlypvszlckvf.supabase.co";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 const DAILY_LIMIT = 3;
 const ART_DAILY_LIMIT = 5;
+const ART_BONUS_MAX = 5;
 const MAX_BYTES = 3 * 1024 * 1024;
 const tokenCache = { value: "", exp: 0 };
 
@@ -73,7 +74,7 @@ async function isMember(userId) {
   const json = await res.json();
   if (!json.ok) throw new Error("telegram check failed");
   const status = json.result.status;
-  if (status === "creator" || status === "administrator") return "admin";
+  if (status === "creator" || status === "administrator") return (await isTestUser(userId)) ? "member" : "admin";
   const member = status === "member" || (status === "restricted" && json.result.is_member === true);
   return member ? "member" : "";
 }
@@ -105,7 +106,8 @@ async function recentUploads(uid, type) {
     const at = field && field.timestampValue ? Date.parse(field.timestampValue) : 0;
     if (at >= since) {
       const t = doc.fields && doc.fields.type && doc.fields.type.stringValue ? doc.fields.type.stringValue : "canvas";
-      if (t === (type || "canvas")) active += 1;
+      const paid = !!(doc.fields && doc.fields.paid && doc.fields.paid.booleanValue);
+      if (t === (type || "canvas") && !paid) active += 1;
       continue;
     }
     if (removed < 10) {
@@ -120,6 +122,56 @@ async function recentUploads(uid, type) {
     }
   }
   return active;
+}
+
+async function activeBonus(uid) {
+  try {
+    const token = await googleToken();
+    const res = await fetch(FS + "/bonusUploads/" + encodeURIComponent(uid), {
+      headers: { Authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return 0;
+    const f = (await res.json()).fields || {};
+    const credits = f.credits && f.credits.integerValue ? parseInt(f.credits.integerValue, 10) : 0;
+    return credits > 0 ? credits : 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+async function adjustCredits(uid, delta) {
+  const token = await googleToken();
+  const res = await fetch(FS + ":commit", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [{
+        transform: {
+          document: "projects/" + PROJECT_ID + "/databases/(default)/documents/bonusUploads/" + encodeURIComponent(uid),
+          fieldTransforms: [{ fieldPath: "credits", increment: { integerValue: String(delta) } }]
+        },
+        currentDocument: { exists: true }
+      }]
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const out = json.writeResults && json.writeResults[0] && json.writeResults[0].transformResults
+    ? json.writeResults[0].transformResults[0]
+    : null;
+  return out && out.integerValue !== undefined ? parseInt(out.integerValue, 10) : null;
+}
+
+async function takeCredit(uid) {
+  const left = await adjustCredits(uid, -1);
+  if (left === null) return false;
+  if (left < 0) {
+    await adjustCredits(uid, 1);
+    return false;
+  }
+  return true;
 }
 
 async function urlTaken(coll, url) {
@@ -365,6 +417,22 @@ async function gifSize(url) {
   return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
 }
 
+// WebP width and height sit in the first chunk: VP8X (extended), VP8 (lossy) or VP8L (lossless).
+async function webpSize(url) {
+  const res = await fetch(url, { headers: { Range: "bytes=0-31" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return null;
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 30 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") return null;
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8X") return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+  if (chunk === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+  if (chunk === "VP8L" && buf[20] === 0x2f) {
+    const bits = buf.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  return null;
+}
+
 // Rejected and never-approved artworks go away like canvases do.
 async function purgeArtworks(headers) {
   const res = await fetch(FS + ":runQuery", {
@@ -391,7 +459,7 @@ async function purgeArtworks(headers) {
     const rejected = f.status && f.status.stringValue === "rejected";
     if (!created || created > Date.now() - (rejected ? REJECTED_TTL_MS : STALE_TTL_MS)) continue;
     const name = (f.url && f.url.stringValue ? f.url.stringValue : "").split("/").pop();
-    if (!/^\d+-[0-9a-f-]{36}\.(png|gif)$/.test(name)) continue;
+    if (!/^\d+-[0-9a-f-]{36}\.(png|gif|webp)$/.test(name)) continue;
     const gone = await fetch(
       "https://firestore.googleapis.com/v1/" + doc.name + "?currentDocument.updateTime=" + encodeURIComponent(doc.updateTime),
       { method: "DELETE", headers, signal: AbortSignal.timeout(8000) }
@@ -442,7 +510,7 @@ async function purgeArtworkOrphans(headers, cutoff) {
     for (const file of files) {
       if (removed >= 5) break;
       const name = String(file.name || "");
-      if (!/^\d+-[0-9a-f-]{36}\.(png|gif)$/.test(name) || known.has(name)) continue;
+      if (!/^\d+-[0-9a-f-]{36}\.(png|gif|webp)$/.test(name) || known.has(name)) continue;
       const made = Date.parse(file.created_at || "");
       if (!made || made > cutoff) continue;
       const gone = await fetch(SUPABASE_URL + "/storage/v1/object/" + ART_BUCKET + "/" + name, {
@@ -586,7 +654,8 @@ async function notifyArtwork(docId, item) {
       (item.kind === "album" ? "<b>Album:</b> <code>" + esc(item.album) + "</code>\n" : "") +
       "<b>Uploader:</b> <code>" + esc(item.uname || "-") + "</code>\n" +
       "<b>Size:</b> " + item.width + "x" + item.height + "\n" +
-      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "");
+      (item.accent ? "<b>Button color:</b> <code>" + esc(item.accent) + "</code>\n" : "") +
+      (item.pageColor ? "<b>Page color:</b> <code>" + esc(item.pageColor) + "</code>\n" : "");
     const common = {
       chat_id: process.env.TELEGRAM_CHAT_ID,
       parse_mode: "HTML",
@@ -619,7 +688,7 @@ async function notifyArtwork(docId, item) {
   } catch (error) {}
 }
 
-async function artworkAction(body, session, used, res, role) {
+async function artworkAction(body, session, used, res, role, limit, credits) {
   const kind = body.kind;
 
   if (body.action === "ticket") {
@@ -629,7 +698,7 @@ async function artworkAction(body, session, used, res, role) {
       return;
     }
     const logoStyle = kind === "signature" && body.style === "logo";
-    const ext = (kind === "album" || logoStyle) && body.ext === "gif" ? "gif" : "png";
+    const ext = (kind === "album" || logoStyle) && body.ext === "gif" ? "gif" : body.ext === "webp" ? "webp" : "png";
     const name = session.uid + "-" + crypto.randomUUID() + "." + ext;
     const r = await fetch(SUPABASE_URL + "/storage/v1/object/upload/sign/" + ART_BUCKET + "/" + name, {
       method: "POST",
@@ -639,7 +708,7 @@ async function artworkAction(body, session, used, res, role) {
     });
     if (!r.ok) throw new Error("supabase sign " + r.status);
     const data = await r.json();
-    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: ART_DAILY_LIMIT - used });
+    res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, remaining: Math.max(0, limit - used) + credits });
     return;
   }
 
@@ -650,7 +719,7 @@ async function artworkAction(body, session, used, res, role) {
       return;
     }
     const logoStyle = kind === "signature" && body.style === "logo";
-    if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif)$").test(name) ||
+    if (!new RegExp("^" + session.uid + "-[0-9a-f-]{36}\\.(png|gif|webp)$").test(name) ||
         (name.endsWith(".gif") && kind !== "album" && !logoStyle)) {
       res.status(400).json({ error: "bad_file" });
       return;
@@ -659,6 +728,9 @@ async function artworkAction(body, session, used, res, role) {
     const album = kind === "album" ? String(body.album || "").trim() : "";
     const accent = (kind === "album" || logoStyle) && /^#[0-9a-fA-F]{6}$/.test(String(body.accent || ""))
       ? String(body.accent).toLowerCase()
+      : "";
+    const pageColor = (kind === "album" || kind === "signature") && /^#[0-9a-fA-F]{6}$/.test(String(body.pageColor || ""))
+      ? String(body.pageColor).toLowerCase()
       : "";
     if (!artist || artist.length >= 120 || (kind === "album" && (!album || album.length >= 120))) {
       res.status(400).json({ error: "bad_text" });
@@ -678,11 +750,11 @@ async function artworkAction(body, session, used, res, role) {
     const size = Number(head.headers.get("content-length") || 0);
     const type = head.headers.get("content-type") || "";
     const isGif = name.endsWith(".gif");
-    if (!head.ok || !size || size > (isGif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES) || !type.startsWith(isGif ? "image/gif" : "image/png")) {
+    if (!head.ok || !size || size > (isGif ? ART_GIF_MAX_BYTES : ART_MAX_BYTES) || !type.startsWith(isGif ? "image/gif" : name.endsWith(".webp") ? "image/webp" : "image/png")) {
       res.status(400).json({ error: "file_invalid" });
       return;
     }
-    const dims = isGif ? await gifSize(url) : await pngSize(url);
+    const dims = isGif ? await gifSize(url) : name.endsWith(".webp") ? await webpSize(url) : await pngSize(url);
     const spec = ART_SPEC[kind];
     const aspect = dims ? dims.width / dims.height : 0;
     if (!dims || dims.width < spec.minW || dims.width > spec.maxW || dims.height < spec.minH ||
@@ -704,9 +776,12 @@ async function artworkAction(body, session, used, res, role) {
       signal: AbortSignal.timeout(8000)
     });
     if (!logged.ok) throw new Error("firestore log " + logged.status);
+    let paidCredit = false;
     if (role !== "admin") {
       const loggedDoc = await logged.json();
-      if ((await recentUploads(session.uid, "art")) > ART_DAILY_LIMIT) {
+      const over = (await recentUploads(session.uid, "art")) > limit;
+      paidCredit = over ? await takeCredit(session.uid) : false;
+      if (over && !paidCredit) {
         try {
           await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
             method: "DELETE",
@@ -714,8 +789,27 @@ async function artworkAction(body, session, used, res, role) {
             signal: AbortSignal.timeout(8000)
           });
         } catch (error) {}
-        res.status(429).json({ error: "limit_reached", limit: ART_DAILY_LIMIT });
+        res.status(429).json({ error: "limit_reached", limit });
         return;
+      }
+      if (paidCredit) {
+        const mark = await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name + "?updateMask.fieldPaths=paid", {
+          method: "PATCH",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { paid: { booleanValue: true } } }),
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!mark.ok) {
+          await adjustCredits(session.uid, 1);
+          try {
+            await fetch("https://firestore.googleapis.com/v1/" + loggedDoc.name, {
+              method: "DELETE",
+              headers: { Authorization: "Bearer " + token },
+              signal: AbortSignal.timeout(8000)
+            });
+          } catch (error) {}
+          throw new Error("firestore mark " + mark.status);
+        }
       }
     }
     const created = await fetch(FS + "/artworks", {
@@ -740,17 +834,21 @@ async function artworkAction(body, session, used, res, role) {
           uid: { stringValue: session.uid },
           uname: { stringValue: String(session.name || "") },
           ...(accent ? { accent: { stringValue: accent } } : {}),
+          ...(pageColor ? { pageColor: { stringValue: pageColor } } : {}),
           ...(Number.isSafeInteger(body.appleId) && body.appleId > 0 ? { appleId: { integerValue: String(body.appleId) } } : {}),
           ...(kind === "album" ? albumFallback(body) : {})
         }
       }),
       signal: AbortSignal.timeout(8000)
     });
-    if (!created.ok) throw new Error("firestore create " + created.status);
+    if (!created.ok) {
+      if (paidCredit) await adjustCredits(session.uid, 1).catch(() => {});
+      throw new Error("firestore create " + created.status);
+    }
     const createdDoc = await created.json();
     const docId = String(createdDoc.name || "").split("/").pop();
     if (docId) {
-      await notifyArtwork(docId, { kind, artist, album, url, accent, style: logoStyle ? "logo" : "", width: dims.width, height: dims.height, uname: session.name });
+      await notifyArtwork(docId, { kind, artist, album, url, accent, pageColor, style: logoStyle ? "logo" : "", width: dims.width, height: dims.height, uname: session.name });
     }
     res.status(200).json({ ok: true });
     return;
@@ -789,14 +887,15 @@ module.exports = async (req, res) => {
     }
     const isArt = body.kind === "signature" || body.kind === "album";
     const limit = isArt ? ART_DAILY_LIMIT : DAILY_LIMIT;
+    const credits = isArt && role !== "admin" ? await activeBonus(session.uid) : 0;
     const used = role === "admin" ? 0 : await recentUploads(session.uid, isArt ? "art" : "canvas");
-    if (role !== "admin" && used >= limit) {
+    if (role !== "admin" && used >= limit && credits <= 0) {
       res.status(429).json({ error: "limit_reached", limit });
       return;
     }
 
     if (body.kind === "signature" || body.kind === "album") {
-      await artworkAction(body, session, used, res, role);
+      await artworkAction(body, session, used, res, role, limit, credits);
       return;
     }
 
