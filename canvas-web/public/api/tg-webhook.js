@@ -444,6 +444,179 @@ async function handleTestUserCommand(msg) {
   }
 }
 
+function ghVariableRequest(method, path, body) {
+  const repo = process.env.GH_REPO;
+  const token = process.env.GH_ACTIONS_TOKEN;
+  if (!repo || !token) throw new Error("github not configured");
+  return fetch("https://api.github.com/repos/" + repo + "/actions/variables" + path, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json"
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(8000)
+  });
+}
+
+async function getPushNotify() {
+  const res = await ghVariableRequest("GET", "/PUSH_NOTIFY");
+  if (res.status === 404) return true;
+  if (!res.ok) throw new Error("github get " + res.status);
+  const json = await res.json();
+  return json.value !== "off";
+}
+
+async function setPushNotify(on) {
+  const body = { name: "PUSH_NOTIFY", value: on ? "on" : "off" };
+  let res = await ghVariableRequest("PATCH", "/PUSH_NOTIFY", body);
+  if (res.status === 404) res = await ghVariableRequest("POST", "", body);
+  if (!res.ok) throw new Error("github set " + res.status);
+  return on;
+}
+
+async function handlePushNotifyCommand(msg) {
+  const m = /^\/pushnotify(?:@\w+)?(?:\s+(on|off))?\s*$/i.exec(String(msg.text || "").trim());
+  if (!m || !msg.from || !msg.chat) return;
+  const extra = msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {};
+  if (!(await isChatAdmin(msg.from.id))) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Only group admins can use this command." }, extra));
+    return;
+  }
+  try {
+    const on = m[1] ? await setPushNotify(m[1].toLowerCase() === "on") : await getPushNotify();
+    const text = on
+      ? "\uD83D\uDD14 Push notifications: ON\nEvery push to the repository is sent here.\n\nSend /pushnotify off to mute them."
+      : "\uD83D\uDD15 Push notifications: OFF\nBranch pushes are no longer sent here. Tags and other events still are.\n\nSend /pushnotify on to turn them back on.";
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text }, extra));
+  } catch (error) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to update push notifications." }, extra));
+  }
+}
+
+async function menuState(userId) {
+  const [maint, push, test] = await Promise.all([
+    getMaintenance(true).catch(() => null),
+    getPushNotify().catch(() => null),
+    isTestUser(userId).catch(() => null)
+  ]);
+  return { maint, push, test };
+}
+
+function menuPanel(s) {
+  const unknown = "\u2753 Unknown";
+  const server = s.maint ? (s.maint.on ? "\uD83D\uDD34 Stopped (maintenance)" : "\uD83D\uDFE2 Running") : unknown;
+  const push = s.push === null ? unknown : s.push ? "\uD83D\uDD14 On" : "\uD83D\uDD15 Muted";
+  const test = s.test === null ? unknown : s.test ? "\uD83D\uDFE1 On (website treats you as a user)" : "\u26AA Off (you are admin)";
+  let text = "\uD83C\uDF9B <b>Zenith Control Panel</b>\n" + "\u2501".repeat(15) + "\n\n" +
+    "\uD83D\uDEE0 <b>Canvas server</b>\n" + server + "\n";
+  if (s.maint && s.maint.on && s.maint.message) text += "\uD83D\uDCAC " + esc(s.maint.message) + "\n";
+  if (s.maint && s.maint.by) text += "<i>Last change: " + esc(s.maint.by) + "</i>\n";
+  text += "\n\uD83D\uDCE3 <b>Push alerts</b>\n" + push +
+    "\n\n\uD83E\uDDEA <b>Test mode</b> (you)\n" + test +
+    "\n\n<i>Tip: /maintenance on &lt;message&gt; sets a custom notice.</i>";
+  const keyboard = [
+    [
+      s.maint && s.maint.on
+        ? { text: "\u2705 Start server", callback_data: "mn:srv" }
+        : { text: "\u26D4 Stop server", callback_data: "mn:srv" },
+      s.push === false
+        ? { text: "\uD83D\uDD14 Unmute pushes", callback_data: "mn:push" }
+        : { text: "\uD83D\uDD15 Mute pushes", callback_data: "mn:push" }
+    ],
+    [
+      { text: s.test ? "\uD83E\uDDEA Test mode: ON" : "\uD83E\uDDEA Test mode: OFF", callback_data: "mn:test" },
+      { text: "\uD83D\uDCD6 Commands", callback_data: "mn:help" }
+    ],
+    [
+      { text: "\uD83D\uDD04 Refresh", callback_data: "mn:ref" },
+      { text: "\u2716 Close", callback_data: "mn:x" }
+    ]
+  ];
+  return { text, reply_markup: { inline_keyboard: keyboard } };
+}
+
+function menuHelp() {
+  const text = "\uD83D\uDCD6 <b>Commands</b>\n" + "\u2501".repeat(15) + "\n\n" +
+    "/menu \u2014 open the control panel\n\n" +
+    "/maintenance on|off [message] \u2014 stop or start the server, with an optional notice\n\n" +
+    "/pushnotify on|off \u2014 mute or unmute push alerts\n\n" +
+    "/testuser on|off \u2014 preview the website as a regular user";
+  return { text, reply_markup: { inline_keyboard: [[{ text: "\u2B05 Back", callback_data: "mn:back" }]] } };
+}
+
+async function handleMenuCommand(msg) {
+  if (!/^\/(?:menu|panel)(?:@\w+)?\s*$/i.test(String(msg.text || "").trim()) || !msg.from || !msg.chat) return;
+  const extra = msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {};
+  if (!(await isChatAdmin(msg.from.id))) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Only group admins can use this command." }, extra));
+    return;
+  }
+  try {
+    const panel = menuPanel(await menuState(msg.from.id));
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, parse_mode: "HTML", disable_web_page_preview: true }, extra, panel));
+  } catch (error) {
+    await tg("sendMessage", Object.assign({ chat_id: msg.chat.id, text: "Failed to open the control panel." }, extra));
+  }
+}
+
+async function handleMenu(cb) {
+  const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text: text || "", show_alert: false });
+  const m = /^mn:(srv|push|test|ref|help|back|x)$/.exec(String(cb.data || ""));
+  const msg = cb.message;
+  if (!m || !msg || !msg.chat) {
+    await answer("Invalid action.");
+    return;
+  }
+  if (!(await isChatAdmin(cb.from.id))) {
+    await answer("Only group admins can do this.");
+    return;
+  }
+  const edit = (panel) => tg("editMessageText", Object.assign({
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+    parse_mode: "HTML",
+    disable_web_page_preview: true
+  }, panel));
+  const action = m[1];
+  if (action === "x") {
+    await answer();
+    await tg("deleteMessage", { chat_id: msg.chat.id, message_id: msg.message_id });
+    return;
+  }
+  if (action === "help") {
+    await answer();
+    await edit(menuHelp());
+    return;
+  }
+  let note = "";
+  try {
+    if (action === "srv") {
+      const now = await getMaintenance(true);
+      await setMaintenance(!now.on, "", displayName(cb.from));
+      note = now.on ? "Server started." : "Server stopped.";
+    } else if (action === "push") {
+      const now = await getPushNotify();
+      await setPushNotify(!now);
+      note = now ? "Push alerts muted." : "Push alerts on.";
+    } else if (action === "test") {
+      const now = await isTestUser(cb.from.id);
+      await setTestUser(cb.from.id, !now);
+      note = now ? "Test mode off." : "Test mode on. Reload the website.";
+    } else if (action === "ref") {
+      note = "Refreshed.";
+    }
+  } catch (error) {
+    note = "Something went wrong.";
+  }
+  await answer(note);
+  try {
+    await edit(menuPanel(await menuState(cb.from.id)));
+  } catch (error) {}
+}
+
 async function handleMaintenance(cb) {
   const answer = (text) => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: false });
   const m = /^mt:(on|off)$/.exec(String(cb.data || ""));
@@ -483,6 +656,8 @@ module.exports = async (req, res) => {
       await handleStart(message);
       await handleMaintenanceCommand(message);
       await handleTestUserCommand(message);
+      await handlePushNotifyCommand(message);
+      await handleMenuCommand(message);
     } catch (error) {}
   }
   const cb = req.body && typeof req.body === "object" ? req.body.callback_query : null;
@@ -492,6 +667,7 @@ module.exports = async (req, res) => {
       if (/^mt:(on|off)$/.test(data)) await handleMaintenance(cb);
       else if (/^l[gx]:/.test(data)) await handleLogin(cb);
       else if (/^bd:/.test(data)) await handleBest(cb);
+      else if (/^mn:/.test(data)) await handleMenu(cb);
       else await handle(cb);
     } catch (error) {
       try {
