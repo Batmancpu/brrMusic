@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const { guard } = require("./_guard");
-const { googleToken, readSession, isAdminUid, signForOwner } = require("./_maintenance");
+const { googleToken, readSession, isAdminUid, signForOwner, setMaintenance } = require("./_maintenance");
 const { reviewItem, notifyReviewed } = require("./_review");
 
 async function weeklyRecap() {
@@ -62,6 +62,20 @@ async function botReview(req, res) {
       res.status(200).json(await weeklyRecap());
     } catch (error) {
       console.error("weekly recap", error);
+      res.status(502).json({ error: "server_error" });
+    }
+    return;
+  }
+  if (body.action === "maintenance") {
+    if (typeof body.on !== "boolean") {
+      res.status(400).json({ error: "bad_state" });
+      return;
+    }
+    try {
+      const state = await setMaintenance(body.on, String(body.message || ""), "Zee via Xii");
+      res.status(200).json({ ok: true, maintenance: state.on, bucketOk: state.bucketOk });
+    } catch (error) {
+      console.error("bot maintenance", error);
       res.status(502).json({ error: "server_error" });
     }
     return;
