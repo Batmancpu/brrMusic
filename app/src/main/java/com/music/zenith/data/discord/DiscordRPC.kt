@@ -15,7 +15,7 @@ import java.util.Locale
  * This talks to Discord as a *user*, over the same gateway its own client
  * uses — there is no official API for a third-party app to set a user's
  * presence, so the token in [token] is the account's own bearer token and the
- * socket identifies itself as Discord Android (see [SuperProperties]). That is
+ * socket identifies itself as Discord's web client (see [SuperProperties]). That is
  * the only way this feature can exist, and it is why the settings screen warns
  * about it before asking for a login.
  *
@@ -37,8 +37,8 @@ class DiscordRPC(
 ) : KizzyRPC(
     token = token,
     os = "Android",
-    browser = "Discord Android",
-    device = android.os.Build.DEVICE,
+    browser = "Android Chrome",
+    device = "Android",
     userAgent = SuperProperties.userAgent,
     superPropertiesBase64 = SuperProperties.superPropertiesBase64,
 ) {

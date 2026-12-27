@@ -2005,6 +2005,7 @@ object AppSettings {
         )
         pinnedPlaylists.value = readPinnedPlaylists()
         pinnedCards.value = readPinnedCards()
+        dropDiscordLoginFromAndroidIdentity()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -4176,6 +4177,20 @@ object AppSettings {
             )
         }
         return root.toString()
+    }
+
+    /** Signs out, once, a Discord login saved under the old Android identity. */
+    private fun dropDiscordLoginFromAndroidIdentity() {
+        if (authStore.discordToken.isNullOrEmpty() || authStore.discordTokenHasWebIdentity) return
+        authStore.discordToken = null
+        prefs.edit()
+            .remove(KEY_DISCORD_USERNAME)
+            .remove(KEY_DISCORD_NAME)
+            .remove(KEY_DISCORD_AVATAR)
+            .apply()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { com.music.zenith.auth.clearDiscordWebSession() }
+        }
     }
 
     /** Forgets the account: token and cached profile. */
