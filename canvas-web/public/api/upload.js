@@ -72,7 +72,7 @@ async function recentUploads(uid, type) {
   return active;
 }
 
-async function activeBonus(uid) {
+async function activeBonus(uid, field = "credits") {
   try {
     const token = await googleToken();
     const res = await fetch(FS + "/bonusUploads/" + encodeURIComponent(uid), {
@@ -81,14 +81,14 @@ async function activeBonus(uid) {
     });
     if (!res.ok) return 0;
     const f = (await res.json()).fields || {};
-    const credits = f.credits && f.credits.integerValue ? parseInt(f.credits.integerValue, 10) : 0;
+    const credits = f[field] && f[field].integerValue ? parseInt(f[field].integerValue, 10) : 0;
     return credits > 0 ? credits : 0;
   } catch (error) {
     return 0;
   }
 }
 
-async function adjustCredits(uid, delta) {
+async function adjustCredits(uid, delta, field = "credits") {
   const token = await googleToken();
   const res = await fetch(FS + ":commit", {
     method: "POST",
@@ -97,7 +97,7 @@ async function adjustCredits(uid, delta) {
       writes: [{
         transform: {
           document: "projects/" + PROJECT_ID + "/databases/(default)/documents/bonusUploads/" + encodeURIComponent(uid),
-          fieldTransforms: [{ fieldPath: "credits", increment: { integerValue: String(delta) } }]
+          fieldTransforms: [{ fieldPath: field, increment: { integerValue: String(delta) } }]
         },
         currentDocument: { exists: true }
       }]
@@ -112,11 +112,11 @@ async function adjustCredits(uid, delta) {
   return out && out.integerValue !== undefined ? parseInt(out.integerValue, 10) : null;
 }
 
-async function takeCredit(uid) {
-  const left = await adjustCredits(uid, -1);
+async function takeCredit(uid, field = "credits") {
+  const left = await adjustCredits(uid, -1, field);
   if (left === null) return false;
   if (left < 0) {
-    await adjustCredits(uid, 1);
+    await adjustCredits(uid, 1, field);
     return false;
   }
   return true;
@@ -178,7 +178,7 @@ async function releaseUpload(token, coll, docId, uid, paidCredit) {
     const found = await fetch(FS + "/" + coll + "/" + docId, { headers, signal: AbortSignal.timeout(8000) });
     if (found.status !== 404) return found.ok;
     await fetch(FS + "/uploadLog/" + docId, { method: "DELETE", headers, signal: AbortSignal.timeout(8000) });
-    if (paidCredit) await adjustCredits(uid, 1);
+    if (paidCredit) await adjustCredits(uid, 1, coll === "canvases" ? "canvasCredits" : "credits");
   } catch (error) {
     console.error("release upload", error);
   }
@@ -807,7 +807,7 @@ module.exports = async (req, res) => {
     }
     const isArt = body.kind === "signature" || body.kind === "album";
     const limit = isArt ? ART_DAILY_LIMIT : DAILY_LIMIT;
-    const credits = isArt && role !== "admin" ? await activeBonus(session.uid) : 0;
+    const credits = role !== "admin" ? await activeBonus(session.uid, isArt ? "credits" : "canvasCredits") : 0;
     const used = role === "admin" ? 0 : await recentUploads(session.uid, isArt ? "art" : "canvas");
     if (role !== "admin" && used >= limit && credits <= 0) {
       res.status(429).json({ error: "limit_reached", limit });
@@ -841,7 +841,7 @@ module.exports = async (req, res) => {
       } catch (error) {
         console.error("thumb sign", error);
       }
-      res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, thumbUrl, remaining: DAILY_LIMIT - used });
+      res.status(200).json({ name, uploadUrl: SUPABASE_URL + "/storage/v1" + data.url, thumbUrl, remaining: Math.max(0, DAILY_LIMIT - used) + credits });
       return;
     }
 
@@ -901,11 +901,22 @@ module.exports = async (req, res) => {
         return;
       }
       if (!logged.ok) throw new Error("firestore log " + logged.status);
+      let paidCredit = false;
       try {
         if (role !== "admin" && (await recentUploads(session.uid)) > DAILY_LIMIT) {
-          await releaseUpload(token, "canvases", docId, session.uid, false);
-          res.status(429).json({ error: "limit_reached", limit: DAILY_LIMIT });
-          return;
+          paidCredit = await takeCredit(session.uid, "canvasCredits");
+          if (!paidCredit) {
+            await releaseUpload(token, "canvases", docId, session.uid, false);
+            res.status(429).json({ error: "limit_reached", limit: DAILY_LIMIT });
+            return;
+          }
+          const mark = await fetch(FS + "/uploadLog/" + docId + "?updateMask.fieldPaths=paid", {
+            method: "PATCH",
+            headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+            body: JSON.stringify({ fields: { paid: { booleanValue: true } } }),
+            signal: AbortSignal.timeout(8000)
+          });
+          if (!mark.ok) throw new Error("firestore mark " + mark.status);
         }
         const created = await fetch(FS + "/canvases?documentId=" + docId, {
           method: "POST",
@@ -933,7 +944,7 @@ module.exports = async (req, res) => {
         });
         if (!created.ok) throw new Error("firestore create " + created.status);
       } catch (error) {
-        if (!(await releaseUpload(token, "canvases", docId, session.uid, false))) throw error;
+        if (!(await releaseUpload(token, "canvases", docId, session.uid, paidCredit))) throw error;
       }
       await notifyGroup(docId, { song, artist, album, url: readUrl, duration, uname: session.name });
       await notifyShexii({ id: docId, coll: "canvases", kind: "canvas", song, artist, album, uname: session.name, uid: session.uid });

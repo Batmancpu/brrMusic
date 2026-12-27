@@ -80,6 +80,36 @@ async function botReview(req, res) {
     }
     return;
   }
+  if (body.action === "bonus") {
+    const uid = String(body.uid || "");
+    const amount = Number(body.amount);
+    if (!/^\d{1,20}$/.test(uid) || !Number.isInteger(amount) || amount < 1 || amount > 20) {
+      res.status(400).json({ error: "bad_bonus" });
+      return;
+    }
+    try {
+      const commit = await fetch(FS + ":commit", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + (await googleToken()), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          writes: [{
+            transform: {
+              document: "projects/" + PROJECT_ID + "/databases/(default)/documents/bonusUploads/" + uid,
+              fieldTransforms: [{ fieldPath: body.kind === "canvas" ? "canvasCredits" : "credits", increment: { integerValue: String(amount) } }]
+            }
+          }]
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!commit.ok) throw new Error("firestore bonus " + commit.status);
+      const done = await commit.json();
+      res.status(200).json({ ok: true, balance: Number(done.writeResults[0].transformResults[0].integerValue) });
+    } catch (error) {
+      console.error("bot bonus", error);
+      res.status(502).json({ error: "server_error" });
+    }
+    return;
+  }
   const id = String(body.id || "");
   const coll = body.coll === "artworks" ? "artworks" : "canvases";
   const approve = body.approve === true;

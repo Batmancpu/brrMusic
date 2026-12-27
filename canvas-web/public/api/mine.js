@@ -53,9 +53,9 @@ async function countUploads(token, uid) {
     if (!f) continue;
     const at = f.at && f.at.timestampValue ? Date.parse(f.at.timestampValue) : 0;
     if (at < since) continue;
-    if (str(f.type) === "art") {
-      if (!(f.paid && f.paid.booleanValue)) out.art += 1;
-    } else out.canvas += 1;
+    if (f.paid && f.paid.booleanValue) continue;
+    if (str(f.type) === "art") out.art += 1;
+    else out.canvas += 1;
   }
   return out;
 }
@@ -65,13 +65,13 @@ async function bonusOf(token, uid) {
     headers: { Authorization: "Bearer " + token },
     signal: AbortSignal.timeout(8000)
   });
-  const empty = { credits: 0, streak: 0, best: 0, wins: 0 };
+  const empty = { credits: 0, canvasCredits: 0, streak: 0, best: 0, wins: 0 };
   if (!r.ok) return empty;
   const f = (await r.json()).fields || {};
   const num = (field) => (field && field.integerValue ? Math.max(0, parseInt(field.integerValue, 10) || 0) : 0);
   const lastDay = f.lastDay && f.lastDay.stringValue ? f.lastDay.stringValue : "";
   const alive = lastDay === dayKey(0) || lastDay === dayKey(-1);
-  return { credits: num(f.credits), streak: alive ? num(f.streak) : 0, best: num(f.bestStreak), wins: num(f.wins) };
+  return { credits: num(f.credits), canvasCredits: num(f.canvasCredits), streak: alive ? num(f.streak) : 0, best: num(f.bestStreak), wins: num(f.wins) };
 }
 
 const findCache = new Map();
@@ -215,7 +215,7 @@ module.exports = async (req, res) => {
       const bonus = await bonusOf(token, target);
       res.status(200).json({
         unlimited,
-        canvas: { used: used.canvas, limit: CANVAS_DAILY_LIMIT },
+        canvas: { used: used.canvas, limit: CANVAS_DAILY_LIMIT, bonus: bonus.canvasCredits },
         art: { used: used.art, limit: ART_DAILY_LIMIT, bonus: bonus.credits },
         streak: { current: bonus.streak, best: bonus.best, wins: bonus.wins }
       });

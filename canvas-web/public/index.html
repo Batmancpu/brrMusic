@@ -3685,10 +3685,10 @@ function renderQuota(box, d) {
   if (!d || !(d.unlimited || (d.canvas && d.art))) { box.hidden = true; return; }
   const u = !!d.unlimited;
   let html = '<div class="qHead">Daily upload limit</div>' +
-    quotaRow("Canvas", u ? 0 : d.canvas.used, u ? 1 : d.canvas.limit, u) +
+    quotaRow("Canvas", u ? 0 : Math.min(Number(d.canvas.used) || 0, Number(d.canvas.limit) || 0), u ? 1 : (Number(d.canvas.limit) || 0) + (Number(d.canvas.bonus) || 0), u) +
     quotaRow("Logo / Signature", u ? 0 : Math.min(Number(d.art.used) || 0, Number(d.art.limit) || 0), u ? 1 : (Number(d.art.limit) || 0) + (Number(d.art.bonus) || 0), u);
-  if (!u && Number(d.art.bonus) > 0) {
-    html += '<div class="qBonus">Includes ' + Number(d.art.bonus) + " bonus logo uploads from Best Logo of the Day. Bonus uploads never expire until used.</div>";
+  if (!u && (Number(d.art.bonus) > 0 || Number(d.canvas.bonus) > 0)) {
+    html += '<div class="qBonus">Includes ' + (Number(d.canvas.bonus) || 0) + " bonus canvas and " + (Number(d.art.bonus) || 0) + " bonus logo uploads. Bonus uploads never expire until used.</div>";
   }
   if (d.streak && Number(d.streak.current) > 0) html += streakHtml(d.streak);
   box.innerHTML = html;
