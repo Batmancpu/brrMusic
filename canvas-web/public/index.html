@@ -998,14 +998,17 @@ function refreshRole() {
     syncAdminSearch();
     return;
   }
+  const ownerKey = "zc_owner_" + profKey();
+  try { $("appLink").hidden = localStorage.getItem(ownerKey) !== "1"; } catch (e) {}
   api("mine", { action: "role" }).then((d) => {
     const next = !!(d && d.admin);
     const appLink = $("appLink");
-    appLink.hidden = true;
-    if (d && d.owner) {
+    const owner = !!(d && d.owner);
+    appLink.hidden = !owner;
+    try { localStorage.setItem(ownerKey, owner ? "1" : "0"); } catch (e) {}
+    if (owner) {
       api("mine", { action: "appLink" }).then((r) => {
         appLink.href = "zenithowner://link?token=" + encodeURIComponent(r.token);
-        appLink.hidden = false;
       }).catch(() => {});
     }
     try { localStorage.setItem(ADMIN_HINT, next ? "1" : "0"); } catch (e) {}
@@ -4160,11 +4163,18 @@ async function loadQuota() {
   const run = ++quotaRun;
   const box = $("quotaBox");
   if (!session()) { box.hidden = true; return; }
+  const key = "zc_quota_" + profKey();
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+  if (cached) renderQuota(box, cached);
+  else box.hidden = true;
   try {
     const d = await api("mine", { action: "quota" });
-    if (run === quotaRun) renderQuota(box, d);
+    if (run !== quotaRun) return;
+    try { localStorage.setItem(key, JSON.stringify(d)); } catch (e) {}
+    renderQuota(box, d);
   } catch (error) {
-    if (run === quotaRun) box.hidden = true;
+    if (run === quotaRun && !cached) box.hidden = true;
   }
 }
 
