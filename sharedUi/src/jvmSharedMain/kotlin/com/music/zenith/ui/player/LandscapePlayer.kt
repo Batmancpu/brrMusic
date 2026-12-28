@@ -197,12 +197,10 @@ private val LANDSCAPE_HANDLE_STRIP = 24.dp
  * The player in a landscape window — a tablet, or a phone on its side. See
  * [landscapePlayerAvailable].
  *
- * Two columns of equal width. The left one is the same in every state: the
- * sleeve, and under it the lyrics / output / queue row with the output name —
- * the controls for *which* of the three the right column shows. The right one
- * is that one thing: the credits and transport, the lyric sheet or the queue.
- * Nothing else is drawn twice and nothing moves between columns, so opening
- * the lyrics or the queue is only ever the right column's page being turned.
+ * Two columns of equal width. The left one is the sleeve alone. The right one
+ * shows the credits and transport, the lyric sheet or the queue, with the
+ * lyrics / output / queue row — the controls for *which* of the three — pinned
+ * under it in every state.
  *
  * Purely the arrangement. Every slot is built by [NowPlayingScreen], which is
  * where the state behind all of them lives — the same state the portrait
@@ -220,7 +218,7 @@ internal fun LandscapePlayerLayout(
     background: @Composable (Modifier) -> Unit,
     /** The sleeve; handed a modifier that already fixes its square size. */
     artwork: @Composable (Modifier) -> Unit,
-    /** The row under the sleeve, emitted into its column. */
+    /** The row at the foot of the right column. */
     actions: @Composable () -> Unit,
     /** Credits and transport. [compact] is a phone-height window. */
     mainPane: @Composable (compact: Boolean) -> Unit,
@@ -275,80 +273,83 @@ internal fun LandscapePlayerLayout(
                         bottom = if (compact) 8.dp else 20.dp,
                     ),
             ) {
-                Column(
+                // Left column: the sleeve only. A full-bleed cover is drawn
+                // behind the columns, so this just holds its half.
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(horizontal = gutter),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    // The sleeve is square and takes whichever of the two axes
-                    // runs out first once the row below has had its height —
-                    // the column's width on a big tablet, the height on
-                    // anything shorter. Measured here rather than estimated,
-                    // so the row under it can never be pushed off the bottom.
-                    if (fullBleed) {
-                        // The cover is drawn behind the columns; this only
-                        // keeps the row below at the foot of the column.
-                        Spacer(Modifier.weight(1f))
-                    } else {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            artwork(Modifier.size(minOf(maxWidth, maxHeight)))
-                        }
+                    if (!fullBleed) {
+                        artwork(Modifier.size(minOf(maxWidth, maxHeight)))
                     }
-                    Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
-                    actions()
                 }
 
-                AnimatedContent(
-                    targetState = pane,
-                    transitionSpec = {
-                        fadeIn(
-                            tween(
-                                LANDSCAPE_PANE_FADE_IN_MS,
-                                delayMillis = LANDSCAPE_PANE_FADE_IN_DELAY_MS,
-                            ),
-                        ) togetherWith fadeOut(tween(LANDSCAPE_PANE_FADE_OUT_MS))
-                    },
-                    contentAlignment = Alignment.Center,
+                // Right column: the current pane, with the lyrics / output /
+                // queue row pinned under it.
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    label = "landscapePane",
-                ) { shown ->
-                    when (shown) {
-                        PlayerPane.Main -> Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = gutter),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            mainPane(compact)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AnimatedContent(
+                        targetState = pane,
+                        transitionSpec = {
+                            fadeIn(
+                                tween(
+                                    LANDSCAPE_PANE_FADE_IN_MS,
+                                    delayMillis = LANDSCAPE_PANE_FADE_IN_DELAY_MS,
+                                ),
+                            ) togetherWith fadeOut(tween(LANDSCAPE_PANE_FADE_OUT_MS))
+                        },
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        label = "landscapePane",
+                    ) { shown ->
+                        when (shown) {
+                            PlayerPane.Main -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = gutter),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                mainPane(compact)
+                            }
+                            // The lyric sheet and the queue both reach back across
+                            // [PLAYER_GUTTER] on their own (see
+                            // [bleedHorizontally]), so that is the padding they
+                            // get: their scroll areas then run exactly to the
+                            // column's edges.
+                            PlayerPane.Lyrics -> Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = PLAYER_GUTTER),
+                            ) {
+                                lyricsPane()
+                            }
+                            PlayerPane.Queue -> Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = PLAYER_GUTTER),
+                            ) {
+                                queuePane()
+                            }
                         }
-                        // The lyric sheet and the queue both reach back across
-                        // [PLAYER_GUTTER] on their own (see
-                        // [bleedHorizontally]), so that is the padding they
-                        // get: their scroll areas then run exactly to the
-                        // column's edges.
-                        PlayerPane.Lyrics -> Box(
-                            Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = PLAYER_GUTTER),
-                        ) {
-                            lyricsPane()
-                        }
-                        PlayerPane.Queue -> Box(
-                            Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = PLAYER_GUTTER),
-                        ) {
-                            queuePane()
-                        }
+                    }
+
+                    Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
+                    Box(
+                        Modifier
+                            .padding(horizontal = gutter)
+                            .widthIn(max = PLAYER_MAX_WIDTH)
+                            .fillMaxWidth(),
+                    ) {
+                        actions()
                     }
                 }
             }
@@ -413,7 +414,7 @@ internal fun LandscapeArtwork(
     sleeveShape: () -> Shape = { LandscapeArtShape },
     /** How much of the sleeve's shadow is cast, 1 at rest. */
     shadowFraction: () -> Float = { 1f },
-    /** Full-bleed cover: dissolves its right edge into the backdrop and darkens its foot for the row over it. */
+    /** Full-bleed cover: dissolves its right edge into the backdrop. */
     fadeRightEdge: Boolean = false,
     /** Sambungan blur yang menutup tepi kanan, jadi cover tidak perlu dipudarkan. */
     blurSeam: Boolean = false,
@@ -452,14 +453,6 @@ internal fun LandscapeArtwork(
                     if (fadeRightEdge) {
                         Modifier.drawWithContent {
                             drawContent()
-                            // Foot scrim, so the row over the cover stays legible.
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
-                                    startY = size.height * 0.6f,
-                                    endY = size.height,
-                                ),
-                            )
                             if (!blurSeam) {
                                 drawRect(
                                     brush = Brush.horizontalGradient(
