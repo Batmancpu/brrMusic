@@ -501,11 +501,12 @@
 
   .lazyEnd { grid-column: 1 / -1; height: 1px; }
   .snow { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
-  .xmasLights { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 1; height: 30px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30'%3E%3Cpath d='M0 3Q30 17 60 3T120 3' fill='none' stroke='%231f4d32' stroke-width='1.5'/%3E%3Cg stroke='%231f4d32' stroke-width='3'%3E%3Cpath d='M15 8v4M45 8v4M75 8v4M105 8v4'/%3E%3C/g%3E%3Cellipse cx='15' cy='17' rx='3.5' ry='5.5' fill='%23ff4d4f'/%3E%3Cellipse cx='45' cy='17' rx='3.5' ry='5.5' fill='%23ffd666'/%3E%3Cellipse cx='75' cy='17' rx='3.5' ry='5.5' fill='%2352c41a'/%3E%3Cellipse cx='105' cy='17' rx='3.5' ry='5.5' fill='%2369b1ff'/%3E%3C/svg%3E") repeat-x top left; animation: twinkle 2.6s ease-in-out infinite; }
-  @keyframes twinkle { 50% { filter: brightness(1.35) drop-shadow(0 0 4px rgba(255,214,102,0.6)); } }
-  #mine .avatar { position: relative; margin: 8px auto 22px; box-shadow: 0 0 0 2px #e8c468; }
-  #mine .avatar::after { content: ""; position: absolute; inset: -14px; background: var(--wreath) center / contain no-repeat; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { .xmasLights { animation: none; } .snow { display: none; } }
+  .xmasLights { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 1; height: 100px; pointer-events: none; background: var(--garland) top center / 100% auto no-repeat; }
+  .xmasLights::after { content: ""; position: absolute; inset: 0; background: var(--glow) top center / 100% auto no-repeat; animation: twinkle 3.2s ease-in-out infinite; }
+  @keyframes twinkle { 50% { opacity: 0.35; } }
+  #mine .avatar { position: relative; margin: 14px auto 28px; box-shadow: 0 0 0 2px #d9b56a; }
+  #mine .avatar::after { content: ""; position: absolute; inset: -22px; background: var(--wreath) center / contain no-repeat; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.45)); pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .xmasLights::after { animation: none; } .snow { display: none; } }
   .profBanner { position: absolute; top: 0; left: 0; right: 0; height: calc(250px + env(safe-area-inset-top, 0px)); overflow: hidden; pointer-events: none; background: repeating-radial-gradient(circle at 86% 24%, transparent 0 13px, rgba(255,255,255,0.09) 13px 14px), repeating-radial-gradient(circle at 8% 72%, transparent 0 19px, rgba(255,255,255,0.05) 19px 20px), radial-gradient(70% 90% at 12% 0%, #3b5bb5 0%, transparent 70%), radial-gradient(60% 80% at 92% 10%, #a8456b 0%, transparent 72%), linear-gradient(120deg, #252f63, #53357a 55%, #6d2f52); -webkit-mask-image: linear-gradient(180deg, #000 40%, rgba(0,0,0,0.55) 68%, transparent 100%); mask-image: linear-gradient(180deg, #000 40%, rgba(0,0,0,0.55) 68%, transparent 100%); }
   .profBanner::before { content: ""; position: absolute; inset: 0; background: var(--banner, none) center / cover no-repeat; }
   .profBanner.photo::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.28); }
@@ -4307,23 +4308,65 @@ async function openReview(id, sig) {
 }
 
 function paintWreath() {
-  let art = "";
-  const greens = ["#14532d", "#1f7a43", "#2e9e58"];
-  for (let i = 0; i < 40; i++) {
-    const deg = i * 9;
-    const rad = deg * Math.PI / 180;
-    const x = (60 + 51 * Math.cos(rad)).toFixed(1);
-    const y = (60 + 51 * Math.sin(rad)).toFixed(1);
-    for (const [turn, shade] of [[55, i % 3], [125, (i + 1) % 3]]) {
-      art += '<ellipse cx="' + x + '" cy="' + y + '" rx="8" ry="2.6" fill="' + greens[shade] + '" transform="rotate(' + (deg + turn) + " " + x + " " + y + ')"/>';
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const greens = ["#0d3526", "#17503a", "#24704c", "#4f9470", "#cfe6da"];
+  const pine = () => greens.map(() => "");
+  const sprig = (paths, x, y, dir, len) => {
+    for (let n = 0; n < 6; n++) {
+      const a = dir + (n % 2 ? 1 : -1) * (0.35 + rnd() * 0.65);
+      const l = len * (0.6 + rnd() * 0.5);
+      const shade = rnd() > 0.95 ? 4 : Math.floor(rnd() * 4);
+      paths[shade] += "M" + x.toFixed(1) + " " + y.toFixed(1) + "l" + (Math.cos(a) * l).toFixed(1) + " " + (Math.sin(a) * l).toFixed(1);
+    }
+  };
+  const needles = (paths) => paths.map((d, i) => '<path d="' + d + '" stroke="' + greens[i] + '" stroke-width="1.3" stroke-linecap="round" fill="none"/>').join("");
+  const ball = (x, y, r, id) => '<rect x="' + (x - r * 0.28) + '" y="' + (y - r * 1.3) + '" width="' + r * 0.56 + '" height="' + r * 0.45 + '" rx="1" fill="#d9b56a"/>' +
+    '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="url(#' + id + ')"/>' +
+    '<ellipse cx="' + (x - r * 0.35) + '" cy="' + (y - r * 0.4) + '" rx="' + r * 0.22 + '" ry="' + r * 0.14 + '" fill="#fff" opacity="0.8"/>';
+  const grad = (id, a, b, c) => '<radialGradient id="' + id + '" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="' + a + '"/><stop offset="0.5" stop-color="' + b + '"/><stop offset="1" stop-color="' + c + '"/></radialGradient>';
+  const defs = "<defs>" + grad("red", "#ff8a80", "#b3121f", "#4d050c") + grad("gold", "#fff2c2", "#c99a3b", "#5e4210") +
+    '<radialGradient id="warm"><stop offset="0" stop-color="#fff6d6"/><stop offset="0.25" stop-color="#ffd27a" stop-opacity="0.85"/><stop offset="1" stop-color="#ffb340" stop-opacity="0"/></radialGradient></defs>';
+  const toUrl = (w, h, body) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '">' + defs + body + "</svg>") + '")';
+
+  const ring = pine();
+  for (let i = 0; i < 100; i++) {
+    const a = (i / 100) * Math.PI * 2;
+    const r = 59 + rnd() * 5;
+    sprig(ring, 80 + Math.cos(a) * r, 80 + Math.sin(a) * r, a + Math.PI / 2, 12);
+  }
+  let wreath = needles(ring);
+  for (const deg of [200, 245, 292, 335, 20, 68]) {
+    const a = (deg * Math.PI) / 180;
+    wreath += '<circle cx="' + (80 + Math.cos(a) * 62) + '" cy="' + (80 + Math.sin(a) * 62) + '" r="5" fill="url(#warm)"/>';
+  }
+  wreath += '<path d="M42 126C30 140 28 150 24 156L34 153 38 159C40 147 44 138 50 131ZM46 128C54 140 62 146 66 156L69 147 78 148C68 143 60 132 55 123Z" fill="#8f0f1c"/>' +
+    ball(30, 112, 9, "red") + ball(62, 138, 7.5, "red") + ball(43, 127, 11, "gold") + ball(124, 36, 6.5, "gold") + ball(134, 47, 4.5, "red");
+  $("avatar").style.setProperty("--wreath", toUrl(160, 160, wreath));
+
+  const swag = pine();
+  let wire = "";
+  let glow = "";
+  let bulbs = "";
+  for (const [x0, cx, x1] of [[-14, 93, 200], [200, 307, 414]]) {
+    for (let i = 0; i <= 46; i++) {
+      const t = i / 46;
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
+      const y = 2 + 2 * (1 - t) * t * 46;
+      sprig(swag, x, y, Math.PI / 2 + (rnd() - 0.5) * 2.4, 11);
+      if (i % 6 === 3) {
+        const by = y + 3 + rnd() * 6;
+        glow += '<circle cx="' + x + '" cy="' + by + '" r="7" fill="url(#warm)"/>';
+        bulbs += '<circle cx="' + x + '" cy="' + by + '" r="1.5" fill="#fff3cc"/>';
+      }
     }
   }
-  for (const [x, y] of [[20, 27], [103, 38], [15, 82], [99, 89]]) {
-    art += '<g fill="#e5383b"><circle cx="' + x + '" cy="' + y + '" r="3.4"/><circle cx="' + (x + 5) + '" cy="' + (y + 2) + '" r="2.8"/><circle cx="' + (x + 1) + '" cy="' + (y + 5) + '" r="2.6"/></g>';
+  for (const [x, len, r, id] of [[44, 50, 7, "red"], [78, 70, 5.5, "gold"], [316, 62, 6.5, "gold"]]) {
+    wire += '<path d="M' + x + " 12V" + len + '" stroke="#d9b56a" stroke-width="0.6"/>' + ball(x, len + r, r, id);
   }
-  art += '<g fill="#d62839" stroke="#8f1521" stroke-width="0.8"><path d="M60 110L45 102v15zM60 110l15-8v15zM58 111l-8 9 7-1 3-7zM62 111l8 9-7-1-3-7z"/><circle cx="60" cy="110" r="4"/></g>';
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 122">' + art + "</svg>";
-  $("avatar").style.setProperty("--wreath", 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")');
+  const lights = document.querySelector(".xmasLights");
+  lights.style.setProperty("--garland", toUrl(400, 100, wire + needles(swag) + bulbs));
+  lights.style.setProperty("--glow", toUrl(400, 100, glow));
 }
 
 function startSnow() {
