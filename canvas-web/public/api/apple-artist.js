@@ -135,7 +135,7 @@ async function lookup(name, wantId) {
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  if (!guard(req, res, "apple-artist", 30, 60 * 1000)) return;
+  if (!(await guard(req, res, "apple-artist", 30, 60 * 1000))) return;
   if (req.method !== "GET") {
     res.status(405).json({ error: "method_not_allowed" });
     return;

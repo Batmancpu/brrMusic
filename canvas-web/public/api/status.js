@@ -3,7 +3,7 @@ const { getMaintenance, readSession, isAdminUid, isBucketClosed } = require("./_
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  if (!guard(req, res, "status", 120, 60 * 1000)) return;
+  if (!(await guard(req, res, "status", 120, 60 * 1000))) return;
   if (req.method !== "GET") {
     res.status(405).json({ error: "method_not_allowed" });
     return;
