@@ -981,7 +981,6 @@ function adminHint() {
 }
 
 let isAdmin = adminHint();
-let userNav = false;
 
 function syncTabs() {
   $("tabBrowse").hidden = !isAdmin;
@@ -1017,11 +1016,8 @@ function refreshRole() {
     $("artFile").accept = "image/png,image/jpeg,image/webp,image/svg+xml" + (next ? ",image/gif" : "");
     if (!changed) return;
     if (feedLoaded) renderFeed();
-    if (next && !userNav && current !== "browse" && !document.body.classList.contains("review")) {
-      show("browse", true);
-      history.replaceState({ zc: "browse" }, "");
-    } else if (!next && current === "browse") {
-      show("upload", true);
+    if (!next && current === "browse") {
+      show("mine", true);
     }
   }).catch(() => {});
 }
@@ -1382,15 +1378,14 @@ function setProfTab(tab) {
 }
 for (const b of document.querySelectorAll("#profTabs button")) b.onclick = () => setProfTab(b.dataset.tab);
 
-let current = "browse";
+let current = "mine";
 
 function show(tab, fromPop) {
   if (tab === "browse" && !isAdmin) tab = session() ? "upload" : "mine";
-  if (!fromPop) userNav = true;
   if (!fromPop && tab !== current) {
-    if (tab === "browse") {
+    if (tab === "mine") {
       if (history.state && history.state.zc) { history.back(); return; }
-    } else if (current === "browse") {
+    } else if (current === "mine") {
       history.pushState({ zc: tab }, "");
     } else {
       history.replaceState({ zc: tab }, "");
@@ -1465,7 +1460,7 @@ $("tabMine").onclick = () => show("mine");
 window.addEventListener("popstate", (e) => {
   if (!$("viewer").hidden) { closeViewer(); return; }
   if (!$("userView").hidden) { closeUser(); return; }
-  show(e.state && e.state.zc ? e.state.zc : "browse", true);
+  show(e.state && e.state.zc ? e.state.zc : "mine", true);
 });
 renderAuth();
 
@@ -4454,10 +4449,7 @@ startSnow();
 const reviewQuery = new URLSearchParams(location.search);
 if (reviewQuery.get("review")) openReview(reviewQuery.get("review"), reviewQuery.get("sig") || "");
 else {
-  const home = isAdmin ? "browse" : session() ? "upload" : "mine";
-  if (home !== "browse") current = home;
-  show(home);
-  userNav = !session();
+  show("mine");
 }
 </script>
 <script>
