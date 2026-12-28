@@ -377,16 +377,22 @@ internal fun LandscapePlayerLayout(
                                             scrolled = false
                                         }
                                         PointerEventType.Move -> {
-                                            val dx = kotlin.math.abs(change.position.x - startX)
-                                            val dy = kotlin.math.abs(change.position.y - startY)
-                                            if (!scrolled && pane != PlayerPane.Main &&
-                                                dy > viewConfiguration.touchSlop && dy > dx
+                                            val dx = change.position.x - startX
+                                            val dy = change.position.y - startY
+                                            if (pane != PlayerPane.Main &&
+                                                kotlin.math.abs(dy) > viewConfiguration.touchSlop &&
+                                                kotlin.math.abs(dy) > kotlin.math.abs(dx)
                                             ) {
                                                 scrolled = true
-                                                actionsShown = false
+                                                // Jari turun = scroll naik: tampilkan lagi.
+                                                actionsShown = dy > 0f
+                                                // Titik acuan baru, agar balik arah langsung terbaca.
+                                                startX = change.position.x
+                                                startY = change.position.y
                                             }
                                         }
-                                        PointerEventType.Release -> if (!scrolled) touches++
+                                        // Di lirik, ini juga memulai ulang hitungan sembunyi otomatis.
+                                        PointerEventType.Release -> if (!scrolled || actionsShown) touches++
                                     }
                                 }
                             }
