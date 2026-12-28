@@ -2525,7 +2525,10 @@ private fun LyricsPanelList(
             // below takes taps at the initial pass, so while a pick is open it
             // would swallow every choice before the row ever saw it.
             .revealLyricsControlsOnTap(!controlsOpen && !picking, onBottomHalfTap)
-            .fadingEdges(),
+            .fadingEdges(
+                topFade = LocalLyricsTopFade.current,
+                topClear = if (LocalLyricsTopFade.current > 28.dp) 0.15f else 0f,
+            ),
         // Each row carries GLOW_ROOM of its own inset for the halo, so the
         // list hands that much back — otherwise the lines would sit a glow's
         // width further apart and further in than they used to.

@@ -922,7 +922,10 @@ internal fun LandscapeLyricsPane(
     val compact = LocalLandscapeCompact.current
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            LandscapeScaled(if (compact) LANDSCAPE_HEADER_SCALE else 1f, header)
+            // Hanya digeser secara visual: area lirik tetap, jadi jaraknya ke header melebar.
+            Box(Modifier.offset(y = if (compact) (-12).dp else (-8).dp)) {
+                LandscapeScaled(if (compact) LANDSCAPE_HEADER_SCALE else 1f, header)
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -930,7 +933,9 @@ internal fun LandscapeLyricsPane(
             ) {
                 if (hasLyrics) {
                     LandscapeScaled(if (compact) LANDSCAPE_LYRICS_SCALE else 1f) {
-                        panel(Modifier.fillMaxSize())
+                        CompositionLocalProvider(LocalLyricsTopFade provides 64.dp) {
+                            panel(Modifier.fillMaxSize())
+                        }
                     }
                     if (!picking) {
                         Box(Modifier.align(Alignment.BottomEnd)) { menuButton() }
