@@ -4,6 +4,23 @@ import com.music.zenith.sharedui.resources.*
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -128,6 +145,15 @@ private val LANDSCAPE_PANE_GUTTER_COMPACT = 8.dp
 /** How far the transport and the bottom row are shrunk on a phone. */
 private const val LANDSCAPE_TRANSPORT_SCALE = 0.85f
 private const val LANDSCAPE_ACTIONS_SCALE = 0.9f
+
+/** Lyrics page on a phone: smaller lines and header. */
+private const val LANDSCAPE_LYRICS_SCALE = 0.74f
+private const val LANDSCAPE_HEADER_SCALE = 0.85f
+
+/** How long the bottom row stays up over the lyrics after the last touch. */
+private const val LANDSCAPE_ACTIONS_HIDE_MS = 4_000L
+
+private val LocalLandscapeCompact = staticCompositionLocalOf { false }
 
 /** True where [PlayerActionRow] should spread its glyphs to the column's edges. */
 internal val LocalWideActionRow = staticCompositionLocalOf { false }
@@ -321,10 +347,28 @@ internal fun LandscapePlayerLayout(
 
                 // Right column: the current pane, with the lyrics / output /
                 // queue row pinned under it.
+                var touches by remember { mutableIntStateOf(0) }
+                var actionsShown by remember { mutableStateOf(true) }
+                LaunchedEffect(pane, touches) {
+                    actionsShown = true
+                    if (pane == PlayerPane.Lyrics) {
+                        delay(LANDSCAPE_ACTIONS_HIDE_MS)
+                        actionsShown = false
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        // Only watches: every touch still reaches its target.
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Release) touches++
+                                }
+                            }
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     AnimatedContent(
@@ -360,9 +404,9 @@ internal fun LandscapePlayerLayout(
                             PlayerPane.Lyrics -> Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = PLAYER_GUTTER),
+                                    .padding(horizontal = if (compact) LANDSCAPE_PANE_GUTTER_COMPACT else PLAYER_GUTTER),
                             ) {
-                                lyricsPane()
+                                CompositionLocalProvider(LocalLandscapeCompact provides compact, content = lyricsPane)
                             }
                             PlayerPane.Queue -> Box(
                                 Modifier
@@ -374,15 +418,23 @@ internal fun LandscapePlayerLayout(
                         }
                     }
 
-                    Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
-                    Box(
-                        Modifier
-                            .padding(horizontal = if (compact) LANDSCAPE_PANE_GUTTER_COMPACT else gutter)
-                            .widthIn(max = PLAYER_MAX_WIDTH)
-                            .fillMaxWidth(),
+                    AnimatedVisibility(
+                        visible = actionsShown,
+                        enter = expandVertically(tween(300)) + slideInVertically(tween(300)) { it } + fadeIn(tween(300)),
+                        exit = shrinkVertically(tween(300)) + slideOutVertically(tween(300)) { it } + fadeOut(tween(200)),
                     ) {
-                        CompositionLocalProvider(LocalWideActionRow provides true) {
-                            LandscapeScaled(if (compact) LANDSCAPE_ACTIONS_SCALE else 1f, actions)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
+                            Box(
+                                Modifier
+                                    .padding(horizontal = if (compact) LANDSCAPE_PANE_GUTTER_COMPACT else gutter)
+                                    .widthIn(max = PLAYER_MAX_WIDTH)
+                                    .fillMaxWidth(),
+                            ) {
+                                CompositionLocalProvider(LocalWideActionRow provides true) {
+                                    LandscapeScaled(if (compact) LANDSCAPE_ACTIONS_SCALE else 1f, actions)
+                                }
+                            }
                         }
                     }
                 }
@@ -858,57 +910,79 @@ internal fun LandscapeLyricsPane(
     picking: Boolean = false,
     /** The pick bar itself, drawn in place of the row below. */
     pickBar: @Composable () -> Unit = {},
-    romanizationToggle: @Composable () -> Unit,
-    translationToggle: @Composable () -> Unit,
+    /** Title, artist, like and more, above the lines. */
+    header: @Composable () -> Unit,
+    /** The translate / romanize / provider button, over the sheet's corner. */
+    menuButton: @Composable () -> Unit,
     /** Digambar di atas seluruh pane, untuk popover menu globe. */
     overlay: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
     panel: @Composable (Modifier) -> Unit,
 ) {
+    val compact = LocalLandscapeCompact.current
     Box(modifier = modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            if (hasLyrics) {
-                panel(Modifier.fillMaxSize())
-            } else {
-                // Held at a fixed line rather than through
-                // [LyricsUnavailableLine] or [LyricsLoadingLine]: those fade
-                // out after a few seconds, which here would leave the whole
-                // column blank for as long as the track keeps playing.
-                Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White.copy(alpha = 0.6f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+        Column(modifier = Modifier.fillMaxSize()) {
+            LandscapeScaled(if (compact) LANDSCAPE_HEADER_SCALE else 1f, header)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (hasLyrics) {
+                    LandscapeScaled(if (compact) LANDSCAPE_LYRICS_SCALE else 1f) {
+                        panel(Modifier.fillMaxSize())
+                    }
+                    if (!picking) {
+                        Box(Modifier.align(Alignment.BottomEnd)) { menuButton() }
+                    }
+                } else {
+                    // Held at a fixed line rather than through
+                    // [LyricsUnavailableLine] or [LyricsLoadingLine]: those fade
+                    // out after a few seconds, which here would leave the whole
+                    // column blank for as long as the track keeps playing.
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
+            if (picking) {
+                Box(Modifier.fillMaxWidth()) { pickBar() }
             }
         }
-        // While a pick is open the row below gives way to the bar: the two
-        // toggles in it would redraw the very lines the pick is indexing, and
-        // the status line is the one thing the bar's own Cancel and Share sit
-        // where.
-        if (picking) {
-            Box(Modifier.fillMaxWidth()) { pickBar() }
-        } else {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Fixed slots either side whether or not the toggles are drawn, so
-            // the status line stays centred as lyrics arrive.
-            Box(Modifier.size(34.dp)) { if (hasLyrics) romanizationToggle() }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(34.dp)) { if (hasLyrics) translationToggle() }
-        }
-        }
+        overlay()
     }
-    overlay()
+}
+
+/** One disc for translate, romanize and the lyrics provider. */
+@Composable
+internal fun LandscapeLyricsMenuButton(
+    menu: LyricsGlobeMenu,
+    loading: Boolean,
+    active: Boolean,
+    hazeState: HazeState,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .onGloballyPositioned { menu.anchor = it.boundsInWindow() }
+            .lyricsGlassDisc(active = active || menu.open, interaction = interaction, hazeState = hazeState)
+            .clickable(interactionSource = interaction, indication = null) { menu.open = !menu.open },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.7.dp)
+        } else {
+            Icon(
+                imageVector = ZenithIcons.Translate,
+                contentDescription = stringResource(Res.string.translate_lyrics),
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }

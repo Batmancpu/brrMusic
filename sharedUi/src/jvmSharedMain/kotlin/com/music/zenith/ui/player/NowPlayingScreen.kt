@@ -3681,35 +3681,55 @@ fun NowPlayingScreen(
                                     onShare = lyricPicker.share,
                                 )
                             },
-                            romanizationToggle = {
-                                RomanizationToggleButton(
-                                    hazeState = playerHaze,
-                                    state = lyricsTranslation.romanizationState,
-                                    showingRomanization = lyricsTranslation.showingRomanization,
-                                    enabled = !lyrics.isNullOrEmpty(),
-                                    onClick = lyricsTranslation.toggleRomanization,
-                                    onProviders = { showLyricsProviders = true },
-                                    menu = globeMenu,
+                            header = {
+                                LandscapeCredits(
+                                    song = song,
+                                    signedIn = signedIn,
+                                    likeStatus = likeStatus,
+                                    showRevertCue = showRevertCue,
+                                    onToggleLike = onToggleLike,
+                                    onOpenMenu = onOpenMenu,
+                                    onOpenAlbum = onOpenAlbum,
+                                    onOpenArtist = onOpenArtist,
                                 )
                             },
-                            translationToggle = {
-                                TranslationToggleButton(
+                            menuButton = {
+                                LandscapeLyricsMenuButton(
+                                    menu = globeMenu,
+                                    loading = lyricsTranslation.translationState is LyricsTranslationUiState.Loading ||
+                                        lyricsTranslation.romanizationState is LyricsTranslationUiState.Loading,
+                                    active = lyricsTranslation.showingTranslation ||
+                                        lyricsTranslation.showingRomanization,
                                     hazeState = playerHaze,
-                                    state = lyricsTranslation.translationState,
-                                    showingTranslation = lyricsTranslation.showingTranslation,
-                                    enabled = !lyrics.isNullOrEmpty(),
-                                    onClick = lyricsTranslation.toggleTranslation,
                                 )
                             },
                             overlay = {
+                                val canTranslate = !lyrics.isNullOrEmpty()
                                 LyricsGlobeMenuHost(
                                     hazeState = playerHaze,
                                     menu = globeMenu,
                                     state = lyricsTranslation.romanizationState,
                                     showingRomanization = lyricsTranslation.showingRomanization,
-                                    enabled = !lyrics.isNullOrEmpty(),
+                                    enabled = canTranslate,
                                     onRomanize = lyricsTranslation.toggleRomanization,
                                     onProviders = { showLyricsProviders = true },
+                                    extra = listOf(
+                                        LyricsMenuEntry(
+                                            stringResource(
+                                                if (lyricsTranslation.showingTranslation) {
+                                                    Res.string.show_original_lyrics
+                                                } else {
+                                                    Res.string.translate_lyrics
+                                                },
+                                            ),
+                                            ZenithIcons.Translate,
+                                            canTranslate && lyricsTranslation.translationState !is
+                                                LyricsTranslationUiState.SameLanguage,
+                                        ) {
+                                            globeMenu.open = false
+                                            lyricsTranslation.toggleTranslation()
+                                        },
+                                    ),
                                 )
                             },
                         ) { panelModifier ->
