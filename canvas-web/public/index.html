@@ -458,6 +458,9 @@
   .dlgBtns button { border-radius: 999px; }
   @media (min-width: 520px) { .grid { grid-template-columns: repeat(3, 1fr); } }
   @media (prefers-reduced-motion: reduce) { .tabs button.tb svg { transition: none; } }
+  #upload .upBar { right: 14px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+  #upload .upBar .navBtn { flex: none; pointer-events: auto; }
+  #upload .upBar .upTitle { margin: 0; font-size: 24px; line-height: 38px; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -482,9 +485,9 @@
   <section id="upload" hidden>
     <div class="upBar">
       <button id="upClose" class="navBtn" aria-label="Close"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <h1 id="upTitle" class="upTitle">New Canvas</h1>
     </div>
     <div class="upBody">
-      <h1 id="upTitle" class="upTitle">New Canvas</h1>
       <div id="seg" class="seg" role="tablist">
         <button type="button" class="on" data-kind="canvas" role="tab">Canvas</button>
         <button type="button" data-kind="signature" role="tab">Signature</button>
@@ -1040,6 +1043,10 @@ $("tabUpload").onclick = () => {
   show("upload");
 };
 $("upClose").onclick = () => show(isAdmin ? "browse" : "mine");
+// Judul memudar bertahap selama 90px pertama scroll, muncul lagi saat kembali ke atas.
+$("upload").addEventListener("scroll", () => {
+  $("upTitle").style.opacity = String(Math.max(0, 1 - $("upload").scrollTop / 90));
+}, { passive: true });
 
 function closeRules() {
   const pop = $("rulesPop");
