@@ -37,6 +37,10 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +116,31 @@ private val LANDSCAPE_COMPACT_HEIGHT = 440.dp
  * phone-height window, in place of [PLAYER_GUTTER].
  */
 private val LANDSCAPE_GUTTER_COMPACT = 20.dp
+
+/**
+ * Phone-height windows only: room under the right column's row, and past the
+ * right edge, so the controls sit centred rather than low and to the right.
+ */
+private val LANDSCAPE_BOTTOM_COMPACT = 36.dp
+private val LANDSCAPE_END_INSET_COMPACT = 56.dp
+private val LANDSCAPE_PANE_GUTTER_COMPACT = 8.dp
+
+/** How far the transport and the bottom row are shrunk on a phone. */
+private const val LANDSCAPE_TRANSPORT_SCALE = 0.85f
+private const val LANDSCAPE_ACTIONS_SCALE = 0.9f
+
+/** True where [PlayerActionRow] should spread its glyphs to the column's edges. */
+internal val LocalWideActionRow = staticCompositionLocalOf { false }
+
+/** Draws [content] at [scale] times its usual size; text keeps the user's font scale. */
+@Composable
+private fun LandscapeScaled(scale: Float, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density * scale, density.fontScale),
+        content = content,
+    )
+}
 
 /**
  * Width of the full-bleed cover as a share of the window. Half the window is
@@ -270,7 +299,8 @@ internal fun LandscapePlayerLayout(
                     .fillMaxSize()
                     .padding(
                         top = LANDSCAPE_HANDLE_STRIP,
-                        bottom = if (compact) 8.dp else 20.dp,
+                        end = if (compact) LANDSCAPE_END_INSET_COMPACT else 0.dp,
+                        bottom = if (compact) LANDSCAPE_BOTTOM_COMPACT else 20.dp,
                     ),
             ) {
                 // Left column: the sleeve only. A full-bleed cover is drawn
@@ -279,6 +309,8 @@ internal fun LandscapePlayerLayout(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        // Matches the bottom padding, so the sleeve is centred.
+                        .padding(top = if (compact) 12.dp else 0.dp)
                         .padding(horizontal = gutter),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -315,7 +347,7 @@ internal fun LandscapePlayerLayout(
                             PlayerPane.Main -> Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = gutter),
+                                    .padding(horizontal = if (compact) LANDSCAPE_PANE_GUTTER_COMPACT else gutter),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 mainPane(compact)
@@ -345,11 +377,13 @@ internal fun LandscapePlayerLayout(
                     Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
                     Box(
                         Modifier
-                            .padding(horizontal = gutter)
+                            .padding(horizontal = if (compact) LANDSCAPE_PANE_GUTTER_COMPACT else gutter)
                             .widthIn(max = PLAYER_MAX_WIDTH)
                             .fillMaxWidth(),
                     ) {
-                        actions()
+                        CompositionLocalProvider(LocalWideActionRow provides true) {
+                            LandscapeScaled(if (compact) LANDSCAPE_ACTIONS_SCALE else 1f, actions)
+                        }
                     }
                 }
             }
@@ -700,7 +734,14 @@ internal fun LandscapeMainPane(
         lyricStrip?.invoke()
         scrubber()
         Spacer(Modifier.height(if (compact) 0.dp else 8.dp))
-        transport()
+        if (compact) {
+            // Pulls previous and next in towards play.
+            Box(Modifier.padding(horizontal = 24.dp)) {
+                LandscapeScaled(LANDSCAPE_TRANSPORT_SCALE, transport)
+            }
+        } else {
+            transport()
+        }
         if (volume != null) {
             Spacer(Modifier.height(if (compact) 0.dp else 12.dp))
             volume()
