@@ -475,14 +475,22 @@
   #mine .stats b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .profActs { display: flex; justify-content: center; gap: 8px; max-width: 360px; margin: 0 auto 16px; }
   .profActs .chipBtn { flex: 1; min-height: 42px; margin: 0; padding: 10px 14px; line-height: 22px; font-size: 14px; font-weight: 600; text-align: center; text-decoration: none; color: var(--text); background: var(--card2); border-radius: 12px; }
-  #quotaBox { max-width: 440px; margin: 0 auto; padding: 14px 16px; border-radius: 18px; }
-  #quotaBox .qHead { text-transform: none; letter-spacing: 0; font-size: 13px; }
-  #quotaBox .qBar { height: 4px; }
-  #quotaBox:has(.qRow.inf) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; background: none; }
-  #quotaBox:has(.qRow.inf) .qHead, #quotaBox .qRow.inf .qBar { display: none; }
-  #quotaBox .qRow.inf { margin: 0; padding: 10px 8px; border-radius: 14px; text-align: center; background: var(--card); }
-  #quotaBox .qRow.inf .qTop { flex-direction: column; align-items: center; gap: 2px; margin: 0; font-size: 12px; color: var(--muted); }
-  #quotaBox .qRow.inf .qTop b { font-size: 14px; }
+  .quota { max-width: 440px; margin-left: auto; margin-right: auto; padding: 4px 16px 6px; border: 1px solid var(--line); border-radius: 16px; }
+  .quota .qHead { margin: 0; padding: 11px 0 9px; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; border-bottom: 1px solid var(--line); }
+  .quota .qRow { padding: 11px 0; }
+  .quota .qRow + .qRow { margin: 0; border-top: 1px solid var(--line); }
+  .quota .qTop { align-items: center; margin: 0; }
+  .quota .qName { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .quota .qName span.fi.fi { font-size: 16px; color: var(--muted); }
+  .quota .qTop b { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .quota .qRow.inf .qTop b { color: var(--text); font-weight: 500; }
+  .quota .qBar { height: 3px; margin-top: 9px; }
+  .quota .qRow.inf .qBar { display: none; }
+  .quota .qBar i, .quota .qRow.inf .qBar i { background: var(--accent); }
+  .quota .qBonus { margin: 0 0 10px; color: var(--muted); background: var(--card2); }
+  .quota .qStreak { margin: 0 0 10px; border-color: var(--line); background: var(--card2); }
+  .quota .qFlame { color: var(--warn); background: none; font-size: 18px; }
+  .quota .qDots i.on { background: var(--warn); }
   .profTabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 6; display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-bottom: 1px solid var(--line); }
   .profTabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 48px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; color: var(--muted); background: transparent; }
   .profTabs button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -4119,9 +4127,10 @@ function quotaRow(label, used, limit, unlimited) {
   const lim = Math.max(1, Number(limit) || 1);
   const left = Math.max(0, lim - (Number(used) || 0));
   const pct = unlimited ? 100 : Math.round((left / lim) * 100);
-  const text = unlimited ? "Unlimited \uD83D\uDE0E" : left + " of " + lim + " left";
+  const text = unlimited ? "Unlimited" : left + " of " + lim + " left";
+  const icon = label === "Canvas" ? "fi-rr-play-alt" : "fi-rr-signature";
   const cls = unlimited ? " inf" : left === 0 ? " full" : "";
-  return '<div class="qRow' + cls + '"><div class="qTop"><span>' + label + "</span><b>" + text +
+  return '<div class="qRow' + cls + '"><div class="qTop"><span class="qName"><span class="fi ' + icon + '"></span>' + label + "</span><b>" + text +
     '</b></div><div class="qBar"><i style="width:' + pct + '%"></i></div></div>';
 }
 
@@ -4131,7 +4140,7 @@ function streakHtml(s) {
   let dots = "";
   for (let i = 0; i < 7; i++) dots += '<i class="' + (i < filled ? "on" : "") + '"></i>';
   const wins = Number(s.wins) || 0;
-  return '<div class="qStreak"><div class="qFlame">\uD83D\uDD25</div><div class="qStreakText"><b>' + cur +
+  return '<div class="qStreak"><div class="qFlame"><span class="fi fi-rr-flame"></span></div><div class="qStreakText"><b>' + cur +
     '-day win streak</b><span>Best ' + (Number(s.best) || cur) + " \u00B7 " + wins + (wins === 1 ? " win" : " wins") +
     '</span></div><div class="qDots">' + dots + "</div></div>";
 }
