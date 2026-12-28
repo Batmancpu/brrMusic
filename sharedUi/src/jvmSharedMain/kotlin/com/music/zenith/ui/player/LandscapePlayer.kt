@@ -361,11 +361,33 @@ internal fun LandscapePlayerLayout(
                         .weight(1f)
                         .fillMaxHeight()
                         // Only watches: every touch still reaches its target.
-                        .pointerInput(Unit) {
+                        // Scroll menyembunyikan baris ikon; tap memunculkannya lagi.
+                        .pointerInput(pane) {
                             awaitPointerEventScope {
+                                var startX = 0f
+                                var startY = 0f
+                                var scrolled = false
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (event.type == PointerEventType.Release) touches++
+                                    val change = event.changes.firstOrNull() ?: continue
+                                    when (event.type) {
+                                        PointerEventType.Press -> {
+                                            startX = change.position.x
+                                            startY = change.position.y
+                                            scrolled = false
+                                        }
+                                        PointerEventType.Move -> {
+                                            val dx = kotlin.math.abs(change.position.x - startX)
+                                            val dy = kotlin.math.abs(change.position.y - startY)
+                                            if (!scrolled && pane != PlayerPane.Main &&
+                                                dy > viewConfiguration.touchSlop && dy > dx
+                                            ) {
+                                                scrolled = true
+                                                actionsShown = false
+                                            }
+                                        }
+                                        PointerEventType.Release -> if (!scrolled) touches++
+                                    }
                                 }
                             }
                         },
@@ -971,22 +993,27 @@ internal fun LandscapeLyricsMenuButton(
     hazeState: HazeState,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val compact = LocalLandscapeCompact.current
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(if (compact) 32.dp else 40.dp)
             .onGloballyPositioned { menu.anchor = it.boundsInWindow() }
             .lyricsGlassDisc(active = active || menu.open, interaction = interaction, hazeState = hazeState)
             .clickable(interactionSource = interaction, indication = null) { menu.open = !menu.open },
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.7.dp)
+            CircularProgressIndicator(
+                Modifier.size(if (compact) 16.dp else 18.dp),
+                color = Color.White,
+                strokeWidth = 1.7.dp,
+            )
         } else {
             Icon(
                 imageVector = ZenithIcons.Translate,
                 contentDescription = stringResource(Res.string.translate_lyrics),
                 tint = Color.White,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(if (compact) 18.dp else 22.dp),
             )
         }
     }
