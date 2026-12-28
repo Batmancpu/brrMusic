@@ -885,6 +885,9 @@ function askConfirm(opts) {
     $("dlgTitle").textContent = opts.title;
     $("dlgText").textContent = opts.text;
     $("dlgOk").textContent = opts.ok;
+    const icon = dlg.querySelector(".dlgIcon svg");
+    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;
+    icon.innerHTML = opts.icon || dlg.dataset.icon;
     dlg.hidden = false;
     requestAnimationFrame(() => dlg.classList.add("show"));
     const onKey = (e) => { if (e.key === "Escape") done(false); };
@@ -1192,7 +1195,14 @@ $("editSave").onclick = () => {
   closeEdit();
 };
 
-$("logout").onclick = () => {
+$("logout").onclick = async () => {
+  const sure = await askConfirm({
+    title: "Sign out?",
+    text: "You will need to sign in with Telegram again to upload and like canvases.",
+    ok: "Sign out",
+    icon: '<path d="M9 4H5v16h4"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/>'
+  });
+  if (!sure) return;
   localStorage.removeItem("zc_session");
   renderAuth();
 };
