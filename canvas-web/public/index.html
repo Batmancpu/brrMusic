@@ -1434,9 +1434,9 @@ $("tabUpload").onclick = () => {
   show("upload");
 };
 $("upClose").onclick = () => show(isAdmin ? "browse" : "mine");
-// Judul memudar bertahap selama 90px pertama scroll, muncul lagi saat kembali ke atas.
+// Judul memudar selama 32px pertama scroll, muncul lagi saat kembali ke atas.
 $("upload").addEventListener("scroll", () => {
-  $("upTitle").style.opacity = String(Math.max(0, 1 - $("upload").scrollTop / 90));
+  $("upTitle").style.opacity = String(Math.max(0, 1 - $("upload").scrollTop / 32));
 }, { passive: true });
 
 function closeRules() {
