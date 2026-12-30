@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Plan three-commit upstream first-parent batches, counting all newly reachable commits.
-A merge commit and its side history are indivisible. Never split or skip a dependency."""
+"""Plan one upstream first-parent commit per validation batch.
+A merge commit and its side history are indivisible; never split or skip dependencies."""
 import subprocess
 import sys
+
+BATCH_COMMIT_LIMIT = 1
 
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
@@ -26,7 +28,7 @@ def plan(synced, tip, published, mode):
         return result
     for target in chain:
         added = count(current, target)
-        if added >= 3 or (pending < 50 <= pending + added):
+        if added >= BATCH_COMMIT_LIMIT or (pending < 50 <= pending + added):
             result.append((target, added))
             current = target
             pending = count(published, current)
