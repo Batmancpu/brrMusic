@@ -10,6 +10,7 @@ on:
       - '.github/workflows/brrmusic-main-release.yml'
       - 'fc/sync-request.txt'
       - 'fc/test_upstream*.py'
+      - 'fc/continue-upstream-sync.sh'
   workflow_dispatch:
     inputs:
       mode:
@@ -316,6 +317,37 @@ jobs:
           else
             bash fc/promote-sync.sh
           fi
+  continue-upstream:
+    needs: [check, build, publish, recover]
+    if: >-
+      ${{
+        always() &&
+        needs.check.result == 'success' &&
+        needs.check.outputs.mode == 'auto' &&
+        (
+          needs.recover.result == 'success' ||
+          (
+            needs.build.result == 'success' &&
+            needs.build.outputs.changed == 'true' &&
+            needs.build.outputs.blocked != 'true' &&
+            needs.publish.result == 'success'
+          )
+        )
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Dispatch the next automatic batch when upstream remains
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash fc/continue-upstream-sync.sh
   preserve-prefix:
     needs: [check, build, sign]
     if: ${{ !cancelled() && needs.build.outputs.prefix == 'true' && (needs.build.result == 'failure' || needs.sign.result == 'failure') }}
@@ -371,8 +403,8 @@ jobs:
           echo "::error::Upstream integration blocked; earlier validated batches retained when possible."
           exit 1
   notify:
-    needs: [check, build, sign, publish, recover, preserve-prefix, report-blocked]
-    if: ${{ always() && (needs.check.result == 'failure' || needs.build.result == 'failure' || needs.publish.result == 'failure' || needs.sign.result == 'failure' || needs.recover.result == 'failure' || needs.recover.result == 'success' || needs.report-blocked.result == 'failure' || needs.preserve-prefix.result == 'failure' || needs.publish.result == 'success') }}
+    needs: [check, build, sign, publish, recover, preserve-prefix, report-blocked, continue-upstream]
+    if: ${{ always() && (needs.check.result == 'failure' || needs.build.result == 'failure' || needs.publish.result == 'failure' || needs.sign.result == 'failure' || needs.recover.result == 'failure' || needs.recover.result == 'success' || needs.report-blocked.result == 'failure' || needs.preserve-prefix.result == 'failure' || needs.continue-upstream.result == 'failure' || needs.publish.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Send Telegram status without blocking release
@@ -390,7 +422,8 @@ jobs:
         run: |
           set -eu
           if [[ -z "$TG_BOT_TOKEN" || -z "$TG_CHAT_ID" ]]; then exit 0; fi
-          msg="brrMusic main update: build=$BUILD publish=$PUBLISH sign=$SIGN recovery=$RECOVER blocked=$BLOCKED version=$VERSION https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          CONTINUE="${{ needs.continue-upstream.result }}"
+          msg="brrMusic main update: build=$BUILD publish=$PUBLISH sign=$SIGN recovery=$RECOVER continue=$CONTINUE blocked=$BLOCKED version=$VERSION https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           args=(--data-urlencode "chat_id=$TG_CHAT_ID" --data-urlencode "text=$msg")
           if [[ -n "$TG_TOPIC_ID" ]]; then args+=(--data-urlencode "message_thread_id=$TG_TOPIC_ID"); fi
           curl --silent --show-error --fail --max-time 30 -X POST "https://api.telegram.org/bot$TG_BOT_TOKEN/sendMessage" "${args[@]}" >/dev/null
