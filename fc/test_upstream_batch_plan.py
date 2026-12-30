@@ -123,9 +123,11 @@ class Batches(unittest.TestCase):
             plan(old, self.git("rev-parse", "HEAD"), self.base, "auto")
 
     def test_runner_never_groups_a_failed_commit_with_its_successor(self):
-        runner = (Path(__file__).resolve().parent / "run-upstream-batches.sh").read_text()
+        runner_path = Path(__file__).resolve().parent / "run-upstream-batches.sh"
+        runner = runner_path.read_text()
         self.assertNotIn("cumulative repair", runner)
         self.assertNotIn("i=$((i+1))", runner)
+        subprocess.run(["bash", "-n", str(runner_path)], check=True)
 
     def test_merge_commit_and_side_history_remain_indivisible(self):
         self.git("checkout", "-b", "side")
