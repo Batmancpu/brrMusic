@@ -285,6 +285,7 @@ fun SettingsScreen(
     val liquidGlassSupported = isGlassSupported()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val liquidFlow by AppSettings.liquidFlow.collectAsStateWithLifecycle()
+    val glowWave by AppSettings.glowWave.collectAsStateWithLifecycle()
     val lyricsSparkle by AppSettings.lyricsSparkle.collectAsStateWithLifecycle()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
@@ -2046,6 +2047,21 @@ fun SettingsScreen(
                         onClick = { AppSettings.setLyricsBlur(!lyricsBlur) },
                     )
                 }
+                val glowWaveTitle = stringResource(R.string.glow_wave)
+                row(glowWaveTitle, "lyrics", "glow", "wave", "morphe", "effect") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = glowWaveTitle,
+                        subtitle = stringResource(R.string.glow_wave_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = glowWave,
+                                onCheckedChange = AppSettings::setGlowWave,
+                            )
+                        },
+                        onClick = { AppSettings.setGlowWave(!glowWave) },
+                    )
+                }
                 val liquidFlowTitle = stringResource(R.string.liquid_flow)
                 row(liquidFlowTitle, "lyrics", "liquidflow", "effect") {
                     SettingsRow(
@@ -2389,7 +2405,7 @@ fun SettingsScreen(
                         color = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White,
                         textDecoration = TextDecoration.Underline,
                         modifier = Modifier.clickable {
-                            context.openLink("https://discord.gg/H8kVA2jQg")
+                            context.openLink("https://discord.gg/PMK9tSSsC6")
                         },
                     )
                 }

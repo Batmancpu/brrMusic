@@ -1498,4 +1498,8 @@
 
     <string name="glass_popup_shade">Popup darkness</string>
 
+    <string name="glow_wave">Glow Wave</string>
+
+    <string name="glow_wave_subtitle">Held words swell and glow, adapted from Morphe. Overrides LiquidFlow</string>
+
 </resources>
