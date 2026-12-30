@@ -1,5 +1,5 @@
 const { guard } = require("./_guard");
-const { getMaintenance, readSession, isAdminUid } = require("./_maintenance");
+const { getMaintenance, readSession, isAdminUid, isBucketClosed } = require("./_maintenance");
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -15,5 +15,5 @@ module.exports = async (req, res) => {
   const state = await getMaintenance(false);
   const session = readSession(req);
   const admin = !!(session && (await isAdminUid(session.uid)));
-  res.status(200).json({ maintenance: !!state.on, message: state.message || "", admin });
+  res.status(200).json({ maintenance: !!state.on, message: state.message || "", admin, closed: await isBucketClosed() });
 };
