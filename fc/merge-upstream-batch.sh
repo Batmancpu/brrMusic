@@ -134,10 +134,10 @@ if new_solid not in s:
     assert s.count(old_solid) == 1, "Expected one solid Uicons stylesheet"
     s = s.replace(old_solid, new_solid, 1)
 # Repair the literal backslash-n accidentally persisted by the earlier resolver.
-s = s.replace("</title>\\\\n<link", "</title>\\n<link", 1)
+s = s.replace("</title>" + chr(92) + "n<link", "</title>" + chr(10) + "<link", 1)
 assert new_regular in s and new_solid in s
 assert "font-src 'self' https://cdn-uicons.flaticon.com" in s
-assert "</title>\\\\n<link" not in s
+assert "</title>" + chr(92) + "n<link" not in s
 p.write_text(s)
 PY
             ;;
