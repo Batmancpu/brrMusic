@@ -32,8 +32,7 @@ git commit -m validated
             (self.p/"source").write_text(str(i))
             self.git("add","source")
             self.git("commit","-m",str(i))
-            if (i+1)%5==0:
-                self.targets.append(self.git("rev-parse","HEAD"))
+            self.targets.append(self.git("rev-parse","HEAD"))
         self.git("checkout","main")
         (self.p/"plan").write_text("".join(f"{t}\t5\n" for t in self.targets))
     def tearDown(self):
@@ -48,15 +47,15 @@ git commit -m validated
         result=self.run_driver(self.targets[1],41)
         self.assertEqual(result,{"synced":self.targets[0],"batches":1,"blocked":True})
         self.assertEqual(self.git("merge-base","HEAD","upstream"),self.targets[0])
-    def test_bounded_lookahead_includes_failed_batch(self):
+    def test_build_failure_blocks_without_cumulative_lookahead(self):
         result=self.run_driver(self.targets[1],42)
-        self.assertEqual(result,{"synced":self.targets[2],"batches":2,"blocked":False})
-        self.assertEqual(self.git("merge-base","HEAD","upstream"),self.targets[2])
+        self.assertEqual(result,{"synced":self.targets[0],"batches":1,"blocked":True})
+        self.assertEqual(self.git("merge-base","HEAD","upstream"),self.targets[0])
     def test_first_conflict_no_promotion(self):
         result=self.run_driver(self.targets[0],41)
         self.assertEqual(result,{"synced":self.base,"batches":0,"blocked":True})
         self.assertEqual(self.git("rev-parse","HEAD"),self.base)
-    def test_all_batches(self):
-        self.assertEqual(self.run_driver(),{"synced":self.targets[2],"batches":3,"blocked":False})
+    def test_all_commits_are_validated_individually(self):
+        self.assertEqual(self.run_driver(),{"synced":self.targets[-1],"batches":15,"blocked":False})
 if __name__=="__main__":
     unittest.main()
