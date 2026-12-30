@@ -202,12 +202,12 @@ font_link = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsour
 if font_link not in s:
     anchor = '<link rel="stylesheet" href="https://cdn-uicons.flaticon.com/uicons-solid-rounded/css/uicons-solid-rounded.css">'
     assert s.count(anchor) == 1, "Expected one brrMusic solid Uicons stylesheet"
-    s = s.replace(anchor, anchor + "\\n" + font_link, 1)
+    s = s.replace(anchor, anchor + "\n" + font_link, 1)
 font_rule = '.upTitle, .prof h2, .loginCard h2 { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; letter-spacing: -0.2px; }'
 if font_rule not in s:
     anchor = '.upTitle, .prof h2, .loginCard h2 { font-weight: 500; }'
     assert s.count(anchor) == 1, "Expected one Canvas heading weight rule"
-    s = s.replace(anchor, anchor + "\\n  " + font_rule, 1)
+    s = s.replace(anchor, anchor + "\n  " + font_rule, 1)
 assert "font-src 'self' https://cdn-uicons.flaticon.com https://cdn.jsdelivr.net;" in s
 assert font_link in s and font_rule in s
 assert '<title>brrMusic | Canvas</title>' in s
