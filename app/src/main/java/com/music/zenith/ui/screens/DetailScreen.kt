@@ -1351,6 +1351,14 @@ private fun ReleaseHeader(
     // Liked Music dan Most Played tidak memakai sleeve berbingkai: seninya full-bleed.
     val albumHero = page.isAlbumHero()
     val mixHero = page.isMixHero()
+    // A video the listener uploaded replaces the provider's clip on the album header,
+    // and follows the same animated canvas on/off setting.
+    val canvasOn by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val heroVideo = AlbumCustomizer.effective(LocalContext.current, page.browseId)
+        ?.takeIf {
+            canvasOn && albumHero && page.type == BrowseType.ALBUM &&
+                !page.browseId.startsWith("local:") && it.video != null
+        }
     val fullBleed = page.isLikedMusic() || page.covers.isNotEmpty() || page.isFolderCover() || albumHero || mixHero
     // Every row on a release carries the same credit — see [pageCredit] — so
     // the first one speaks for the whole page, the same source the rows'
@@ -1389,7 +1397,10 @@ private fun ReleaseHeader(
                 // palette.background di dalam AlbumHero; diganti wash di sini
                 // supaya ketiganya sama dengan warna halaman di atas.
                 palette = palette.copy(background = palette.wash),
-                canvas = canvas,
+                canvas = heroVideo?.video?.let { v -> CanvasArtwork(url = "file://$v") } ?: canvas,
+                canvasScale = heroVideo?.videoScale ?: 1f,
+                canvasX = heroVideo?.videoX ?: 0f,
+                canvasY = heroVideo?.videoY ?: 0f,
                 height = heroHeight * ALBUM_HERO_HEIGHT_SCALE,
                 scrolled = scrolled,
                 modifier = Modifier.zoomOnPull(pull),
@@ -4262,6 +4273,10 @@ private fun AlbumHero(
     modifier: Modifier = Modifier,
     /** Seberapa jauh header sudah ter-scroll ke atas, px; cover/klip blur karenanya (Rockly Flow). */
     scrolled: () -> Float = { 0f },
+    /** Penempatan klip unggahan pengguna (tab Canvas): zoom, serta geser X dan Y dalam dp. */
+    canvasScale: Float = 1f,
+    canvasX: Float = 0f,
+    canvasY: Float = 0f,
 ) {
     val coverUrl = page.thumbnailUrl
     var artFailed by remember(coverUrl) { mutableStateOf(false) }
@@ -4359,7 +4374,10 @@ private fun AlbumHero(
                     .matchParentSize()
                     .graphicsLayer {
                         alpha = clipAlpha
-                        translationY = parallaxY()
+                        scaleX = canvasScale
+                        scaleY = canvasScale
+                        translationX = canvasX.dp.toPx()
+                        translationY = parallaxY() + canvasY.dp.toPx()
                     }
                     // Klip ikut blur seiring halaman di-scroll.
                     .rocklyScrollBlur(scrolled),
