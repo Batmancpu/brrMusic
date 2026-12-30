@@ -3,7 +3,7 @@
 ### New
 - **Radio:** A new Apple Music-style Radio tab with live stations, episode shelves, detail pages, and dedicated player controls.
 - **Lyrics:** New Lumina and Lumina Flow word-by-word effects, grouped in their own settings folder.
-- **Landscape player:** A new lyrics header, auto-hiding actions, and a merged menu.
+- **Landscape player:** A new lyrics header, auto-hiding actions, and a merged menu. Landscape mode is not fully optimized yet. I've been busy, so thanks for your understanding.
 - **Album customization:** A layered 3D parallax cover editor with particle effects, Canvas video support, and design export/import. Playlists can now be customized too.
 - **Artist info:** A redesigned popup with photo, stats, and genres, opened from the artist page or by tapping the song title.
 - **Playback options:** Keep video mode across songs, keep the screen on, and auto-play when Bluetooth connects.
