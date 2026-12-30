@@ -84,13 +84,13 @@ if old_signout in s:
 assert 'icon: "fi-rr-sign-out-alt"' in s, "Expected Uicons sign-out icon"
 base_css = "span.fi.fi { display: inline-flex; align-items: center; justify-content: center; font-size: inherit; color: inherit; line-height: 1; }"
 if base_css not in s:
-    css_anchor = "  .lazyEnd { grid-column: 1 / -1; height: 1px; }\\n"
+    css_anchor = "  .lazyEnd { grid-column: 1 / -1; height: 1px; }" + chr(10)
     if css_anchor in s:
-        s = s.replace(css_anchor, css_anchor + "  " + base_css + "\\n", 1)
+        s = s.replace(css_anchor, css_anchor + "  " + base_css + chr(10), 1)
 if ".dlgIcon span.fi.fi { font-size: 24px; }" not in s:
-    css_anchor = "  .lazyEnd { grid-column: 1 / -1; height: 1px; }\\n"
+    css_anchor = "  .lazyEnd { grid-column: 1 / -1; height: 1px; }" + chr(10)
     if css_anchor in s:
-        s = s.replace(css_anchor, css_anchor + "  .dlgIcon span.fi.fi { font-size: 24px; }\\n", 1)
+        s = s.replace(css_anchor, css_anchor + "  .dlgIcon span.fi.fi { font-size: 24px; }" + chr(10), 1)
 assert "font-src 'self' https://cdn.jsdelivr.net" in s
 assert 'flaticon-uicons@3.3.1/css/regular/rounded.css' in s
 assert 'flaticon-uicons@3.3.1/css/solid/rounded.css' in s
