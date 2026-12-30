@@ -1441,6 +1441,7 @@ fun SettingsScreen(
                     icon = SfIcons.Radio,
                     title = radioTabTitle,
                     subtitle = stringResource(R.string.show_radio_tab_subtitle),
+                    badge = stringResource(R.string.experimental),
                     trailing = {
                         IosSwitch(
                             checked = radioTab,
