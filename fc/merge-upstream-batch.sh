@@ -107,6 +107,40 @@ PY
             # HTML/CSS/JS lines. This is intentionally limited to this SHA.
             git merge-file --ours -p "$RUNNER_TEMP/canvas-index-ours" "$RUNNER_TEMP/canvas-index-base" "$RUNNER_TEMP/canvas-index-theirs" > "$path"
             ;;
+          d5c9aabf23cf7b68705e6a5e17fcc4c32157f24f)
+            # Upstream moves the Uicons assets from jsDelivr to Flaticon's
+            # official CDN. Keep fork-owned Canvas UI, but port the exact
+            # upstream CSP and stylesheet-host change for this commit only.
+            cp "$RUNNER_TEMP/canvas-index-ours" "$path"
+            python3 - "$path" <<'PY'
+from pathlib import Path
+import re
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+old_csp = "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net;"
+new_csp = "style-src 'self' 'unsafe-inline' https://cdn-uicons.flaticon.com; font-src 'self' https://cdn-uicons.flaticon.com;"
+if new_csp not in s:
+    assert s.count(old_csp) == 1, "Expected one fork Uicons CSP policy"
+    s = s.replace(old_csp, new_csp, 1)
+old_regular = "https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/regular/rounded.css"
+old_solid = "https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/solid/rounded.css"
+new_regular = "https://cdn-uicons.flaticon.com/uicons-regular-rounded/css/uicons-regular-rounded.css"
+new_solid = "https://cdn-uicons.flaticon.com/uicons-solid-rounded/css/uicons-solid-rounded.css"
+if new_regular not in s:
+    assert s.count(old_regular) == 1, "Expected one regular Uicons stylesheet"
+    s = s.replace(old_regular, new_regular, 1)
+if new_solid not in s:
+    assert s.count(old_solid) == 1, "Expected one solid Uicons stylesheet"
+    s = s.replace(old_solid, new_solid, 1)
+# Repair the literal backslash-n accidentally persisted by the earlier resolver.
+s = s.replace("</title>\\\\n<link", "</title>\\n<link", 1)
+assert new_regular in s and new_solid in s
+assert "font-src 'self' https://cdn-uicons.flaticon.com" in s
+assert "</title>\\\\n<link" not in s
+p.write_text(s)
+PY
+            ;;
           5d4f3f13a038b163aabb4bbe97a1623a3dcb0c9e)
             # This next upstream commit adds an icon-aware confirm dialog and
             # confirmed sign-out. Port its two exact hunks onto the merged
