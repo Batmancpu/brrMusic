@@ -60,9 +60,12 @@ links = (
     '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/solid/rounded.css">\n'
 )
 if 'flaticon-uicons@3.3.1/css/regular/rounded.css' not in s:
-    anchor = '<title>Zenith Canvas</title>\n'
-    assert s.count(anchor) == 1, "Expected one Canvas title insertion point"
-    s = s.replace(anchor, anchor + links, 1)
+    title_start = s.find("<title>")
+    assert title_start >= 0 and s.find("<title>", title_start + 1) < 0, "Expected one HTML title element"
+    title_end = s.find("</title>\\n", title_start)
+    assert title_end >= 0, "Expected the HTML title to end with a newline"
+    insert_at = title_end + len("</title>\\n")
+    s = s[:insert_at] + links + s[insert_at:]
 # Keep the modal markup and behavior consistent with the Uicons version.
 import re
 s, dialog_count = re.subn(
