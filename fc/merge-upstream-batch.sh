@@ -39,6 +39,36 @@ git merge --no-commit --no-ff "$target" || {
         git show ":1:$path" > "$RUNNER_TEMP/canvas-index-base"
         git show ":3:$path" > "$RUNNER_TEMP/canvas-index-theirs"
         case "$target" in
+          cfa2514c2730299d6118bcff7da0b81843c0abb9)
+            # Upstream replaces the Canvas page's inline SVG icon set with
+            # Flaticon Uicons. Preserve fork-overlapping hunks but carry the
+            # required CDN policy and stylesheet imports so merged icon markup
+            # can load. Guard this port to the reviewed upstream commit.
+            git merge-file --ours -p "$RUNNER_TEMP/canvas-index-ours" "$RUNNER_TEMP/canvas-index-base" "$RUNNER_TEMP/canvas-index-theirs" > "$path"
+            python3 - "$path" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+old = "style-src 'self' 'unsafe-inline'; img-src"
+new = "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src"
+if new not in s:
+    assert s.count(old) == 1, "Expected one Canvas CSP style-src entry"
+    s = s.replace(old, new, 1)
+links = (
+    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/regular/rounded.css">\\n'
+    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/solid/rounded.css">\\n'
+)
+if 'flaticon-uicons@3.3.1/css/regular/rounded.css' not in s:
+    anchor = '<title>Zenith Canvas</title>\\n'
+    assert s.count(anchor) == 1, "Expected one Canvas title insertion point"
+    s = s.replace(anchor, anchor + links, 1)
+assert "font-src 'self' https://cdn.jsdelivr.net" in s
+assert 'flaticon-uicons@3.3.1/css/regular/rounded.css' in s
+assert 'flaticon-uicons@3.3.1/css/solid/rounded.css' in s
+p.write_text(s)
+PY
+            ;;
           c5e9449453285e212f53e0091fbc4ea053850873)
             # Port the commit's theme, profile editor and lazy-list changes
             # while retaining fork-local hunks where upstream changed the same
