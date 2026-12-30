@@ -55,11 +55,11 @@ from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 s = p.read_text()
-anchor = '    $("dlgOk").textContent = opts.ok;\\n'
+anchor = '    $("dlgOk").textContent = opts.ok;\n'
 addition = (
-    '    const icon = dlg.querySelector(".dlgIcon svg");\\n'
-    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\\n'
-    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\\n'
+    '    const icon = dlg.querySelector(".dlgIcon svg");\n'
+    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\n'
+    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\n'
 )
 if addition not in s:
     assert s.count(anchor) == 1, "Expected one fork askConfirm insertion point"
