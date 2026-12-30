@@ -10,6 +10,11 @@ on:
       - '.github/workflows/brrmusic-main-release.yml'
       - 'fc/sync-request.txt'
       - 'fc/test_upstream*.py'
+      - 'fc/upstream_batch_plan.py'
+      - 'fc/run-upstream-batches.sh'
+      - 'fc/merge-upstream-batch.sh'
+      - 'fc/validate-upstream-batch.sh'
+      - 'fc/sync-incremental.sh'
       - 'fc/continue-upstream-sync.sh'
   workflow_dispatch:
     inputs:
