@@ -63,6 +63,34 @@ if 'flaticon-uicons@3.3.1/css/regular/rounded.css' not in s:
     anchor = '<title>Zenith Canvas</title>\n'
     assert s.count(anchor) == 1, "Expected one Canvas title insertion point"
     s = s.replace(anchor, anchor + links, 1)
+# Keep the modal markup and behavior consistent with the Uicons version.
+import re
+s, dialog_count = re.subn(
+    r'<div class="dlgIcon">.*?</div>',
+    '<div class="dlgIcon"><span class="fi fi-rr-trash"></span></div>',
+    s, count=1, flags=re.S
+)
+assert dialog_count == 1, "Expected one Canvas confirmation icon container"
+old_icon_code = """const icon = dlg.querySelector(".dlgIcon svg");
+    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;
+    icon.innerHTML = opts.icon || dlg.dataset.icon;"""
+new_icon_code = """dlg.querySelector(".dlgIcon span").className = "fi " + (opts.icon || "fi-rr-trash");"""
+if old_icon_code in s:
+    s = s.replace(old_icon_code, new_icon_code, 1)
+assert new_icon_code in s, "Expected Uicons confirmation icon handler"
+old_signout = """icon: '<path d="M9 4H5v16h4"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/>'"""
+if old_signout in s:
+    s = s.replace(old_signout, 'icon: "fi-rr-sign-out-alt"', 1)
+assert 'icon: "fi-rr-sign-out-alt"' in s, "Expected Uicons sign-out icon"
+base_css = "span.fi.fi { display: inline-flex; align-items: center; justify-content: center; font-size: inherit; color: inherit; line-height: 1; }"
+if base_css not in s:
+    css_anchor = "  .lazyEnd { grid-column: 1 / -1; height: 1px; }\\n"
+    if css_anchor in s:
+        s = s.replace(css_anchor, css_anchor + "  " + base_css + "\\n", 1)
+if ".dlgIcon span.fi.fi { font-size: 24px; }" not in s:
+    css_anchor = "  .lazyEnd { grid-column: 1 / -1; height: 1px; }\\n"
+    if css_anchor in s:
+        s = s.replace(css_anchor, css_anchor + "  .dlgIcon span.fi.fi { font-size: 24px; }\\n", 1)
 assert "font-src 'self' https://cdn.jsdelivr.net" in s
 assert 'flaticon-uicons@3.3.1/css/regular/rounded.css' in s
 assert 'flaticon-uicons@3.3.1/css/solid/rounded.css' in s
