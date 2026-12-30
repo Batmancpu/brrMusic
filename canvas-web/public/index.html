@@ -492,6 +492,19 @@
   .quota .qStreak { margin: 0 0 10px; border-color: var(--line); background: var(--card2); }
   .quota .qFlame { color: var(--warn); background: none; font-size: 18px; }
   .quota .qDots i.on { background: var(--warn); }
+  .quota { padding: 0 14px; }
+  .quota .qHead { padding: 9px 0 7px; font-size: 12px; }
+  .quota .qGrid { display: grid; grid-template-columns: 1fr 1fr; }
+  .quota .qGrid .qRow { min-width: 0; padding: 8px 0 10px; }
+  .quota .qGrid .qRow + .qRow { padding-left: 12px; border-top: 0; border-left: 1px solid var(--line); }
+  .quota .qGrid .qRow:first-child { padding-right: 12px; }
+  .quota .qGrid .qTop { flex-direction: column; align-items: flex-start; gap: 3px; font-size: 12.5px; }
+  .quota .qGrid .qName { gap: 7px; white-space: nowrap; }
+  .quota .qGrid .qName span.fi.fi { font-size: 13px; }
+  .quota .qGrid .qTop b { font-size: 12px; }
+  .quota .qGrid .qBar { margin-top: 6px; }
+  .quota .qBonus { margin: 0; padding: 6px 0 8px; border-top: 1px solid var(--line); border-radius: 0; background: none; font-size: 11.5px; }
+  .quota .qStreak { margin: 0 0 8px; padding: 8px 10px; }
   .profTabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 6; display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-bottom: 1px solid var(--line); }
   .profTabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 48px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; color: var(--muted); background: transparent; }
   .profTabs button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -4147,11 +4160,16 @@ function streakHtml(s) {
 function renderQuota(box, d) {
   if (!d || !(d.unlimited || (d.canvas && d.art))) { box.hidden = true; return; }
   const u = !!d.unlimited;
-  let html = '<div class="qHead">Daily upload limit</div>' +
+  let html = '<div class="qHead">Daily upload limit</div><div class="qGrid">' +
     quotaRow("Canvas", u ? 0 : Math.min(Number(d.canvas.used) || 0, Number(d.canvas.limit) || 0), u ? 1 : (Number(d.canvas.limit) || 0) + (Number(d.canvas.bonus) || 0), u) +
-    quotaRow("Logo / Signature", u ? 0 : Math.min(Number(d.art.used) || 0, Number(d.art.limit) || 0), u ? 1 : (Number(d.art.limit) || 0) + (Number(d.art.bonus) || 0), u);
-  if (!u && (Number(d.art.bonus) > 0 || Number(d.canvas.bonus) > 0)) {
-    html += '<div class="qBonus">Includes ' + (Number(d.canvas.bonus) || 0) + " bonus canvas and " + (Number(d.art.bonus) || 0) + " bonus logo uploads. Bonus uploads never expire until used.</div>";
+    quotaRow("Logo / Signature", u ? 0 : Math.min(Number(d.art.used) || 0, Number(d.art.limit) || 0), u ? 1 : (Number(d.art.limit) || 0) + (Number(d.art.bonus) || 0), u) +
+    "</div>";
+  if (!u) {
+    const extra = [[Number(d.canvas.bonus), "canvas"], [Number(d.art.bonus), "logo"]]
+      .filter(([n]) => n > 0)
+      .map(([n, name]) => n + " bonus " + name)
+      .join(" and ");
+    if (extra) html += '<div class="qBonus">Includes ' + extra + ". Bonus never expires.</div>";
   }
   if (d.streak && Number(d.streak.current) > 0) html += streakHtml(d.streak);
   box.innerHTML = html;
