@@ -703,20 +703,8 @@
 </div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getFirestore, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCO8txNS4UPwjrRKplPenuL-RA557gGhco",
-  authDomain: "zenith-canvas-17133.firebaseapp.com",
-  projectId: "zenith-canvas-17133",
-  storageBucket: "zenith-canvas-17133.firebasestorage.app",
-  messagingSenderId: "992141009224",
-  appId: "1:992141009224:web:6f27b1b2e2dd9cdeb5937d"
-};
 const RULES = { minSide: 720, maxSide: 1280, minSec: 3, maxSec: 8, maxBytes: 3 * 1024 * 1024 };
 
-const db = getFirestore(initializeApp(FIREBASE_CONFIG));
 const $ = (id) => document.getElementById(id);
 
 function askConfirm(opts) {
@@ -3337,8 +3325,8 @@ async function loadFeed() {
   }
   $("findStatus").textContent = "Loading...";
   try {
-    const snap = await getDocs(query(collection(db, "canvases"), where("status", "==", "approved"), limit(50)));
-    feedItems = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+    const feed = await api("mine", { action: "browse" });
+    feedItems = (feed.items || []).filter((item) => item.data);
     if (DEV && feedItems.length < 4) feedItems = feedItems.concat(DEV_FEED);
     feedItems.sort((a, b) => (b.data.likes || 0) - (a.data.likes || 0));
     feedLoaded = true;
@@ -3686,6 +3674,8 @@ else {
   var defaultMsg = msg.textContent;
   var shown = false;
   var loginRun = 0;
+  var seenAdmin = null;
+  var lastCheck = 0;
 
   function token() {
     try {
@@ -3711,6 +3701,7 @@ else {
   }
 
   async function check() {
+    lastCheck = Date.now();
     try {
       var headers = {};
       var t = token();
@@ -3719,6 +3710,15 @@ else {
       if (res.ok) {
         var data = await res.json();
         apply(data);
+        var admin = !!data.admin;
+        if (admin) {
+          try { localStorage.setItem("zc_fast", "1"); } catch (e) {}
+        }
+        if (seenAdmin !== null && seenAdmin !== admin) {
+          try { localStorage.setItem("zc_admin_hint", admin ? "1" : "0"); } catch (e) {}
+          location.reload();
+        }
+        seenAdmin = admin;
         return data;
       }
     } catch (e) {}
@@ -3775,7 +3775,12 @@ else {
   };
 
   check();
-  setInterval(check, 15000);
+  setInterval(function () {
+    if (document.hidden) return;
+    var fast = false;
+    try { fast = localStorage.getItem("zc_fast") === "1"; } catch (e) {}
+    if (fast || Date.now() - lastCheck >= 60000) check();
+  }, 5000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
 })();
 </script>

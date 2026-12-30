@@ -4,6 +4,7 @@ const PROJECT_ID = "zenith-canvas-17133";
 const FS = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 const DOC_URL = FS + "/config/maintenance";
 const CACHE_MS = 5000;
+const STATE_CACHE_MS = 3000;
 const TEST_URL = FS + "/config/testuser_";
 const testCache = new Map();
 const tokenCache = { value: "", exp: 0 };
@@ -64,7 +65,7 @@ async function getMaintenance(fresh) {
     if (res.status === 404) value = { on: false, message: "", by: "" };
     else if (res.ok) value = parse(await res.json());
     if (value) {
-      stateCache = { value, exp: now + CACHE_MS };
+      stateCache = { value, exp: now + STATE_CACHE_MS };
       return value;
     }
   } catch (error) {}
@@ -129,7 +130,7 @@ async function setMaintenance(on, message, by) {
   );
   if (!res.ok) throw new Error("firestore patch " + res.status);
   const value = { on: !!on, message: cleanMessage, by: cleanBy };
-  stateCache = { value, exp: Date.now() + CACHE_MS };
+  stateCache = { value, exp: Date.now() + STATE_CACHE_MS };
   if (previous.on !== value.on || (value.on && previous.message !== value.message)) {
     await notifyDiscord(value);
   }
@@ -220,10 +221,11 @@ async function isRealAdminUid(uid) {
         encodeURIComponent(process.env.TELEGRAM_CHAT_ID) + "&user_id=" + encodeURIComponent(key);
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
       const json = await res.json();
+      if (!json.ok && (json.error_code === 429 || json.error_code >= 500)) throw new Error("telegram busy");
       value = !!(json.ok && (json.result.status === "creator" || json.result.status === "administrator"));
     }
   } catch (error) {
-    return false;
+    return hit ? hit.value : false;
   }
   adminCache.set(key, { value, exp: now + 60000 });
   if (adminCache.size > 500) {
