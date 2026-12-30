@@ -130,8 +130,13 @@ jobs:
             if [[ "$after" == "$head" && "$before" =~ ^[0-9a-f]{40}$ && "$before" != 0000000000000000000000000000000000000000 ]]; then
               old="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/sync-request.txt?ref=$before" --jq .content | base64 --decode)"
               new="$(read_api "repos/$GITHUB_REPOSITORY/contents/fc/sync-request.txt?ref=$after" --jq .content | base64 --decode)"
-              if [[ "$new" != "$old" ]] && grep -qx 'mode=corrective' <<< "$new"; then MODE=corrective; fi
-              if [[ "$new" != "$old" ]] && grep -qx "mode=release" <<< "$new"; then MODE=release; fi
+              if [[ "$new" != "$old" ]]; then
+                requested_mode="$(sed -n 's/^mode=//p' <<< "$new")"
+                case "$requested_mode" in
+                  auto|sync|release|validate|corrective) MODE="$requested_mode" ;;
+                  *) echo "::error::Unsupported sync-request mode: $requested_mode"; exit 1 ;;
+                esac
+              fi
             fi
           fi
           printf 'run=%s\nmode=%s\n' "$run" "$MODE" >> "$GITHUB_OUTPUT"
