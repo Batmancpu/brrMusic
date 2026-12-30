@@ -39,7 +39,7 @@ function signSession(payload, secret) {
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  if (!guard(req, res, "auth", 30, 60 * 1000)) return;
+  if (!(await guard(req, res, "auth", 30, 60 * 1000))) return;
   if (req.method !== "POST") {
     res.status(405).json({ error: "method_not_allowed" });
     return;

@@ -143,7 +143,7 @@ function signed(id, sig) {
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  if (!guard(req, res, "review", 30, 60 * 1000)) return;
+  if (!(await guard(req, res, "review", 30, 60 * 1000))) return;
   if (req.method === "POST") {
     await botReview(req, res);
     return;

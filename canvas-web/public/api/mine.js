@@ -105,7 +105,7 @@ async function loadAll(token, coll) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "GET") {
-    if (!guard(req, res, "media", 300, 60 * 1000)) return;
+    if (!(await guard(req, res, "media", 300, 60 * 1000))) return;
     const uid = readAppToken(req);
     if (!uid || !(await isOwnerUid(uid))) {
       res.status(403).json({ error: "forbidden" });
@@ -122,7 +122,7 @@ module.exports = async (req, res) => {
     res.status(302).end();
     return;
   }
-  if (!guard(req, res, "mine", 30, 60 * 1000)) return;
+  if (!(await guard(req, res, "mine", 30, 60 * 1000))) return;
   if (await isMaintenance(req)) {
     res.status(503).json({ error: "maintenance" });
     return;
