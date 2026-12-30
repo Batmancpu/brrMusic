@@ -395,6 +395,7 @@ import com.music.zenith.ui.replay.ReplayShareSheet
 import com.music.zenith.ui.replay.ReplayStories
 import com.music.zenith.ui.replay.ReplayStoryPage
 import com.music.zenith.ui.replay.rememberReplayState
+import com.music.zenith.ui.theme.ArtistPageTheme
 import com.music.zenith.ui.theme.ZenithTheme
 import com.music.zenith.ui.theme.rememberArtworkPalette
 import com.music.zenith.data.canvas.AppleArtistArtRepository
@@ -1136,8 +1137,12 @@ private fun ZenithApp(
         if (reorderTarget?.browseId != detail?.browseId) reorderTarget = null
     }
 
+    // A forced-dark artist page needs light status bar glyphs.
+    val darkArtistPage = AppSettings.artistPageAlwaysDark.collectAsStateWithLifecycle().value &&
+        detail?.type == BrowseType.ARTIST
     SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
+        dark = !darkTheme && !darkArtistPage && !showNowPlaying && route != AppRoute.Replay &&
+            replayStory == null && !onboardingVisible,
     )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
@@ -3906,6 +3911,7 @@ private fun ZenithApp(
                             // This page's songs being rearranged, drawn in place of its list.
                             val reordering = reorderTarget?.takeIf { it.browseId == page.browseId }
                             LaunchedEffect(page.browseId) { viewModel.resolvePlaylistOwnership(page.browseId) }
+                            ArtistPageTheme(isArtist = page.type == BrowseType.ARTIST) {
                             DetailScreen(
                                 page = page,
                                 currentSong = player.song,
@@ -4063,6 +4069,7 @@ private fun ZenithApp(
                                     null
                                 },
                             )
+                            }
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                             TAB_HOME -> HomeScreen(
                                 state = visibleHomeState,
