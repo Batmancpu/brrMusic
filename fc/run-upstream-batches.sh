@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Retain validated prefix. Only a compile/test failure permits one cumulative
-# lookahead, which includes the failed commits and never skips a dependency.
+# Retain the validated prefix. Every planned upstream commit is merged and
+# validated independently; never fold a failing commit together with its successor.
 set -euo pipefail
 plan="$1"; result="$2"; synced="$3"
 batches=0; blocked=false
@@ -16,13 +16,7 @@ for ((i=0; i<${#lines[@]}; i++)); do
   if (( rc != 0 )); then
     git reset --hard "$before"
     git clean -fd -- app shared sharedUi canvas-web
-    if (( rc == 42 && i+1 < ${#lines[@]} )); then
-      i=$((i+1))
-      IFS=$'\t' read -r target _ <<< "${lines[i]}"
-      echo "::warning::Trying one cumulative repair through $target"
-      rc=0
-      bash fc/validate-upstream-batch.sh "$target" || rc=$?
-      if (( rc != 0 )); then git reset --hard "$before"; git clean -fd -- app shared sharedUi canvas-web; fi
+    if (( rc != 0 )); then git reset --hard "$before"; git clean -fd -- app shared sharedUi canvas-web; fi
     fi
   fi
   if (( rc != 0 )); then
