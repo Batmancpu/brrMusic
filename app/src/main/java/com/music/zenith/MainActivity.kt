@@ -4551,7 +4551,16 @@ private fun ZenithApp(
                 val chromePageColor = if (isDetailVisible) {
                     detail?.let { PageChromeTint.of(it.browseId) } ?: detailPalette.background
                 } else {
-                    MaterialTheme.colorScheme.background
+                    detail?.takeIf { isLocalDetail && route == null }?.let { PageChromeTint.of(it.browseId) }
+                        ?: MaterialTheme.colorScheme.background
+                }
+                // On a dark detail page the edges are a deeper tone of the same
+                // color, so they read as a shadow.
+                val chromeShaded = detail != null && route == null && chromePageColor.luminance() < 0.5f
+                val chromeFadeColor = if (chromeShaded) {
+                    androidx.compose.ui.graphics.lerp(chromePageColor, androidx.compose.ui.graphics.Color.Black, 0.35f)
+                } else {
+                    chromePageColor
                 }
                 // Aksen dari server untuk halaman artis yang punya logo (Apple Music
                 // atau komunitas); null di halaman lain, sehingga warna bawaan dipakai.
@@ -4644,7 +4653,7 @@ private fun ZenithApp(
                 }
                 if (reduceDynamicBlur || !glassActive || !progressiveBlur) {
                     BottomFadeScrim(
-                        pageColor = chromePageColor,
+                        pageColor = chromeFadeColor,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .rotate(180f)
@@ -4661,10 +4670,24 @@ private fun ZenithApp(
                     )
                     TopFadeBlur(
                         hazeState = hazeState,
-                        pageColor = chromePageColor,
+                        pageColor = chromeFadeColor,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .graphicsLayer { alpha = topFadeAlpha * topFadeBlurHide },
+                            .graphicsLayer { alpha = topFadeAlpha * topFadeBlurHide }
+                            // The blur itself carries no color, so the shadow is laid over it.
+                            .drawWithContent {
+                                drawContent()
+                                if (chromeShaded) {
+                                    drawRect(
+                                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                                            listOf(
+                                                chromeFadeColor.copy(alpha = 0.85f),
+                                                chromeFadeColor.copy(alpha = 0f),
+                                            ),
+                                        ),
+                                    )
+                                }
+                            },
                     )
                 }
 
@@ -5165,7 +5188,7 @@ private fun ZenithApp(
                     // Not the wash: by the foot of the screen the page has finished
                     // easing out of it and into this, so this is what is actually
                     // under the tab bar.
-                    pageColor = chromePageColor,
+                    pageColor = chromeFadeColor,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
 
