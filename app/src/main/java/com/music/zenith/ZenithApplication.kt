@@ -188,6 +188,8 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
         // thing left on the main thread at launch. Both caches only need the
         // settings read above, so they open beside the inits below and are
         // joined before onCreate returns.
+        com.music.zenith.data.OwnerMedia.token =
+            getSharedPreferences("owner_media", MODE_PRIVATE).getString("token", "").orEmpty()
         val cacheInit = thread(name = "startup-cache") {
             AudioCache.init(this)
             CanvasCache.init(this)
@@ -309,6 +311,7 @@ class ZenithApplication : Application(), SingletonImageLoader.Factory, Configura
                     response
                 }
             }
+            .addInterceptor(com.music.zenith.data.OwnerMedia)
             .build()
     }
 
