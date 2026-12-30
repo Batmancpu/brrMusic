@@ -397,6 +397,72 @@
   .ctlOv.min .ctlHead button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: transparent; }
   .ctlOv.min .ctlHead b, .ctlOv.min #artOpts { display: none; }
 </style>
+<style>
+  /* Clean theme */
+  :root { --bg: #111214; --card: #1b1c1f; --card2: #26282c; --line: rgba(196,199,197,0.14); --text: #e3e3e3; --muted: #a0a4a8; --accent: #a8c7fa; --on-accent: #062e6f; --grad: linear-gradient(90deg, #a8c7fa, #c9b6f7 55%, #f2b8c6); }
+  body { font-family: "Google Sans", "Google Sans Text", Roboto, system-ui, -apple-system, sans-serif; letter-spacing: 0.1px; }
+  main { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  button { border-radius: 999px; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { min-height: 52px; border-radius: 999px; font-size: 16px; color: var(--on-accent); }
+  button.secondary { min-height: 50px; border-radius: 999px; font-size: 15px; background: var(--card2); }
+
+  .tabs { padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)); background: rgba(27,28,31,0.94); border-top: 0; border-radius: 24px 24px 0 0; }
+  .tabs button.tb { height: 56px; gap: 4px; font-size: 12px; }
+  .tabs button.tb svg { width: 60px; height: 32px; padding: 5px 19px; border-radius: 999px; stroke-width: 1.8; transition: background 0.2s ease; }
+  .tabs button.tb.on { color: var(--text); }
+  .tabs button.tb.on svg { color: var(--accent); background: rgba(168,199,250,0.18); }
+  #browse { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  .slide video { border-radius: 28px; }
+  .feedSearch input { padding-top: 13px; padding-bottom: 13px; border-radius: 999px; font-size: 16px; }
+  .seg.admSeg { top: calc(64px + env(safe-area-inset-top, 0px)); }
+  .admList { padding-top: calc(116px + env(safe-area-inset-top, 0px)); }
+  .byBtn { color: var(--on-accent); background: var(--accent); }
+
+  .upTitle, .prof h2, .loginCard h2 { font-weight: 500; }
+  .upTitle { font-size: 30px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
+  .seg { gap: 4px; padding: 4px; border-radius: 999px; }
+  .seg button { min-height: 40px; border-radius: 999px; font-weight: 500; }
+  .seg button.on { color: var(--on-accent); background: var(--accent); box-shadow: none; }
+  .drop, .drop.art { border-radius: 28px; }
+  .plusBig { width: 56px; height: 56px; background: rgba(168,199,250,0.16); }
+  ul, .info, .optCard, .quota, .appPrev, .sigPrev, .apLookup, .apLogoNote { border-radius: 22px; }
+  li, .infoRow { padding: 14px 18px; }
+  .infoBtn { min-height: 38px; background: var(--card2); }
+  .upFoot button, .upFoot button:disabled { border-radius: 999px; box-shadow: none; }
+  .upFoot button { color: var(--on-accent); background: var(--accent); }
+  .upFoot button:disabled { color: var(--muted); background: var(--card2); }
+  .chips button.on, .ctlOv .chips button.on { color: var(--on-accent); background: var(--accent); }
+
+  .prof { padding-left: 14px; padding-right: 14px; }
+  .loginCard { border-radius: 32px; background: var(--card); box-shadow: none; }
+  .loginCard::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(168,199,250,0.18), transparent 70%); }
+  .loginCard::after { background: rgba(201,182,247,0.2); }
+  .loginLogo { border-radius: 50%; color: var(--on-accent); background: var(--grad); box-shadow: none; }
+  .loginLogo::after { border-color: rgba(168,199,250,0.5); }
+  .perk { border-radius: 20px; }
+  .perk i { border-radius: 50%; background: rgba(168,199,250,0.14); }
+  .avatar, .admUser i, .gRule i { color: var(--on-accent); background: var(--grad); }
+  .stats { gap: 8px; background: none; }
+  .stats div { border: 0; border-radius: 20px; background: var(--card); }
+  .chipBtn { display: inline-block; min-height: 40px; margin: 0 4px; background: var(--card2); }
+  .secTitle { margin: 20px 16px 8px; text-transform: none; font-size: 14px; letter-spacing: 0; }
+
+  .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 12px 14px; }
+  .cell { border-radius: 22px; }
+  .artGrid { gap: 10px; padding: 8px 14px 0; }
+  .artCell { border: 0; border-radius: 20px; background: var(--card); }
+  .delBtn { top: 8px; right: 8px; width: 32px; height: 32px; }
+  .likes { left: 12px; bottom: 10px; }
+  .badge { top: 10px; left: 10px; border-radius: 999px; }
+  .admUser, .popCard, .dlgCard, .guideCard { border-radius: 28px; }
+  .dlgBtns button { border-radius: 999px; }
+  @media (min-width: 520px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .tabs button.tb svg { transition: none; } }
+  #upload .upBar { right: 14px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+  #upload .upBar .navBtn { flex: none; pointer-events: auto; }
+  #upload .upBar .upTitle { margin: 0; font-size: 24px; line-height: 38px; white-space: nowrap; }
+</style>
 </head>
 <body>
 <div id="maint" hidden role="alert">
@@ -412,17 +478,17 @@
 <div id="maintBar" hidden>MAINTENANCE MODE ON - ONLY ADMINS CAN SEE THE SITE</div>
 <main>
   <nav class="tabs two">
-    <button id="tabBrowse" class="tb" hidden><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Explore</button>
-    <button id="tabUpload" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Upload</button>
-    <button id="tabMine" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Me</button>
+    <button id="tabBrowse" class="tb" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explore</button>
+    <button id="tabUpload" class="tb"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="6"/><path d="M12 8v8M8 12h8"/></svg>Upload</button>
+    <button id="tabMine" class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M5 20c0-3.6 3.1-5.8 7-5.8s7 2.2 7 5.8"/></svg>Me</button>
   </nav>
 
   <section id="upload" hidden>
     <div class="upBar">
       <button id="upClose" class="navBtn" aria-label="Close"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <h1 id="upTitle" class="upTitle">New Canvas</h1>
     </div>
     <div class="upBody">
-      <h1 id="upTitle" class="upTitle">New Canvas</h1>
       <div id="seg" class="seg" role="tablist">
         <button type="button" class="on" data-kind="canvas" role="tab">Canvas</button>
         <button type="button" data-kind="signature" role="tab">Signature</button>
@@ -978,6 +1044,10 @@ $("tabUpload").onclick = () => {
   show("upload");
 };
 $("upClose").onclick = () => show(isAdmin ? "browse" : "mine");
+// Judul memudar bertahap selama 90px pertama scroll, muncul lagi saat kembali ke atas.
+$("upload").addEventListener("scroll", () => {
+  $("upTitle").style.opacity = String(Math.max(0, 1 - $("upload").scrollTop / 90));
+}, { passive: true });
 
 function closeRules() {
   const pop = $("rulesPop");
