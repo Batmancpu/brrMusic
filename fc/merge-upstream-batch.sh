@@ -26,7 +26,7 @@ git merge --no-commit --no-ff "$target" || {
         git show ":3:$path" > "$RUNNER_TEMP/theirs"
         git merge-file --ours -p "$RUNNER_TEMP/ours" "$RUNNER_TEMP/base" "$RUNNER_TEMP/theirs" > "$path"
         git add -- "$path" ;;
-      app/src/main/java/com/music/zenith/data/LocalMediaRepository.kt|app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt|canvas-web/public/index.html)
+      app/src/main/java/com/music/zenith/data/LocalMediaRepository.kt|app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt)
         "$reviewed" || exit 1
         # Preserve folder-only storage and fork branding in conflicting hunks.
         git show ":2:$path" > "$RUNNER_TEMP/ours"
@@ -45,11 +45,11 @@ from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 s = p.read_text()
-anchor = '    $("dlgOk").textContent = opts.ok;\\n'
+anchor = '    $("dlgOk").textContent = opts.ok;\n'
 addition = (
-    '    const icon = dlg.querySelector(".dlgIcon svg");\\n'
-    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\\n'
-    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\\n'
+    '    const icon = dlg.querySelector(".dlgIcon svg");\n'
+    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\n'
+    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\n'
 )
 if addition not in s:
     assert s.count(anchor) == 1, "Expected one fork askConfirm insertion point"
