@@ -83,10 +83,17 @@ private const val LIVE_FROST_INPUT_SCALE = 0.10f
 /** How much of the menu panel's slab covers its frost, dark. */
 const val MENU_FROST_ALPHA = 0.80f
 
-const val POPUP_SHADE_DEFAULT = 0.55f
+const val POPUP_SHADE_DEFAULT = 0.35f
+const val POPUP_SHADE_DEFAULT_DARK = 0.80f
 
 /** How dark the wash over every popup's glass is; set by the app module. */
 var popupShadeAlpha: Float by mutableStateOf(POPUP_SHADE_DEFAULT)
+
+/** Kegelapan popup player: selalu mengikuti nilai mode gelap. */
+var playerPopupShadeAlpha: Float by mutableStateOf(POPUP_SHADE_DEFAULT)
+
+fun Modifier.playerPopupShade(): Modifier =
+    drawBehind { drawRect(POPUP_SHADE_COLOR, alpha = playerPopupShadeAlpha) }
 
 private val POPUP_SHADE_COLOR = Color(0xFF1F1A1C)
 
