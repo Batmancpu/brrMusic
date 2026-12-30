@@ -500,6 +500,12 @@
   @media (min-width: 520px) { #mine .artGrid { grid-template-columns: repeat(3, 1fr); } }
 
   .lazyEnd { grid-column: 1 / -1; height: 1px; }
+  .snow { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+  .xmasLights { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 1; height: 30px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30'%3E%3Cpath d='M0 3Q30 17 60 3T120 3' fill='none' stroke='%231f4d32' stroke-width='1.5'/%3E%3Cg stroke='%231f4d32' stroke-width='3'%3E%3Cpath d='M15 8v4M45 8v4M75 8v4M105 8v4'/%3E%3C/g%3E%3Cellipse cx='15' cy='17' rx='3.5' ry='5.5' fill='%23ff4d4f'/%3E%3Cellipse cx='45' cy='17' rx='3.5' ry='5.5' fill='%23ffd666'/%3E%3Cellipse cx='75' cy='17' rx='3.5' ry='5.5' fill='%2352c41a'/%3E%3Cellipse cx='105' cy='17' rx='3.5' ry='5.5' fill='%2369b1ff'/%3E%3C/svg%3E") repeat-x top left; animation: twinkle 2.6s ease-in-out infinite; }
+  @keyframes twinkle { 50% { filter: brightness(1.35) drop-shadow(0 0 4px rgba(255,214,102,0.6)); } }
+  #mine .avatar { position: relative; margin: 8px auto 22px; box-shadow: 0 0 0 2px #e8c468; }
+  #mine .avatar::after { content: ""; position: absolute; inset: -14px; background: var(--wreath) center / contain no-repeat; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .xmasLights { animation: none; } .snow { display: none; } }
   .profBanner { position: absolute; top: 0; left: 0; right: 0; height: calc(250px + env(safe-area-inset-top, 0px)); overflow: hidden; pointer-events: none; background: repeating-radial-gradient(circle at 86% 24%, transparent 0 13px, rgba(255,255,255,0.09) 13px 14px), repeating-radial-gradient(circle at 8% 72%, transparent 0 19px, rgba(255,255,255,0.05) 19px 20px), radial-gradient(70% 90% at 12% 0%, #3b5bb5 0%, transparent 70%), radial-gradient(60% 80% at 92% 10%, #a8456b 0%, transparent 72%), linear-gradient(120deg, #252f63, #53357a 55%, #6d2f52); -webkit-mask-image: linear-gradient(180deg, #000 40%, rgba(0,0,0,0.55) 68%, transparent 100%); mask-image: linear-gradient(180deg, #000 40%, rgba(0,0,0,0.55) 68%, transparent 100%); }
   .profBanner::before { content: ""; position: absolute; inset: 0; background: var(--banner, none) center / cover no-repeat; }
   .profBanner.photo::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.28); }
@@ -715,6 +721,8 @@
     <div class="prof">
       <button id="themeBtn" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></button>
       <div id="profBanner" class="profBanner" aria-hidden="true"></div>
+      <i class="xmasLights" aria-hidden="true"></i>
+      <canvas id="snow" class="snow" aria-hidden="true"></canvas>
       <div id="loginBox" class="loginCard">
         <div class="loginLogo" aria-label="brrMusic"><svg viewBox="0 0 48 48" role="img" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M11 22v4M19 15v18M27 10v28M35 18v12"/></svg></div>
         <h2>Welcome to brrMusic Canvas</h2>
@@ -4297,6 +4305,72 @@ async function openReview(id, sig) {
   img.onerror = () => { note.textContent = "The image could not be loaded."; };
   img.src = art.url;
 }
+
+function paintWreath() {
+  let art = "";
+  const greens = ["#14532d", "#1f7a43", "#2e9e58"];
+  for (let i = 0; i < 40; i++) {
+    const deg = i * 9;
+    const rad = deg * Math.PI / 180;
+    const x = (60 + 51 * Math.cos(rad)).toFixed(1);
+    const y = (60 + 51 * Math.sin(rad)).toFixed(1);
+    for (const [turn, shade] of [[55, i % 3], [125, (i + 1) % 3]]) {
+      art += '<ellipse cx="' + x + '" cy="' + y + '" rx="8" ry="2.6" fill="' + greens[shade] + '" transform="rotate(' + (deg + turn) + " " + x + " " + y + ')"/>';
+    }
+  }
+  for (const [x, y] of [[20, 27], [103, 38], [15, 82], [99, 89]]) {
+    art += '<g fill="#e5383b"><circle cx="' + x + '" cy="' + y + '" r="3.4"/><circle cx="' + (x + 5) + '" cy="' + (y + 2) + '" r="2.8"/><circle cx="' + (x + 1) + '" cy="' + (y + 5) + '" r="2.6"/></g>';
+  }
+  art += '<g fill="#d62839" stroke="#8f1521" stroke-width="0.8"><path d="M60 110L45 102v15zM60 110l15-8v15zM58 111l-8 9 7-1 3-7zM62 111l8 9-7-1-3-7z"/><circle cx="60" cy="110" r="4"/></g>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 122">' + art + "</svg>";
+  $("avatar").style.setProperty("--wreath", 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")');
+}
+
+function startSnow() {
+  const cv = $("snow");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ctx = cv.getContext("2d");
+  const flakes = Array.from({ length: 36 }, () => {
+    const depth = Math.random();
+    return { x: Math.random(), y: Math.random(), r: 0.8 + depth * 2, speed: 14 + depth * 28, sway: 6 + Math.random() * 14, phase: Math.random() * 6.28, alpha: 0.35 + depth * 0.5 };
+  });
+  let frame = 0;
+  let last = 0;
+  const draw = (now) => {
+    const dt = Math.min(0.05, (now - (last || now)) / 1000);
+    last = now;
+    const w = cv.clientWidth;
+    const h = cv.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = document.documentElement.dataset.theme === "light" ? "#7d9bd1" : "#ffffff";
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 3;
+    for (const f of flakes) {
+      f.y += (f.speed * dt) / (h || 1);
+      f.phase += dt;
+      if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+      ctx.globalAlpha = f.alpha * Math.min(1, Math.max(0, (1 - f.y) * 4));
+      ctx.beginPath();
+      ctx.arc(f.x * w + Math.sin(f.phase) * f.sway, f.y * h, f.r, 0, 6.2832);
+      ctx.fill();
+    }
+    frame = requestAnimationFrame(draw);
+  };
+  new IntersectionObserver((entries) => {
+    cancelAnimationFrame(frame);
+    last = 0;
+    if (entries[entries.length - 1].isIntersecting) frame = requestAnimationFrame(draw);
+  }).observe(cv);
+}
+
+paintWreath();
+startSnow();
 
 const reviewQuery = new URLSearchParams(location.search);
 if (reviewQuery.get("review")) openReview(reviewQuery.get("review"), reviewQuery.get("sig") || "");
