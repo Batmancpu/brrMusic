@@ -35,21 +35,31 @@ git merge --no-commit --no-ff "$target" || {
         git merge-file --ours -p "$RUNNER_TEMP/ours" "$RUNNER_TEMP/base" "$RUNNER_TEMP/theirs" > "$path"
         git add -- "$path" ;;
       canvas-web/public/index.html)
-        # Upstream 5d4f3f1 adds an icon-aware confirm dialog and confirmed sign-out.
-        # Port those exact two hunks onto the fork-owned Canvas page; do not take
-        # the whole upstream HTML file or discard fork customizations.
-        [[ "$target" == "5d4f3f13a038b163aabb4bbe97a1623a3dcb0c9e" ]] || exit 1
         git show ":2:$path" > "$RUNNER_TEMP/canvas-index-ours"
-        python3 - "$RUNNER_TEMP/canvas-index-ours" <<'PY'
+        git show ":1:$path" > "$RUNNER_TEMP/canvas-index-base"
+        git show ":3:$path" > "$RUNNER_TEMP/canvas-index-theirs"
+        case "$target" in
+          c5e9449453285e212f53e0091fbc4ea053850873)
+            # Port the commit's theme, profile editor and lazy-list changes
+            # while retaining fork-local hunks where upstream changed the same
+            # HTML/CSS/JS lines. This is intentionally limited to this SHA.
+            git merge-file --ours -p "$RUNNER_TEMP/canvas-index-ours" "$RUNNER_TEMP/canvas-index-base" "$RUNNER_TEMP/canvas-index-theirs" > "$path"
+            ;;
+          5d4f3f13a038b163aabb4bbe97a1623a3dcb0c9e)
+            # This next upstream commit adds an icon-aware confirm dialog and
+            # confirmed sign-out. Port its two exact hunks onto the merged
+            # fork-owned page without replacing the fork's customizations.
+            cp "$RUNNER_TEMP/canvas-index-ours" "$path"
+            python3 - "$path" <<'PY'
 from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 s = p.read_text()
-anchor = '    $("dlgOk").textContent = opts.ok;\n'
+anchor = '    $("dlgOk").textContent = opts.ok;\\n'
 addition = (
-    '    const icon = dlg.querySelector(".dlgIcon svg");\n'
-    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\n'
-    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\n'
+    '    const icon = dlg.querySelector(".dlgIcon svg");\\n'
+    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\\n'
+    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\\n'
 )
 if addition not in s:
     assert s.count(anchor) == 1, "Expected one fork askConfirm insertion point"
@@ -76,7 +86,12 @@ assert 'icon.innerHTML = opts.icon || dlg.dataset.icon;' in s
 assert 'const sure = await askConfirm({' in s
 p.write_text(s)
 PY
-        cat "$RUNNER_TEMP/canvas-index-ours" > "$path"
+            ;;
+          *)
+            echo "No reviewed Canvas conflict resolver for upstream target $target" >&2
+            exit 1
+            ;;
+        esac
         git add -- "$path" ;;
       build.gradle.kts) python3 fc/resolve-version-merge.py; git add -- "$path" ;;
       *) echo "Unresolved upstream source conflict: $path" >&2; exit 1 ;;
