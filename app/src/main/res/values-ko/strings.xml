@@ -1502,4 +1502,12 @@
 
     <string name="glow_wave_subtitle">Held words swell and glow, adapted from Morphe. Overrides LiquidFlow</string>
 
+    <string name="lyric_effects">Lyric effects</string>
+
+    <string name="lyric_effects_default">Default</string>
+
+    <string name="lumina_flow">Lumina Flow</string>
+
+    <string name="lumina_flow_subtitle">LiquidFlow letter motion with Lumina glow and focus</string>
+
 </resources>

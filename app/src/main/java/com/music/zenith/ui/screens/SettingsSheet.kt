@@ -286,6 +286,7 @@ fun SettingsScreen(
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val liquidFlow by AppSettings.liquidFlow.collectAsStateWithLifecycle()
     val glowWave by AppSettings.glowWave.collectAsStateWithLifecycle()
+    val luminaFlow by AppSettings.luminaFlow.collectAsStateWithLifecycle()
     val lyricsSparkle by AppSettings.lyricsSparkle.collectAsStateWithLifecycle()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
@@ -379,6 +380,7 @@ fun SettingsScreen(
     // exactly as if the field weren't there.
     // Saveable so a search survives a trip into one of the pages it found.
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var lyricEffectsOpen by rememberSaveable { mutableStateOf(false) }
     // What the last export or import did, shown on the row that did it rather
     // than as a toast: a backup is the one action here whose outcome nobody can
     // check by looking at the app afterwards. Held per direction, or an import's
@@ -2047,6 +2049,23 @@ fun SettingsScreen(
                         onClick = { AppSettings.setLyricsBlur(!lyricsBlur) },
                     )
                 }
+                val lyricEffectsTitle = stringResource(R.string.lyric_effects)
+                row(lyricEffectsTitle, "lyrics", "effect", "lumina", "liquidflow", "sparkle") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = lyricEffectsTitle,
+                        subtitle = when {
+                            luminaFlow -> stringResource(R.string.lumina_flow)
+                            glowWave -> stringResource(R.string.glow_wave)
+                            liquidFlow -> stringResource(R.string.liquid_flow)
+                            else -> stringResource(R.string.lyric_effects_default)
+                        },
+                        trailing = { Chevron() },
+                        onClick = { lyricEffectsOpen = !lyricEffectsOpen },
+                    )
+                }
+                // Selalu terbuka saat mencari supaya saklarnya tetap ketemu.
+                if (lyricEffectsOpen || searchQuery.isNotBlank()) {
                 val glowWaveTitle = stringResource(R.string.glow_wave)
                 row(glowWaveTitle, "lyrics", "lumina", "glow", "wave", "morphe", "effect") {
                     SettingsRow(
@@ -2060,6 +2079,21 @@ fun SettingsScreen(
                             )
                         },
                         onClick = { AppSettings.setGlowWave(!glowWave) },
+                    )
+                }
+                val luminaFlowTitle = stringResource(R.string.lumina_flow)
+                row(luminaFlowTitle, "lyrics", "lumina", "liquidflow", "combo", "effect") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = luminaFlowTitle,
+                        subtitle = stringResource(R.string.lumina_flow_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = luminaFlow,
+                                onCheckedChange = AppSettings::setLuminaFlow,
+                            )
+                        },
+                        onClick = { AppSettings.setLuminaFlow(!luminaFlow) },
                     )
                 }
                 val liquidFlowTitle = stringResource(R.string.liquid_flow)
@@ -2079,7 +2113,7 @@ fun SettingsScreen(
                 }
                 // Sparkle adalah bagian dari efek LiquidFlow, jadi pengaturannya
                 // hanya muncul saat LiquidFlow nyala.
-                if (liquidFlow) {
+                if (liquidFlow || luminaFlow) {
                     val lyricsSparkleTitle = stringResource(R.string.lyrics_sparkle)
                     row(lyricsSparkleTitle, "lyrics", "sparkle", "particles", "liquidflow") {
                         SettingsRow(
@@ -2095,6 +2129,7 @@ fun SettingsScreen(
                             onClick = { AppSettings.setLyricsSparkle(!lyricsSparkle) },
                         )
                     }
+                }
                 }
                 val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)
                 row(lyricsSourcesTitle, "lyrics", "lrclib", "musixmatch") {
