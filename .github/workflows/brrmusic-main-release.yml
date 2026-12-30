@@ -125,7 +125,7 @@ jobs:
               since="$(jq -r .ahead_by <<< "$released_compare")"
             fi
             echo "Upstream pending: $ahead; already synced since release: $since"
-            if (( ahead >= 3 || ahead + since >= 50 )); then run=true; fi
+            if (( ahead >= 1 || ahead + since >= 50 )); then run=true; fi
           fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             MODE=validate
