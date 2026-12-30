@@ -123,19 +123,22 @@ fun RadioScreen(
     playingStationId: String? = null,
     isPlaying: Boolean = false,
     showTitle: Boolean = true,
+    /** Platform chrome around a detail page; without it a plain back row is shown. */
+    detailFrame: (@Composable (() -> Unit, @Composable () -> Unit) -> Unit)? = null,
 ) {
-    var expandedKind by rememberSaveable { mutableStateOf<RadioShelfKind?>(null) }
-    val expanded = (state as? UiState.Success)?.data?.firstOrNull { it.kind == expandedKind }
-    PlayerBackHandler(enabled = expanded != null) { expandedKind = null }
+    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val expanded = (state as? UiState.Success)?.data?.firstOrNull { it.key == expandedKey }
+    PlayerBackHandler(enabled = expanded != null) { expandedKey = null }
     if (expanded != null) {
         RadioShowAll(
             shelf = expanded,
             contentPadding = contentPadding,
             playingStationId = playingStationId,
             isPlaying = isPlaying,
-            onBack = { expandedKind = null },
+            onBack = { expandedKey = null },
             onStationClick = onStationClick,
             modifier = modifier,
+            detailFrame = detailFrame,
         )
         return
     }
@@ -187,7 +190,7 @@ fun RadioScreen(
                     playingStationId = playingStationId,
                     isPlaying = isPlaying,
                     onStationClick = onStationClick,
-                    onShowAll = { expandedKind = it },
+                    onShowAll = { expandedKey = it },
                 )
             }
         }
@@ -199,7 +202,7 @@ private fun LazyListScope.radioShelves(
     playingStationId: String?,
     isPlaying: Boolean,
     onStationClick: (RadioStation) -> Unit,
-    onShowAll: (RadioShelfKind) -> Unit,
+    onShowAll: (String) -> Unit,
 ) {
     val first = shelves.firstOrNull()?.stations.orEmpty()
     if (first.isEmpty()) {
@@ -222,7 +225,9 @@ private fun LazyListScope.radioShelves(
         if (stations.isEmpty()) return@forEachIndexed
         if (shelf.kind == RadioShelfKind.EPISODES) {
             item(key = "radio-episodes:$index") {
-                RadioEpisodeShelf(shelf, playingStationId, isPlaying, onStationClick)
+                RadioEpisodeShelf(shelf, playingStationId, isPlaying, onStationClick) {
+                    onShowAll(shelf.key)
+                }
             }
             return@forEachIndexed
         }
@@ -236,10 +241,10 @@ private fun LazyListScope.radioShelves(
                 onStationClick = onStationClick,
                 wide = index == 0,
                 // Arrow only on Top and Local; genre rows stay plain.
-                onShowAll = if (shelf.kind != RadioShelfKind.TOP && shelf.kind != RadioShelfKind.LOCAL) {
+                onShowAll = if (shelf.kind == RadioShelfKind.GENRE) {
                     null
                 } else {
-                    { onShowAll(shelf.kind) }
+                    { onShowAll(shelf.key) }
                 },
             )
         }
@@ -306,11 +311,12 @@ private fun RadioEpisodeShelf(
     playingStationId: String?,
     isPlaying: Boolean,
     onStationClick: (RadioStation) -> Unit,
+    onShowAll: () -> Unit,
 ) {
     val pages = remember(shelf.stations) { shelf.stations.chunked(3) }
     val pagerState = rememberPagerState { pages.size }
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(shelf.title)
+        SectionHeader(shelf.title, onShowAll = onShowAll)
         HorizontalPager(
             state = pagerState,
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -399,6 +405,9 @@ private fun RadioEpisodeRow(
     }
 }
 
+/** Top and Local carry no title, and two shelves can share a kind. */
+private val RadioShelf.key: String get() = "$kind:$title"
+
 @Composable
 private fun RadioShowAll(
     shelf: RadioShelf,
@@ -408,46 +417,70 @@ private fun RadioShowAll(
     onBack: () -> Unit,
     onStationClick: (RadioStation) -> Unit,
     modifier: Modifier = Modifier,
+    detailFrame: (@Composable (() -> Unit, @Composable () -> Unit) -> Unit)? = null,
 ) {
-    val title = if (shelf.kind == RadioShelfKind.LOCAL) {
-        stringResource(Res.string.radio_local_stations)
+    val title = when (shelf.kind) {
+        RadioShelfKind.TOP -> stringResource(Res.string.radio_top_stations)
+        RadioShelfKind.LOCAL -> stringResource(Res.string.radio_local_stations)
+        else -> shelf.title
+    }
+    val padding = if (detailFrame == null) {
+        contentPadding
     } else {
-        stringResource(Res.string.radio_top_stations)
+        PaddingValues(
+            top = contentPadding.calculateTopPadding() + 56.dp,
+            bottom = contentPadding.calculateBottomPadding(),
+        )
     }
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item(key = "radio-all-header") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = PAGE_GUTTER, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+    val list: @Composable () -> Unit = {
+        LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = padding) {
+            item(key = "radio-all-header") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAGE_GUTTER, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (detailFrame == null) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(32.dp).clickable(onClick = onBack),
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+            items(shelf.more, key = { it.id }) { station ->
+                val active = station.id == playingStationId
+                Box(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 3.dp)) {
+                    if (shelf.kind == RadioShelfKind.EPISODES) {
+                        RadioEpisodeRow(
+                            episode = station,
+                            active = active,
+                            playing = active && isPlaying,
+                            divider = station.id != shelf.more.last().id,
+                            onClick = { onStationClick(station) },
+                        )
+                    } else {
+                        RadioListRow(
+                            station = station,
+                            active = active,
+                            playing = active && isPlaying,
+                            onClick = { onStationClick(station) },
+                        )
+                    }
+                }
             }
         }
-        items(shelf.more, key = { it.id }) { station ->
-            val active = station.id == playingStationId
-            Box(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 5.dp)) {
-                RadioListRow(
-                    station = station,
-                    active = active,
-                    playing = active && isPlaying,
-                    onClick = { onStationClick(station) },
-                )
-            }
-        }
     }
+    if (detailFrame != null) detailFrame(onBack, list) else list()
 }
 
 @Composable
@@ -458,35 +491,41 @@ private fun RadioListRow(
     onClick: () -> Unit,
 ) {
     val tone = remember(station.name) { radioTone(station.name) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RadioTileShape)
-            .instantPressClickable(shape = RadioTileShape, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))) {
-            RadioCover(station, tone, initialSize = 24)
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RadioTileShape)
+                .instantPressClickable(shape = RadioTileShape, onClick = onClick),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))) {
+                RadioCover(station, tone, initialSize = 24, plate = true)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(
+                    text = station.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stationSubtitle(station),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (active) {
+                PlayDisc(playing = playing, size = 30.dp, tint = tone)
+            }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
-                text = station.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stationSubtitle(station),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (active) {
-            PlayDisc(playing = playing, size = 30.dp, tint = tone)
-        }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 72.dp, top = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+        )
     }
 }
 
@@ -678,6 +717,8 @@ private fun RadioCover(
     tone: Color,
     modifier: Modifier = Modifier,
     initialSize: Int = 44,
+    /** A plain light plate behind the logo, instead of the colour gradient. */
+    plate: Boolean = false,
 ) {
     // Favicons are often tiny, so they sit inset on a white plate instead of
     // being stretched. The initial stays until the logo has really loaded.
@@ -687,7 +728,13 @@ private fun RadioCover(
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(listOf(tone, lerp(tone, Color.Black, 0.55f)))),
+            .background(
+                if (plate) {
+                    Brush.linearGradient(listOf(Color(0xFFF5F5F7), Color(0xFFF5F5F7)))
+                } else {
+                    Brush.linearGradient(listOf(tone, lerp(tone, Color.Black, 0.55f)))
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (!loaded) {
@@ -695,7 +742,7 @@ private fun RadioCover(
                 text = station.name.take(1).uppercase(),
                 fontSize = initialSize.sp,
                 fontWeight = FontWeight.Black,
-                color = Color.White.copy(alpha = 0.92f),
+                color = if (plate) tone else Color.White.copy(alpha = 0.92f),
             )
         }
         if (station.artworkUrl != null) {
@@ -708,7 +755,7 @@ private fun RadioCover(
                     Modifier.fillMaxSize()
                 } else {
                     Modifier
-                        .fillMaxSize(0.58f)
+                        .fillMaxSize(if (plate) 0.76f else 0.58f)
                         .clip(RadioLogoShape)
                         .background(if (loaded) Color.White else Color.Transparent)
                 },
