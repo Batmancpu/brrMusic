@@ -16,6 +16,16 @@ git merge --no-commit --no-ff "$target" || {
     case "$path" in
       .github/workflows/build-apk.yml) git rm -f -- "$path" ;;
        .github/*|README.md) git restore --source=HEAD --staged --worktree -- "$path" ;;
+      app/src/main/java/com/music/zenith/data/settings/AppSettings.kt)
+        # The upstream preferred-defaults commit (8228b419) was manually
+        # ported into the fork-owned file before this batch. Keep that reviewed
+        # result while allowing the surrounding upstream batch to merge.
+        [[ "$target" == "6b257d72de2252226920154c770b9ca1cce60b23" ]] || exit 1
+        git show ":2:$path" > "$RUNNER_TEMP/ours"
+        git show ":1:$path" > "$RUNNER_TEMP/base"
+        git show ":3:$path" > "$RUNNER_TEMP/theirs"
+        git merge-file --ours -p "$RUNNER_TEMP/ours" "$RUNNER_TEMP/base" "$RUNNER_TEMP/theirs" > "$path"
+        git add -- "$path" ;;
       app/src/main/java/com/music/zenith/data/LocalMediaRepository.kt|app/src/main/java/com/music/zenith/ui/screens/SettingsSheet.kt|canvas-web/public/index.html)
         "$reviewed" || exit 1
         # Preserve folder-only storage and fork branding in conflicting hunks.
