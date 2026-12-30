@@ -183,6 +183,37 @@ assert 'const sure = await askConfirm({' in s
 p.write_text(s)
 PY
             ;;
+          18e9be914b5346fce104a12d5b47a4720d1092b7)
+            # Port the upstream Source Serif 4 heading treatment and its CDN
+            # permissions while preserving brrMusic's title, theme, layout,
+            # and fork-specific Canvas implementation.
+            git merge-file --ours -p "$RUNNER_TEMP/canvas-index-ours" "$RUNNER_TEMP/canvas-index-base" "$RUNNER_TEMP/canvas-index-theirs" > "$path"
+            python3 - "$path" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+old_csp = "style-src 'self' 'unsafe-inline' https://cdn-uicons.flaticon.com; font-src 'self' https://cdn-uicons.flaticon.com;"
+new_csp = "style-src 'self' 'unsafe-inline' https://cdn-uicons.flaticon.com https://cdn.jsdelivr.net; font-src 'self' https://cdn-uicons.flaticon.com https://cdn.jsdelivr.net;"
+if new_csp not in s:
+    assert s.count(old_csp) == 1, "Expected one brrMusic Canvas CSP policy"
+    s = s.replace(old_csp, new_csp, 1)
+font_link = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-serif-4@5/500.css">'
+if font_link not in s:
+    anchor = '<link rel="stylesheet" href="https://cdn-uicons.flaticon.com/uicons-solid-rounded/css/uicons-solid-rounded.css">'
+    assert s.count(anchor) == 1, "Expected one brrMusic solid Uicons stylesheet"
+    s = s.replace(anchor, anchor + "\\n" + font_link, 1)
+font_rule = '.upTitle, .prof h2, .loginCard h2 { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; letter-spacing: -0.2px; }'
+if font_rule not in s:
+    anchor = '.upTitle, .prof h2, .loginCard h2 { font-weight: 500; }'
+    assert s.count(anchor) == 1, "Expected one Canvas heading weight rule"
+    s = s.replace(anchor, anchor + "\\n  " + font_rule, 1)
+assert "font-src 'self' https://cdn-uicons.flaticon.com https://cdn.jsdelivr.net;" in s
+assert font_link in s and font_rule in s
+assert '<title>brrMusic | Canvas</title>' in s
+p.write_text(s)
+PY
+            ;; 
           *)
             echo "No reviewed Canvas conflict resolver for upstream target $target" >&2
             exit 1
