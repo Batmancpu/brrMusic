@@ -10,16 +10,12 @@ for ((i=0; i<${#lines[@]}; i++)); do
   [[ -n "$target" ]] || continue
   before="$(git rev-parse HEAD)"
   test "$(git rev-list --count "$synced..$target")" = "$size"
-  echo "::group::Upstream batch: $size commits to $target"
+  echo "::group::Upstream commit: $size reachable commit(s) to $target"
   rc=0
   bash fc/validate-upstream-batch.sh "$target" || rc=$?
   if (( rc != 0 )); then
     git reset --hard "$before"
     git clean -fd -- app shared sharedUi canvas-web
-    if (( rc != 0 )); then git reset --hard "$before"; git clean -fd -- app shared sharedUi canvas-web; fi
-    fi
-  fi
-  if (( rc != 0 )); then
     blocked=true
     echo "::error::Upstream blocked at $target (exit $rc); retaining validated prefix"
     echo "::endgroup::"
