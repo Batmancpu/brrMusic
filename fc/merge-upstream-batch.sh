@@ -34,6 +34,50 @@ git merge --no-commit --no-ff "$target" || {
         git show ":3:$path" > "$RUNNER_TEMP/theirs"
         git merge-file --ours -p "$RUNNER_TEMP/ours" "$RUNNER_TEMP/base" "$RUNNER_TEMP/theirs" > "$path"
         git add -- "$path" ;;
+      canvas-web/public/index.html)
+        # Upstream 5d4f3f1 adds an icon-aware confirm dialog and confirmed sign-out.
+        # Port those exact two hunks onto the fork-owned Canvas page; do not take
+        # the whole upstream HTML file or discard fork customizations.
+        [[ "$target" == "5d4f3f13a038b163aabb4bbe97a1623a3dcb0c9e" ]] || exit 1
+        git show ":2:$path" > "$RUNNER_TEMP/canvas-index-ours"
+        python3 - "$RUNNER_TEMP/canvas-index-ours" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+anchor = '    $("dlgOk").textContent = opts.ok;\\n'
+addition = (
+    '    const icon = dlg.querySelector(".dlgIcon svg");\\n'
+    '    if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;\\n'
+    '    icon.innerHTML = opts.icon || dlg.dataset.icon;\\n'
+)
+if addition not in s:
+    assert s.count(anchor) == 1, "Expected one fork askConfirm insertion point"
+    s = s.replace(anchor, anchor + addition, 1)
+old = """$("logout").onclick = () => {
+  localStorage.removeItem("zc_session");
+  renderAuth();
+};"""
+new = """$("logout").onclick = async () => {
+  const sure = await askConfirm({
+    title: "Sign out?",
+    text: "You will need to sign in with Telegram again to upload and like canvases.",
+    ok: "Sign out",
+    icon: '<path d="M9 4H5v16h4"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/>'
+  });
+  if (!sure) return;
+  localStorage.removeItem("zc_session");
+  renderAuth();
+};"""
+if new not in s:
+    assert s.count(old) == 1, "Expected one fork sign-out handler to port"
+    s = s.replace(old, new, 1)
+assert 'icon.innerHTML = opts.icon || dlg.dataset.icon;' in s
+assert 'const sure = await askConfirm({' in s
+p.write_text(s)
+PY
+        cat "$RUNNER_TEMP/canvas-index-ours" > "$path"
+        git add -- "$path" ;;
       build.gradle.kts) python3 fc/resolve-version-merge.py; git add -- "$path" ;;
       *) echo "Unresolved upstream source conflict: $path" >&2; exit 1 ;;
     esac
