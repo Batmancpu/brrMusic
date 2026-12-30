@@ -1488,4 +1488,12 @@
 
     <string name="glass_popup_editing_dark">Now editing the dark mode preset</string>
 
+    <string name="keep_screen_on">Keep screen on</string>
+
+    <string name="keep_screen_on_subtitle">Keeps the screen awake while Now Playing is open; your device timeout stays unchanged</string>
+
+    <string name="auto_play_on_bluetooth_connection">Auto-play on Bluetooth connection</string>
+
+    <string name="auto_play_on_bluetooth_connection_subtitle">Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself</string>
+
 </resources>
