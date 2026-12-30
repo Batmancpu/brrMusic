@@ -1124,10 +1124,12 @@ internal fun CustomAlbumLogo(
     }
 }
 
-/** "Positions" -> "Positions.zenithdesign", with characters a file name can't hold dropped. */
-private fun designFileName(title: String): String {
+/** "Positions" -> "Positions.zenithdesign", or "Positions [3D].zenithdesign" when the 3D effect is used. */
+private fun designFileName(context: android.content.Context, id: String, title: String): String {
     val clean = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").trim().take(60).trim()
-    return "${clean.ifEmpty { "album-design" }}.zenithdesign"
+    val parallax = ParallaxStore.get(context, id)
+    val tag = if (parallax.on && parallax.layers.isNotEmpty()) " [3D]" else ""
+    return "${clean.ifEmpty { "album-design" }}$tag.zenithdesign"
 }
 
 @Composable
@@ -1207,6 +1209,17 @@ internal fun AlbumCustomizerHost(browseId: String, title: String = "") {
     BackHandler { AlbumCustomizer.cancel(context) }
     var edit3d by remember { mutableStateOf(false) }
     if (edit3d) ParallaxEditor(browseId) { edit3d = false }
+    var askReset by remember { mutableStateOf(false) }
+    if (askReset) {
+        ResetDesignDialog(
+            onConfirm = {
+                AlbumCustomizer.draft = AlbumCustom()
+                ParallaxStore.reset(browseId)
+                askReset = false
+            },
+            onDismiss = { askReset = false },
+        )
+    }
     var tab by remember { mutableIntStateOf(0) }
     var showFile by remember { mutableStateOf(false) }
     var hidden by remember { mutableStateOf(false) }
@@ -1385,12 +1398,16 @@ internal fun AlbumCustomizerHost(browseId: String, title: String = "") {
                     onClick = { importer.launch(arrayOf("*/*")) },
                 ) { Text("Import") }
                 PanelPill(
-                    onClick = { exporter.launch(designFileName(title)) },
+                    onClick = { exporter.launch(designFileName(context, browseId, title)) },
                 ) { Text("Export") }
                 PanelPill(
                     onClick = {
                         scope.launch {
-                            val ok = AlbumCustomizer.shareDesign(context, AlbumCustomizer.draft, designFileName(title))
+                            val ok = AlbumCustomizer.shareDesign(
+                                context,
+                                AlbumCustomizer.draft,
+                                designFileName(context, browseId, title),
+                            )
                             if (!ok) {
                                 android.widget.Toast.makeText(
                                     context,
@@ -1413,7 +1430,7 @@ internal fun AlbumCustomizerHost(browseId: String, title: String = "") {
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PanelPill(onClick = { AlbumCustomizer.draft = AlbumCustom() }, subtle = true) { Text("Reset") }
+                PanelPill(onClick = { askReset = true }, subtle = true) { Text("Reset") }
                 PanelPill(onClick = { hidden = true }, subtle = true) { Text("Hide") }
                 PanelPill(onClick = { edit3d = true }, subtle = true) { Text("3D") }
                 PanelPill(onClick = { showFile = !showFile }, subtle = true) {
