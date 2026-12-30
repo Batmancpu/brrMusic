@@ -1482,4 +1482,10 @@
 
     <string name="glass_popup_reset">Reset popup glass</string>
 
+    <string name="glass_popup_edit_dark">Edit dark mode</string>
+
+    <string name="glass_popup_editing_light">Now editing the light mode preset</string>
+
+    <string name="glass_popup_editing_dark">Now editing the dark mode preset</string>
+
 </resources>
