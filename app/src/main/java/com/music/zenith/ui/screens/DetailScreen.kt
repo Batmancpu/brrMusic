@@ -24,6 +24,13 @@ import com.music.zenith.ui.components.GLASS_JELLY_PRESS_WIDE
 import com.music.zenith.ui.components.PageChromeAccent
 import com.music.zenith.ui.theme.legibleOn
 import com.music.zenith.ui.components.PageChromeTint
+import com.music.zenith.ui.components.GlassAlertDialog
+import com.music.zenith.ui.components.AlertAction
+import com.music.zenith.ui.components.AlertRule
+import com.music.zenith.ui.components.rememberMacOSPopupState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.music.zenith.ui.components.glassJelly
 import com.music.zenith.ui.components.liquidGlassRim
 import com.music.zenith.ui.components.LocalLiquidGlassEnabled
@@ -671,6 +678,16 @@ fun DetailScreen(
     }
     BackHandler(enabled = folderState?.selecting == true) { folderState?.clear() }
 
+    // Popup "Tentang artis", dibuka dari tombol i di baris aksi.
+    var showArtistInfo by remember(page.browseId) { mutableStateOf(false) }
+    if (isArtist && showArtistInfo) {
+        ArtistInfoPopup(
+            page = page,
+            palette = palette,
+            onDismiss = { showArtistInfo = false },
+        )
+    }
+
     // What marks a row as already downloaded, tinted from the sleeve like the
     // rest of the page. Null on any page that is itself a reading of this
     // device — the Downloads folder, one downloaded playlist — where every row
@@ -916,7 +933,7 @@ fun DetailScreen(
                     Column(arriveFade()) {
                     ActionRow(
                         onPlay = { onPlay(songs) },
-                        onShuffle = { onShuffle(songs) },
+                        onInfo = { showArtistInfo = true },
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
@@ -1268,7 +1285,19 @@ fun DetailScreen(
                     }
                 }
             }
-            if (isArtist) aboutItem()
+            // Teks dan statistik artis sudah pindah ke popup; kaki halaman hanya signature.
+            if (isArtist && aboutSignature != null) {
+                item(key = "about-signature") {
+                    Box(Modifier.padding(top = 28.dp)) {
+                        AboutSignature(
+                            signature = aboutSignature,
+                            name = page.title,
+                            palette = palette,
+                            horizontalPadding = ARTIST_CONTENT_GUTTER,
+                        )
+                    }
+                }
+            }
         }
 
                 if (folder != null && folderState != null && folderState.selecting) {
@@ -2241,44 +2270,9 @@ private fun gifVisibleRows(bitmap: androidx.compose.ui.graphics.ImageBitmap): Pa
     return if (bottom - top < 0.15f) null else top to bottom
 }
 
-/** Title logo colours already read, so a revisited album starts tinted. */
-private val LogoColors = androidx.compose.runtime.mutableStateMapOf<String, Color>()
-
-/** The manual accent set on the web when present, else the colour read from the logo. */
+/** Only a colour picked by hand (on the web) tints the page; nothing is read from the logo. */
 private fun logoInkOf(logo: AlbumLogo): Color? =
-    logo.accent?.let { Color(it) } ?: LogoColors[logo.imageUrl]
-
-/**
- * The dominant ink of a logo, favouring saturated colours over its white or
- * black trim. Null when that ink is too dark to fill a button on a dark page.
- */
-private fun logoColorOf(bitmap: androidx.compose.ui.graphics.ImageBitmap): Color? {
-    val pixels = bitmap.toPixelMap()
-    val step = (maxOf(pixels.width, pixels.height) / 160).coerceAtLeast(1)
-    val buckets = HashMap<Int, MutableList<Color>>()
-    for (y in 0 until pixels.height step step) {
-        for (x in 0 until pixels.width step step) {
-            val color = pixels[x, y]
-            if (color.alpha < 0.9f) continue
-            val key = ((color.red * 15).toInt() shl 8) or
-                ((color.green * 15).toInt() shl 4) or
-                (color.blue * 15).toInt()
-            buckets.getOrPut(key) { mutableListOf() }.add(color)
-        }
-    }
-    val best = buckets.values.maxByOrNull { colors ->
-        val first = colors.first()
-        val chroma = maxOf(first.red, first.green, first.blue) -
-            minOf(first.red, first.green, first.blue)
-        colors.size * (0.25f + chroma)
-    } ?: return null
-    val ink = Color(
-        red = best.map { it.red }.average().toFloat(),
-        green = best.map { it.green }.average().toFloat(),
-        blue = best.map { it.blue }.average().toFloat(),
-    )
-    return ink.takeIf { it.luminance() >= 0.08f }
-}
+    logo.accent?.let { Color(it) }
 
 /**
  * An album's title logo in place of its name. Vectors are tinted with the
@@ -2346,13 +2340,7 @@ private fun AlbumTitleLogo(
             onColor(Color(logo.accent))
             return@LaunchedEffect
         }
-        // A vector is drawn in the page's text colour, so it has none of its own.
-        if (isSvg) return@LaunchedEffect
-        val color = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            logoColorOf(image.toImageBitmap())
-        }
-        if (color != null) LogoColors[logo.imageUrl] = color
-        onColor(color)
+
     }
     AsyncImage(
         model = request,
@@ -2766,7 +2754,7 @@ private fun SwapArt(url: String?, modifier: Modifier = Modifier) {
 }
 
 /**
- * Shuffle • Play • Star — the artist page's action row, as Apple Music lays
+ * Info • Play • Star — the artist page's action row, as Apple Music lays
  * it out: a large Play circle with a small glass circle either side.
  *
  * The star is the page's existing subscribe toggle. Where the page offers none
@@ -2775,7 +2763,7 @@ private fun SwapArt(url: String?, modifier: Modifier = Modifier) {
 @Composable
 private fun ActionRow(
     onPlay: () -> Unit,
-    onShuffle: () -> Unit,
+    onInfo: () -> Unit,
     bottomSpace: Dp = 22.dp,
     /** The artist header's subscribe state, or null where it isn't offered. */
     subscription: SubscriptionState? = null,
@@ -2792,11 +2780,11 @@ private fun ActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
-            icon = ZenithIcons.Shuffle,
-            contentDescription = stringResource(R.string.shuffle),
-            onClick = onShuffle,
-            haptic = Haptic.Resume,
+            icon = ArtistInfoIcon,
+            contentDescription = stringResource(R.string.about_artist),
+            onClick = onInfo,
             size = ARTIST_SIDE_BUTTON,
+            iconScale = ARTIST_SIDE_ICON_SCALE,
             tint = playColor,
         )
 
@@ -2809,7 +2797,7 @@ private fun ActionRow(
 
         if (subscription != null) {
             CircleIconButton(
-                icon = if (subscription.subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                icon = if (subscription.subscribed) ArtistStarFilledIcon else ArtistStarIcon,
                 contentDescription = stringResource(
                     if (subscription.subscribed) R.string.unsubscribe else R.string.subscribe,
                 ),
@@ -2817,22 +2805,128 @@ private fun ActionRow(
                 haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
                 active = subscription.subscribed,
                 size = ARTIST_SIDE_BUTTON,
-                iconScale = 0.64f,
+                iconScale = ARTIST_SIDE_ICON_SCALE,
                 tint = playColor,
             )
         } else {
             CircleIconButton(
-                icon = Icons.Rounded.StarBorder,
+                icon = ArtistStarIcon,
                 contentDescription = stringResource(R.string.subscribe),
                 onClick = {},
                 size = ARTIST_SIDE_BUTTON,
                 enabled = false,
-                iconScale = 0.64f,
+                iconScale = ARTIST_SIDE_ICON_SCALE,
                 tint = playColor,
             )
         }
     }
     Spacer(Modifier.height(bottomSpace))
+}
+
+/** Huruf "i" polos berkait, seperti tombol info di halaman artis Apple Music. */
+private val ArtistInfoIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ArtistInfo",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M12,3.6a1.5,1.5 0 1,1 0,3a1.5,1.5 0 1,1 0,-3Z " +
+                "M9,9.4H12.9V18.8H15.6V20.5H8.6V18.8H11.1V11.1H9Z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
+    ).build()
+}
+
+/** Ukuran glyph tombol samping artis, dibuat kecil dan ringan ala Apple Music. */
+private const val ARTIST_SIDE_ICON_SCALE = 0.48f
+
+private val ArtistStarIcon: ImageVector by lazy { artistStar(filled = false) }
+
+private val ArtistStarFilledIcon: ImageVector by lazy { artistStar(filled = true) }
+
+/** Bintang bergaris tipis; [filled] untuk artis yang sudah di-subscribe. */
+private fun artistStar(filled: Boolean): ImageVector =
+    ImageVector.Builder(
+        name = "ArtistStar",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M12,3.3L14.35,9.26L20.75,9.66L15.8,13.74L17.41,19.94" +
+                "L12,16.5L6.59,19.94L8.2,13.74L3.25,9.66L9.65,9.26Z",
+        ),
+        fill = if (filled) androidx.compose.ui.graphics.SolidColor(Color.Black) else null,
+        stroke = androidx.compose.ui.graphics.SolidColor(Color.Black),
+        strokeLineWidth = 1.4f,
+        strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+    ).build()
+
+/** Kartu kaca jelly ala macOS berisi teks "Tentang artis" dan statistik. */
+@Composable
+private fun ArtistInfoPopup(
+    page: DetailPage,
+    palette: ArtworkPalette,
+    onDismiss: () -> Unit,
+) {
+    val motion = rememberMacOSPopupState(onClosed = onDismiss)
+    GlassAlertDialog(onDismiss = onDismiss, motion = motion, width = 320.dp) {
+        val onSurface = MaterialTheme.colorScheme.onSurface
+        val description = page.description?.takeIf { it.isNotBlank() }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 19.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = page.title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                color = onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.about_artist),
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = onSurface.copy(alpha = 0.6f),
+                textAlign = TextAlign.Center,
+            )
+        }
+        val hasStats = page.subscriberCountText != null || page.monthlyListenerCount != null
+        if (description != null || hasStats) {
+            AlertRule()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 12.dp),
+            ) {
+                if (description != null) {
+                    Text(
+                        text = linkedText(description, onSurface),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        color = onSurface,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                }
+                if (hasStats) {
+                    ArtistStatsRow(
+                        subscriberCountText = page.subscriberCountText,
+                        monthlyListenerCount = page.monthlyListenerCount,
+                        palette = palette.copy(onBackground = onSurface),
+                    )
+                }
+            }
+        }
+        AlertRule()
+        AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = motion::requestClose)
+    }
 }
 
 /** "Zenith Music for <nama>"; nama buatan pengguna didahulukan, seperti di seluruh aplikasi. */
