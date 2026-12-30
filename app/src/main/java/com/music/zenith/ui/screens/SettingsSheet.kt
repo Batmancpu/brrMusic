@@ -19,6 +19,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -2143,7 +2145,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            val appleMusicBlurTitle = "Rockly Flow (Beta)"
+            val appleMusicBlurTitle = "Rockly Flow"
             row(appleMusicBlurTitle, "background", "player", "blur", "flow", "rockly", "beta") {
                 // Menyalakan lewat popup Beta; mematikan langsung.
                 val onRocklyToggle: (Boolean) -> Unit = { on ->
@@ -2158,6 +2160,7 @@ fun SettingsScreen(
                     icon = SfIcons.Gradient,
                     title = appleMusicBlurTitle,
                     subtitle = "Smooth, deep artwork blur backdrop behind player controls",
+                    badge = "Beta",
                     trailing = {
                         // Di-reset tiap popup ditutup tanpa menyalakan, supaya thumb balik ke off.
                         androidx.compose.runtime.key(rocklySwitchSync) {
@@ -3288,6 +3291,7 @@ internal fun RowDivider() {
  * to approximate with the nearest speaker outline. Exactly one of it and [icon]
  * is expected; the painter wins where both are given.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsRow(
     icon: ImageVector? = null,
@@ -3327,18 +3331,20 @@ internal fun SettingsRow(
         }
         Spacer(Modifier.width(ICON_GAP))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Judul utuh dulu; badge turun ke baris bawah bila tidak muat di sebelahnya.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    // Judul yang mengalah saat sempit; badge diukur lebih dulu dan tetap utuh.
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (badge != null) {
-                    Spacer(Modifier.width(8.dp))
                     Badge(badge)
                 }
             }
@@ -3386,6 +3392,7 @@ private val LocalSubRowStandalone = staticCompositionLocalOf { false }
  * Also drawn as a plain toggle row of its own, under a divider. There it gets
  * the same gap above its title as below it, or the title sits on the line.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsSubRow(
     title: String,
@@ -3409,17 +3416,19 @@ internal fun SettingsSubRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (badge != null) {
-                    Spacer(Modifier.width(8.dp))
                     Badge(badge)
                 }
             }
