@@ -78,7 +78,7 @@ async function notifyDiscord(state) {
     console.error("DISCORD_STATUS_WEBHOOK_URL is not set");
     return;
   }
-  const embed = state.on
+  const embed = state.embed || (state.on
     ? {
         title: "\uD83D\uDEE0 Server maintenance",
         description: state.message || "Zenith Canvas is under maintenance. We will be back soon.",
@@ -88,7 +88,7 @@ async function notifyDiscord(state) {
         title: "\u2705 Server is back online",
         description: "Zenith Canvas is up and running again. Thanks for your patience!",
         color: 0x22c55e
-      };
+      });
   embed.timestamp = new Date().toISOString();
   try {
     const res = await fetch(url, {
@@ -96,9 +96,9 @@ async function notifyDiscord(state) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         username: process.env.DISCORD_STATUS_USERNAME || "Zenith Canvas",
-        content: "@everyone",
+        content: state.embed ? undefined : "@everyone",
         embeds: [embed],
-        allowed_mentions: { parse: ["everyone"] }
+        allowed_mentions: { parse: state.embed ? [] : ["everyone"] }
       }),
       signal: AbortSignal.timeout(5000)
     });
@@ -108,20 +108,26 @@ async function notifyDiscord(state) {
   }
 }
 
-// A failure here must not block the maintenance switch itself.
-async function setCanvasPublic(isPublic) {
-  if (!process.env.SUPABASE_SECRET_KEY) return;
+async function setBucketPublic(bucket, isPublic) {
   try {
-    const res = await fetch("https://ljckgisqhlypvszlckvf.supabase.co/storage/v1/bucket/canvas", {
+    const res = await fetch("https://ljckgisqhlypvszlckvf.supabase.co/storage/v1/bucket/" + bucket, {
       method: "PUT",
       headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ public: isPublic }),
       signal: AbortSignal.timeout(8000)
     });
-    if (!res.ok) console.error("canvas bucket visibility", res.status, await res.text());
+    if (!res.ok) console.error(bucket + " bucket visibility", res.status, await res.text());
+    return res.ok;
   } catch (error) {
-    console.error("canvas bucket visibility", error);
+    console.error(bucket + " bucket visibility", error);
+    return false;
   }
+}
+
+async function setCanvasPublic(isPublic) {
+  if (!process.env.SUPABASE_SECRET_KEY) return false;
+  const results = await Promise.all(["canvas", "artwork"].map((bucket) => setBucketPublic(bucket, isPublic)));
+  return results.every(Boolean);
 }
 
 async function setMaintenance(on, message, by) {
@@ -148,7 +154,6 @@ async function setMaintenance(on, message, by) {
   if (!res.ok) throw new Error("firestore patch " + res.status);
   const value = { on: !!on, message: cleanMessage, by: cleanBy };
   stateCache = { value, exp: Date.now() + STATE_CACHE_MS };
-  await setCanvasPublic(!value.on);
   if (previous.on !== value.on || (value.on && previous.message !== value.message)) {
     await notifyDiscord(value);
   }
@@ -263,4 +268,4 @@ async function isMaintenance(req) {
   return true;
 }
 
-module.exports = { googleToken, getMaintenance, setMaintenance, isMaintenance, readSession, isAdminUid, isTestUser, setTestUser };
+module.exports = { googleToken, getMaintenance, setMaintenance, isMaintenance, readSession, isAdminUid, isTestUser, setTestUser, setCanvasPublic, notifyDiscord };

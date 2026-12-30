@@ -1,0 +1,42 @@
+const { setCanvasPublic, notifyDiscord, getMaintenance } = require("./_maintenance");
+
+const UTC_OFFSET_HOURS = 7;
+const PRIVATE_FROM_HOUR = 23;
+const PUBLIC_FROM_HOUR = 5;
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== "Bearer " + secret) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  const hour = (new Date().getUTCHours() + UTC_OFFSET_HOURS) % 24;
+  const isPublic = hour >= PUBLIC_FROM_HOUR && hour < PRIVATE_FROM_HOUR;
+  const ok = await setCanvasPublic(isPublic);
+  if (ok && !(await getMaintenance(true)).on) {
+    await notifyDiscord({ embed: isPublic ? reopenedEmbed() : pausedEmbed() });
+  }
+  res.status(ok ? 200 : 502).json({ ok, public: isPublic });
+};
+
+function pausedEmbed() {
+  const reopen = new Date();
+  reopen.setUTCHours((PUBLIC_FROM_HOUR - UTC_OFFSET_HOURS + 24) % 24, 0, 0, 0);
+  if (reopen <= new Date()) reopen.setUTCDate(reopen.getUTCDate() + 1);
+  const now = Math.floor(Date.now() / 1000);
+  const back = Math.floor(reopen.getTime() / 1000);
+  return {
+    title: "\u23F8 Canvas paused for the night",
+    description: "Zenith Canvas was paused at <t:" + now + ":t> and will be back at around <t:" + back + ":t> (<t:" + back + ":R>).",
+    color: 0xf59e0b
+  };
+}
+
+function reopenedEmbed() {
+  return {
+    title: "\u25B6 Canvas is back",
+    description: "Zenith Canvas is available again. Enjoy!",
+    color: 0x22c55e
+  };
+}
