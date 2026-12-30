@@ -34,7 +34,7 @@ git commit -m validated
             self.git("commit","-m",str(i))
             self.targets.append(self.git("rev-parse","HEAD"))
         self.git("checkout","main")
-        (self.p/"plan").write_text("".join(f"{t}\t5\n" for t in self.targets))
+        (self.p/"plan").write_text("".join(f"{t}\\t1\\n" for t in self.targets))
     def tearDown(self):
         self.tmp.cleanup()
     def git(self,*args):
