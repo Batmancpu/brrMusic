@@ -38,6 +38,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import com.music.zenith.ui.player.PlayerBackHandler
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +83,7 @@ import com.music.zenith.ui.components.shelfStagger
  * app's own shared components.
  */
 
+private val RadioLogoShape = RoundedCornerShape(18.dp)
 private val RadioGridShape = RoundedCornerShape(16.dp)
 private val RadioWideShape = RoundedCornerShape(20.dp)
 private val RadioTileShape = RoundedCornerShape(14.dp)
@@ -112,6 +121,22 @@ fun RadioScreen(
     isPlaying: Boolean = false,
     showTitle: Boolean = true,
 ) {
+    var expandedKind by rememberSaveable { mutableStateOf<RadioShelfKind?>(null) }
+    val expanded = (state as? UiState.Success)?.data?.firstOrNull { it.kind == expandedKind }
+    PlayerBackHandler(enabled = expanded != null) { expandedKind = null }
+    if (expanded != null) {
+        RadioShowAll(
+            shelf = expanded,
+            contentPadding = contentPadding,
+            playingStationId = playingStationId,
+            isPlaying = isPlaying,
+            onBack = { expandedKind = null },
+            onStationClick = onStationClick,
+            modifier = modifier,
+        )
+        return
+    }
+
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -159,6 +184,7 @@ fun RadioScreen(
                     playingStationId = playingStationId,
                     isPlaying = isPlaying,
                     onStationClick = onStationClick,
+                    onShowAll = { expandedKind = it },
                 )
             }
         }
@@ -170,6 +196,7 @@ private fun LazyListScope.radioShelves(
     playingStationId: String?,
     isPlaying: Boolean,
     onStationClick: (RadioStation) -> Unit,
+    onShowAll: (RadioShelfKind) -> Unit,
 ) {
     val first = shelves.firstOrNull()?.stations.orEmpty()
     if (first.isEmpty()) {
@@ -196,6 +223,12 @@ private fun LazyListScope.radioShelves(
                 isPlaying = isPlaying,
                 onStationClick = onStationClick,
                 wide = index == 0,
+                // Arrow only on Top and Local; genre rows stay plain.
+                onShowAll = if (shelf.kind == RadioShelfKind.GENRE) {
+                    null
+                } else {
+                    { onShowAll(shelf.kind) }
+                },
             )
         }
     }
@@ -210,6 +243,7 @@ private fun RadioShelfRow(
     isPlaying: Boolean,
     onStationClick: (RadioStation) -> Unit,
     wide: Boolean = false,
+    onShowAll: (() -> Unit)? = null,
 ) {
     val title = when (shelf.kind) {
         RadioShelfKind.TOP -> stringResource(Res.string.radio_top_stations)
@@ -218,7 +252,7 @@ private fun RadioShelfRow(
     }
     val rowState = rememberShelfListState(rowKey)
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(title)
+        SectionHeader(title, onShowAll = onShowAll)
         BoxWithConstraints {
             // The wide card leaves the next one peeking in, as "On Air Now" does.
             val cardWidth = minOf(maxWidth * 0.84f, 340.dp)
@@ -248,6 +282,97 @@ private fun RadioShelfRow(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RadioShowAll(
+    shelf: RadioShelf,
+    contentPadding: PaddingValues,
+    playingStationId: String?,
+    isPlaying: Boolean,
+    onBack: () -> Unit,
+    onStationClick: (RadioStation) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = if (shelf.kind == RadioShelfKind.LOCAL) {
+        stringResource(Res.string.radio_local_stations)
+    } else {
+        stringResource(Res.string.radio_top_stations)
+    }
+    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item(key = "radio-all-header") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = PAGE_GUTTER, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(32.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+        items(shelf.more, key = { it.id }) { station ->
+            val active = station.id == playingStationId
+            Box(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 5.dp)) {
+                RadioListRow(
+                    station = station,
+                    active = active,
+                    playing = active && isPlaying,
+                    onClick = { onStationClick(station) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadioListRow(
+    station: RadioStation,
+    active: Boolean,
+    playing: Boolean,
+    onClick: () -> Unit,
+) {
+    val tone = remember(station.name) { radioTone(station.name) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RadioTileShape)
+            .instantPressClickable(shape = RadioTileShape, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))) {
+            RadioCover(station, tone, initialSize = 24)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                text = station.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stationSubtitle(station),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (active) {
+            PlayDisc(playing = playing, size = 30.dp, tint = tone)
         }
     }
 }
@@ -435,29 +560,39 @@ private fun RadioTile(
 }
 
 @Composable
-private fun RadioCover(station: RadioStation, tone: Color, modifier: Modifier = Modifier) {
-    // The cover fills the whole card. A pale ground sits behind logos with
-    // transparent corners; a station with no logo gets its tone and an initial.
-    val backdrop = if (station.artworkUrl != null) {
-        Brush.linearGradient(listOf(Color(0xFFF2F2F4), Color(0xFFE4E4E8)))
-    } else {
-        Brush.linearGradient(listOf(tone, lerp(tone, Color.Black, 0.55f)))
-    }
-    Box(modifier.fillMaxSize().background(backdrop)) {
+private fun RadioCover(
+    station: RadioStation,
+    tone: Color,
+    modifier: Modifier = Modifier,
+    initialSize: Int = 44,
+) {
+    // Favicons are often tiny, so they sit inset on a white plate instead of
+    // being stretched. The initial stays until the logo has really loaded.
+    var loaded by remember(station.artworkUrl) { mutableStateOf(false) }
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(listOf(tone, lerp(tone, Color.Black, 0.55f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!loaded) {
+            Text(
+                text = station.name.take(1).uppercase(),
+                fontSize = initialSize.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White.copy(alpha = 0.92f),
+            )
+        }
         if (station.artworkUrl != null) {
             AsyncImage(
                 model = station.artworkUrl,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Text(
-                text = station.name.take(1).uppercase(),
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Black,
-                color = Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.align(Alignment.Center),
+                contentScale = ContentScale.Fit,
+                onSuccess = { loaded = true },
+                modifier = Modifier
+                    .fillMaxSize(0.58f)
+                    .clip(RadioLogoShape)
+                    .background(if (loaded) Color.White else Color.Transparent),
             )
         }
     }
