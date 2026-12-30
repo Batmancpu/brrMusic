@@ -5883,12 +5883,12 @@ private fun ZenithApp(
                 showSleepTimer = fromPlayer,
                 // Song Info: menu langsung menutup, popup-nya tampil sendiri.
                 onShowSongInfo = { info ->
-                    songInfoBackdrop = if ((menuFromPlayer || menuFromQueue) && playerRaised && songMenuOrigin == null) {
-                        if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop
+                    if ((menuFromPlayer || menuFromQueue) && playerRaised && songMenuOrigin == null) {
+                        // Inside the player, so it can use the player's own glass.
+                        com.music.zenith.ui.player.PlayerSongInfoRequest.target.value = info
                     } else {
-                        pageBackdrop
+                        songInfoTarget = info
                     }
-                    songInfoTarget = info
                     songActions = null
                 },
                 // Offered for every playing track with a YouTube upload
@@ -6382,9 +6382,12 @@ private fun ZenithApp(
 
         // ---- Song Info ----
         songInfoTarget?.let { info ->
-            com.music.zenith.ui.components.SongInfoDialog(info, backdrop = songInfoBackdrop) {
-                songInfoTarget = null
-            }
+            com.music.zenith.ui.components.SongInfoPopup(
+                hazeState = hazeState,
+                song = info,
+                onDismiss = { songInfoTarget = null },
+                inPage = true,
+            )
         }
 
         // ---- Add to playlist / new playlist ----
