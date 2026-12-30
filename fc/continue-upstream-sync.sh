@@ -35,9 +35,9 @@ fi
 total=$((ahead + since))
 echo "Post-batch upstream check: $ahead not yet synced; $since synced since last APK; $total total pending."
 
-# Match the automatic run gate exactly: sync another small batch once at least
-# three new commits are available, or complete a release once 50 are pending.
-if (( ahead >= 3 || total >= 50 )); then
+# Match the automatic run gate exactly: drain every newly available commit,
+# and publish at each 50-commit release boundary.
+if (( ahead >= 1 || total >= 50 )); then
   echo "Upstream backlog remains; dispatching the next automatic batch immediately."
   gh workflow run brrmusic-main-release.yml --repo "$repo" --ref main -f mode=auto
 else
