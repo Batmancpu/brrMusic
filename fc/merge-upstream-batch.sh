@@ -56,11 +56,11 @@ if new not in s:
     assert s.count(old) == 1, "Expected one Canvas CSP style-src entry"
     s = s.replace(old, new, 1)
 links = (
-    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/regular/rounded.css">\\n'
-    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/solid/rounded.css">\\n'
+    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/regular/rounded.css">\n'
+    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@flaticon/flaticon-uicons@3.3.1/css/solid/rounded.css">\n'
 )
 if 'flaticon-uicons@3.3.1/css/regular/rounded.css' not in s:
-    anchor = '<title>Zenith Canvas</title>\\n'
+    anchor = '<title>Zenith Canvas</title>\n'
     assert s.count(anchor) == 1, "Expected one Canvas title insertion point"
     s = s.replace(anchor, anchor + links, 1)
 assert "font-src 'self' https://cdn.jsdelivr.net" in s
