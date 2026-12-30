@@ -501,12 +501,14 @@
 
   .lazyEnd { grid-column: 1 / -1; height: 1px; }
   .profBanner { position: absolute; top: 0; left: 0; right: 0; height: calc(250px + env(safe-area-inset-top, 0px)); overflow: hidden; pointer-events: none; background: repeating-radial-gradient(circle at 86% 24%, transparent 0 13px, rgba(255,255,255,0.09) 13px 14px), repeating-radial-gradient(circle at 8% 72%, transparent 0 19px, rgba(255,255,255,0.05) 19px 20px), radial-gradient(70% 90% at 12% 0%, #3b5bb5 0%, transparent 70%), radial-gradient(60% 80% at 92% 10%, #a8456b 0%, transparent 72%), linear-gradient(120deg, #252f63, #53357a 55%, #6d2f52); -webkit-mask-image: linear-gradient(180deg, #000 40%, rgba(0,0,0,0.55) 68%, transparent 100%); mask-image: linear-gradient(180deg, #000 40%, rgba(0,0,0,0.55) 68%, transparent 100%); }
-  .profBanner::before { content: ""; position: absolute; inset: -40px; background: var(--banner, none) center / cover no-repeat; filter: blur(26px) saturate(150%); opacity: 0.75; }
-  .profBanner.photo::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.18); }
+  .profBanner::before { content: ""; position: absolute; inset: 0; background: var(--banner, none) center / cover no-repeat; }
+  .profBanner.photo::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,0.28); }
+  #editPop .popCard { max-height: 88vh; overflow-y: auto; }
+  .editBanner { width: 100%; aspect-ratio: 3 / 2; max-height: 150px; border-radius: 16px; background: linear-gradient(rgba(0,0,0,0.28), rgba(0,0,0,0.28)), var(--banner, linear-gradient(120deg, #252f63, #53357a 55%, #6d2f52)) center / cover no-repeat; }
   #mine .prof > div:not(.profBanner) { position: relative; z-index: 1; }
   #themeBtn { z-index: 2; }
   :root[data-theme="light"] .profBanner { background: repeating-radial-gradient(circle at 86% 24%, transparent 0 13px, rgba(11,87,208,0.10) 13px 14px), repeating-radial-gradient(circle at 8% 72%, transparent 0 19px, rgba(179,56,111,0.08) 19px 20px), radial-gradient(70% 90% at 12% 0%, #a9c2ff 0%, transparent 70%), radial-gradient(60% 80% at 92% 10%, #ffc2d4 0%, transparent 72%), linear-gradient(120deg, #c9d8ff, #e1d0fb 55%, #fad3df); }
-  :root[data-theme="light"] .profBanner.photo::after { background: rgba(255,255,255,0.35); }
+
   #mine .prof { position: relative; padding-top: calc(60px + env(safe-area-inset-top, 0px)); }
   #mine .avatar { background-size: cover; background-position: center; }
   .profActs .chipBtn { padding-left: 8px; padding-right: 8px; font-size: 13px; }
@@ -853,6 +855,12 @@
   <div class="popCard" role="dialog" aria-modal="true" aria-labelledby="editTitle">
     <h3 id="editTitle">Edit profile</h3>
     <div class="editBody">
+      <div id="editBannerView" class="editBanner"></div>
+      <div class="editRow">
+        <label for="editBannerFile">Choose banner</label>
+        <button id="editBannerRemove" type="button">Remove banner</button>
+      </div>
+      <input id="editBannerFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
       <div id="editAvatar" class="avatar">Z</div>
       <div class="editRow">
         <label for="editPhoto">Choose photo</label>
@@ -1007,8 +1015,8 @@ function paintProfile() {
   $("profName").textContent = nm;
   setAvatar($("avatar"), nm, p.photo);
   const banner = $("profBanner");
-  banner.classList.toggle("photo", !!p.photo);
-  banner.style.setProperty("--banner", p.photo ? "url(" + JSON.stringify(p.photo) + ")" : "");
+  banner.classList.toggle("photo", !!p.banner);
+  banner.style.setProperty("--banner", p.banner ? "url(" + JSON.stringify(p.banner) + ")" : "");
 }
 
 function renderAuth() {
@@ -1148,9 +1156,12 @@ $("themeBtn").onclick = () => {
 };
 
 let draftPhoto = "";
+let draftBanner = "";
 
 function paintDraft() {
   setAvatar($("editAvatar"), $("editName").value.trim() || $("editName").placeholder, draftPhoto);
+  $("editBannerView").style.setProperty("--banner", draftBanner ? "url(" + JSON.stringify(draftBanner) + ")" : "");
+  if (!draftBanner) $("editBannerView").style.removeProperty("--banner");
 }
 
 function closeEdit() {
@@ -1162,6 +1173,7 @@ function closeEdit() {
 $("editProf").onclick = () => {
   const p = localProfile();
   draftPhoto = p.photo || "";
+  draftBanner = p.banner || "";
   $("editName").value = p.name || "";
   $("editName").placeholder = (session() && session().name) || "member";
   $("editError").textContent = "";
@@ -1195,9 +1207,31 @@ $("editPhoto").onchange = async () => {
   }
 };
 
+$("editBannerRemove").onclick = () => { draftBanner = ""; paintDraft(); };
+
+$("editBannerFile").onchange = async () => {
+  const file = $("editBannerFile").files[0];
+  $("editBannerFile").value = "";
+  if (!file) return;
+  try {
+    const img = await readImage(file);
+    const sw = Math.min(img.naturalWidth, img.naturalHeight * 1.5);
+    const sh = sw / 1.5;
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(Math.min(1200, sw));
+    cv.height = Math.round(cv.width / 1.5);
+    cv.getContext("2d").drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, cv.width, cv.height);
+    draftBanner = cv.toDataURL("image/jpeg", 0.85);
+    $("editError").textContent = "";
+    paintDraft();
+  } catch (e) {
+    $("editError").textContent = "Banner could not be read. Choose another image.";
+  }
+};
+
 $("editSave").onclick = () => {
   try {
-    localStorage.setItem(profKey(), JSON.stringify({ name: $("editName").value.trim(), photo: draftPhoto }));
+    localStorage.setItem(profKey(), JSON.stringify({ name: $("editName").value.trim(), photo: draftPhoto, banner: draftBanner }));
   } catch (e) {
     $("editError").textContent = "Could not save. Browser storage is full or blocked.";
     return;
