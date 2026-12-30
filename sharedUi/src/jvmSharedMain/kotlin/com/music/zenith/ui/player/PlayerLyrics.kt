@@ -1850,6 +1850,8 @@ internal fun LyricsGlobeMenuHost(
     onRomanize: () -> Unit,
     onProviders: () -> Unit,
     hazeState: dev.chrisbanes.haze.HazeState? = null,
+    /** Rows listed above the globe's own. */
+    extra: List<LyricsMenuEntry> = emptyList(),
 ) {
     val popover = LocalLyricsMenuPopover.current
     val romanizeLabel = stringResource(
@@ -1857,7 +1859,7 @@ internal fun LyricsGlobeMenuHost(
     )
     val providerLabel = stringResource(Res.string.lyrics_provider_current)
     val romanizeEnabled = enabled && state !is LyricsTranslationUiState.SameLanguage
-    val entries = listOf(
+    val entries = extra + listOf(
         LyricsMenuEntry(romanizeLabel, Icons.Rounded.SortByAlpha, romanizeEnabled) {
             menu.open = false
             onRomanize()
@@ -1915,7 +1917,8 @@ private fun LyricsGlobeMenuFallback(menu: LyricsGlobeMenu, entries: List<LyricsM
                     val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                     layout(p.width, p.height) {
                         p.place(
-                            (anchor.left - rootOrigin.x).toInt(),
+                            (anchor.left - rootOrigin.x).toInt()
+                                .coerceAtMost((constraints.maxWidth - p.width).coerceAtLeast(0)),
                             (anchor.top - rootOrigin.y - 10.dp.toPx()).toInt() - p.height,
                         )
                     }
@@ -2522,7 +2525,10 @@ private fun LyricsPanelList(
             // below takes taps at the initial pass, so while a pick is open it
             // would swallow every choice before the row ever saw it.
             .revealLyricsControlsOnTap(!controlsOpen && !picking, onBottomHalfTap)
-            .fadingEdges(),
+            .fadingEdges(
+                topFade = LocalLyricsTopFade.current,
+                topClear = if (LocalLyricsTopFade.current > 28.dp) 0.15f else 0f,
+            ),
         // Each row carries GLOW_ROOM of its own inset for the halo, so the
         // list hands that much back — otherwise the lines would sit a glow's
         // width further apart and further in than they used to.

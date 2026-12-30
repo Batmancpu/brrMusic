@@ -138,15 +138,25 @@ internal fun keepScrollInList(listState: LazyListState) = object : NestedScrollC
  */
 private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = FastOutSlowInEasing)
 
+/** Tinggi fade atas lirik; diperpanjang oleh panel lirik landscape. */
+internal val LocalLyricsTopFade = androidx.compose.runtime.compositionLocalOf { 28.dp }
+
 /** Softens the list where it meets the header and the scrubber. */
-internal fun Modifier.fadingEdges(bottomFade: androidx.compose.ui.unit.Dp = 28.dp): Modifier = this
+internal fun Modifier.fadingEdges(
+    bottomFade: androidx.compose.ui.unit.Dp = 28.dp,
+    topFade: androidx.compose.ui.unit.Dp = 28.dp,
+    /** Porsi teratas [topFade] yang benar-benar kosong. */
+    topClear: Float = 0f,
+): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
-        val fade = 28.dp.toPx()
+        val fade = topFade.toPx()
         drawRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black),
+                0f to Color.Transparent,
+                topClear to Color.Transparent,
+                1f to Color.Black,
                 startY = 0f,
                 endY = fade,
             ),
