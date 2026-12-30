@@ -166,6 +166,7 @@ object MusicVideoEngine {
     /** Shows [videoId]'s picture over [audioId]'s audio, which keeps playing untouched. Main thread. */
     fun showPictureOver(audioId: String, videoId: String) {
         if (audioId == videoId) return
+        TrackLog.d(TAG, "video: showing picture of $videoId over $audioId", about = audioId)
         noPicture -= videoId
         _companions.update { it + (audioId to videoId) }
         prefetchNext = true
@@ -468,6 +469,38 @@ object MusicVideoEngine {
      * way from the start next time.
      */
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
+        val skip = refused[videoId].orEmpty().toSet()
+        return try {
+            resolveFromCatalog(videoId, cap) ?: fallbackClientPicture(videoId, cap, skip)
+        } catch (e: StreamResolveException) {
+            fallbackClientPicture(videoId, cap, skip) ?: throw e
+        }
+    }
+
+    /**
+     * The catalog's video clients can all come back empty or refused (WEB_REMIX
+     * 403s its video URLs while the rest answer without a stream); the anonymous
+     * visionOS client, which the audio already relies on, gets the last turn.
+     */
+    private suspend fun fallbackClientPicture(
+        videoId: String,
+        cap: Int,
+        skip: Set<String>,
+    ): InnerTubeXResolver.VideoStream? {
+        TrackLog.w(TAG, "video: catalog gave no usable picture; asking ${InnerTubeXResolver.VISIONOS_CLIENT}", about = videoId)
+        return try {
+            withContext(Dispatchers.IO) {
+                InnerTubeXResolver.extractVideo(videoId, cap, skip, client = InnerTubeXResolver.VISIONOS_CLIENT)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TrackLog.w(TAG, "video: ${InnerTubeXResolver.VISIONOS_CLIENT} found no picture: ${e.message}", about = videoId)
+            null
+        }
+    }
+
+    private suspend fun resolveFromCatalog(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
         val skip = refused[videoId].orEmpty().toSet()
         if (videoId !in ageGated) {
             val plain = try {
