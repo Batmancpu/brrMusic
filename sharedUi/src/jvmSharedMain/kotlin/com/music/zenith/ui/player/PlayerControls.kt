@@ -847,7 +847,7 @@ internal fun CircleGlyph(
     popOnActive: Boolean = false,
 ) {
     val haptics = rememberHaptics()
-    val ringColor = LocalPlayerTint.current
+    val ringColor = Color.White
     val pop = remember { Animatable(1f) }
     val tilt = remember { Animatable(0f) }
     val burst = remember { Animatable(0f) }
@@ -911,7 +911,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = LocalPlayerTint.current,
+                tint = Color.White,
                 modifier = Modifier
                     .size(26.dp)
                     .graphicsLayer {
@@ -2075,7 +2075,7 @@ private fun LosslessOrStats(
         // and is a chip that opens the stream details card when tapped.
         nerdStats?.isHiQuality == true && nerdStats.isJioSaavn() -> LosslessLabel(
             text = "JioSaavn",
-            animated = false,
+            animated = true,
             iconPainter = painterResource(Res.drawable.ic_jiosaavn),
             iconSize = 13.dp,
             chip = true,
@@ -2084,7 +2084,7 @@ private fun LosslessOrStats(
         )
         nerdStats?.isHiQuality == true -> LosslessLabel(
             text = stringResource(Res.string.high_quality),
-            animated = false,
+            animated = true,
             iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
             // A Material glyph's own size is 24dp; the badge's are drawn small.
             iconSize = 13.dp,
@@ -2176,7 +2176,7 @@ private fun LosslessLabel(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint = LocalPlayerTint.current.copy(alpha = if (animated) 0.7f else 0.45f)
+        val tint = Color.White
         // At the drawable's own size — the wave is wide, the double-D
         // nearly square, and one box squashed one of them.
         Icon(
@@ -2195,7 +2195,7 @@ private fun LosslessLabel(
                     fontWeight = FontWeight.Medium,
                     fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + BADGE_SIZE_BUMP).sp,
                 ),
-                color = LocalPlayerTint.current.copy(alpha = 0.45f),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2562,7 +2562,7 @@ private fun ShimmerText(
         ),
         label = "lossless-shimmer-progress",
     )
-    val tint = LocalPlayerTint.current
+    val tint = Color.White
     val baseColor = tint.copy(alpha = baseAlpha)
     // The glyphs are laid out and drawn once, in the plain tint, and the moving
     // band is painted over them in the draw phase with SrcIn — which keeps the
