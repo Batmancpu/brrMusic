@@ -1298,6 +1298,45 @@ function lazyList(list, items, build) {
   add();
 }
 
+var listMemo = {};
+var SIGNED_MAX_AGE = 50 * 60 * 1000;
+
+function hasSignedUrl(items) {
+  return items.some((i) => String(i.url).includes("token="));
+}
+
+function readList(kind) {
+  const key = "zc_list_" + kind + "_" + profKey();
+  let hit = listMemo[key];
+  if (!hit) {
+    try { hit = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+  }
+  if (!hit || !Array.isArray(hit.items)) return null;
+  if (hasSignedUrl(hit.items) && Date.now() - hit.at > SIGNED_MAX_AGE) return null;
+  return hit;
+}
+
+function saveList(kind, items) {
+  const key = "zc_list_" + kind + "_" + profKey();
+  listMemo[key] = { at: Date.now(), items };
+  try { localStorage.setItem(key, JSON.stringify(listMemo[key])); } catch (e) {}
+}
+
+// True when the list on screen already shows these items, so it is left untouched.
+function keepList(list, items, at) {
+  const sig = profKey() + JSON.stringify(items, (k, v) => (k === "url" ? String(v).split("?")[0] : v));
+  const stale = hasSignedUrl(items) && Date.now() - Number(list.dataset.at || 0) > SIGNED_MAX_AGE;
+  if (list.dataset.sig === sig && !stale) return true;
+  list.dataset.sig = sig;
+  list.dataset.at = String(at);
+  return false;
+}
+
+function clearList(list) {
+  list.innerHTML = "";
+  list.dataset.sig = "";
+}
+
 function setProfTab(tab) {
   for (const b of document.querySelectorAll("#profTabs button")) {
     const on = b.dataset.tab === tab;
@@ -2768,18 +2807,19 @@ async function loadArtworks() {
   const run = ++artRun;
   const status = $("artStatus");
   const list = $("artList");
-  list.innerHTML = "";
-  profData.art = [];
-  paintStats();
-  if (!session()) { status.textContent = ""; return; }
-  status.textContent = "Loading...";
-  try {
-    const data = await api("mine", { action: "artworks" });
-    if (run !== artRun) return;
-    const items = (data.items || []).filter((i) => i.kind);
+  if (!session()) {
+    clearList(list);
+    profData.art = [];
+    paintStats();
+    status.textContent = "";
+    return;
+  }
+  const render = (items, at) => {
     profData.art = items;
     paintStats();
     status.textContent = items.length ? "" : "You haven't uploaded any logos or signatures yet.";
+    if (keepList(list, items, at)) return;
+    list.innerHTML = "";
     const labels = { approved: "Approved", pending: "Pending", rejected: "Rejected" };
     lazyList(list, items, (it) => {
       const cell = document.createElement("div");
@@ -2822,8 +2862,24 @@ async function loadArtworks() {
       }
       return cell;
     });
+  };
+  const cached = readList("art");
+  if (cached) {
+    render(cached.items, cached.at);
+  } else {
+    clearList(list);
+    profData.art = [];
+    paintStats();
+    status.textContent = "Loading...";
+  }
+  try {
+    const data = await api("mine", { action: "artworks" });
+    if (run !== artRun) return;
+    const items = (data.items || []).filter((i) => i.kind);
+    saveList("art", items);
+    render(items, Date.now());
   } catch (error) {
-    if (run === artRun) status.textContent = "Failed to load: " + error.message;
+    if (run === artRun && !cached) status.textContent = "Failed to load: " + error.message;
   }
 }
 
@@ -4087,19 +4143,21 @@ let mineRun = 0;
 async function loadMine() {
   const run = ++mineRun;
   const list = $("mineList");
-  list.innerHTML = "";
-  profData.canvas = [];
-  paintStats();
-  if (!session()) { $("mineStatus").textContent = "Sign in with Telegram to see your uploads."; return; }
-  $("mineStatus").textContent = "Loading...";
+  if (!session()) {
+    clearList(list);
+    profData.canvas = [];
+    paintStats();
+    $("mineStatus").textContent = "Sign in with Telegram to see your uploads.";
+    return;
+  }
   loadQuota();
-  try {
-    const data = await api("mine", {});
-    if (run !== mineRun) return;
+  const render = (data, at) => {
     const labels = { approved: "Approved", pending: "Pending", rejected: "Rejected" };
     $("mineStatus").textContent = data.items.length ? "" : "You haven't uploaded any canvases yet.";
     profData.canvas = data.items;
     paintStats();
+    if (keepList(list, data.items, at)) return;
+    list.innerHTML = "";
     lazyList(list, data.items, (it) => {
       const cell = document.createElement("div");
       cell.className = "cell";
@@ -4147,8 +4205,23 @@ async function loadMine() {
       cell.appendChild(likes);
       return cell;
     });
-  } catch (error) {
+  };
+  const cached = readList("canvas");
+  if (cached) {
+    render(cached, cached.at);
+  } else {
+    clearList(list);
+    profData.canvas = [];
+    paintStats();
+    $("mineStatus").textContent = "Loading...";
+  }
+  try {
+    const data = await api("mine", {});
     if (run !== mineRun) return;
+    saveList("canvas", data.items);
+    render(data, Date.now());
+  } catch (error) {
+    if (run !== mineRun || cached) return;
     $("mineStatus").textContent = "Failed to load: " + error.message;
   }
 }
