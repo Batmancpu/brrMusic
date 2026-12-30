@@ -57,6 +57,23 @@ class Batches(unittest.TestCase):
         first=plan(self.base,tip,self.base,"auto")[-1][0]
         self.assertEqual(first,self.commits[50])
         self.assertEqual([n for _,n in plan(first,tip,first,"auto")],[3]*10)
+
+    def test_300_commit_backlog_drains_across_immediate_auto_runs(self):
+        tip=self.add(300)
+        current=self.base
+        released=self.base
+        consumed=0
+        for _ in range(6):
+            batches=plan(current,tip,released,"auto")
+            self.assertTrue(batches)
+            boundary=batches[-1][0]
+            self.assertEqual(count(current,boundary),50)
+            consumed += count(current,boundary)
+            current=boundary
+            released=current
+        self.assertEqual(consumed,300)
+        self.assertEqual(current,tip)
+        self.assertEqual(plan(current,tip,released,"auto"),[])
     def test_rewrite_fails_closed(self):
         old=self.add(5)
         self.git("reset","--hard",self.base)
