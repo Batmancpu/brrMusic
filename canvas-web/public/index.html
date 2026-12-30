@@ -498,6 +498,42 @@
   #mine .badge { top: 6px; left: 6px; padding: 2px 7px; font-size: 10.5px; }
   #mine .likes { left: 8px; bottom: 6px; font-size: 12px; }
   @media (min-width: 520px) { #mine .artGrid { grid-template-columns: repeat(3, 1fr); } }
+
+  .lazyEnd { grid-column: 1 / -1; height: 1px; }
+  #mine .prof { position: relative; padding-top: calc(60px + env(safe-area-inset-top, 0px)); }
+  #mine .avatar { background-size: cover; background-position: center; }
+  .profActs .chipBtn { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+  #themeBtn { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 16px; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+  #themeBtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #themeBtn .sun, :root[data-theme="light"] #themeBtn .moon { display: none; }
+  :root[data-theme="light"] #themeBtn .sun { display: block; }
+
+  #editPop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,0); transition: background 0.18s ease; }
+  #editPop.show { background: rgba(0,0,0,0.55); }
+  #editPop.show .popCard { transform: none; opacity: 1; }
+  .editBody { display: grid; justify-items: center; gap: 12px; }
+  #editAvatar { width: 96px; height: 96px; margin: 0; background-size: cover; background-position: center; }
+  .editBody input[type=text] { width: 100%; padding: 12px 16px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .editRow { display: flex; gap: 8px; }
+  .editRow button, .editRow label { padding: 9px 16px; border-radius: 999px; font-size: 13px; color: var(--accent); background: var(--card); cursor: pointer; }
+  .editBody .dlgBtns { width: 100%; }
+  #editSave { color: var(--on-accent); background: var(--accent); }
+  #editError { min-height: 18px; margin: 0; font-size: 13px; color: var(--bad); }
+
+  :root[data-theme="light"] { color-scheme: light; --bg: #f6f7fb; --card: #ffffff; --card2: #e9ecf3; --line: rgba(30,35,50,0.12); --text: #1b1c1f; --muted: #5d636b; --accent: #0b57d0; --on-accent: #ffffff; --grad: linear-gradient(90deg, #0b57d0, #7b4fd6 55%, #b3386f); --ok: #137a36; --bad: #c5221f; --warn: #a45500; }
+  :root[data-theme="light"] .tabs { background: rgba(255,255,255,0.95); }
+  :root[data-theme="light"] .admList { background: var(--bg); }
+  :root[data-theme="light"] .seg.admSeg { background: rgba(255,255,255,0.94); }
+  :root[data-theme="light"] .qBar { background: rgba(0,0,0,0.08); }
+  :root[data-theme="light"] .qDots i { background: rgba(0,0,0,0.12); }
+  :root[data-theme="light"] .gWarn { color: #7a4a00; }
+  :root[data-theme="light"] .slide, :root[data-theme="light"] .likes, :root[data-theme="light"] #viewer .navBtn, :root[data-theme="light"] .feedSearch input { color: #fff; }
+  :root[data-theme="light"] .feedSearch input::placeholder { color: #d4d4de; }
+  :root[data-theme="light"] .artCell { background: #1b1c1f; }
+  :root[data-theme="light"] .artCap, :root[data-theme="light"] .drop.art .dropHint span { color: #c7c9d1; }
+  :root[data-theme="light"] .drop.art .dropHint { color: #fff; }
+  :root[data-theme="light"] #artDrop.bgLight .dropHint, :root[data-theme="light"] #artDrop.bgLight .dropHint span { color: #1b1c1f; }
+  :root[data-theme="light"] .ctlOv .hexInput { color: #fff; background: rgba(255,255,255,0.14); }
 </style>
 </head>
 <body>
@@ -668,6 +704,7 @@
 
   <section id="mine" hidden>
     <div class="prof">
+      <button id="themeBtn" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></button>
       <div id="loginBox" class="loginCard">
         <div class="loginLogo" aria-label="brrMusic"><svg viewBox="0 0 48 48" role="img" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M11 22v4M19 15v18M27 10v28M35 18v12"/></svg></div>
         <h2>Welcome to brrMusic Canvas</h2>
@@ -694,6 +731,7 @@
           <div><b id="stOk">0</b><span>Approved</span></div>
         </div>
         <div class="profActs">
+          <button id="editProf" class="chipBtn" type="button">Edit profile</button>
           <a id="appLink" class="chipBtn" hidden>Hubungkan APK</a>
           <button id="logout" class="chipBtn">Sign out</button>
         </div>
@@ -800,6 +838,27 @@
       <div class="popRow"><span>Animated GIF</span><b>Admin only for now</b></div>
     </div>
     <div class="guideFoot"><button id="guideOk" class="primary" type="button">Got it, let's start</button></div>
+  </div>
+</div>
+
+<div id="editPop" hidden>
+  <div class="popCard" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <h3 id="editTitle">Edit profile</h3>
+    <div class="editBody">
+      <div id="editAvatar" class="avatar">Z</div>
+      <div class="editRow">
+        <label for="editPhoto">Choose photo</label>
+        <button id="editRemove" type="button">Remove photo</button>
+      </div>
+      <input id="editPhoto" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <input id="editName" type="text" maxlength="30" autocomplete="off" aria-label="Display name">
+      <p class="popNote">Saved only in this browser.</p>
+      <p id="editError" role="alert"></p>
+      <div class="dlgBtns">
+        <button id="editCancel" type="button">Cancel</button>
+        <button id="editSave" type="button">Save</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -914,14 +973,36 @@ function refreshRole() {
   }).catch(() => {});
 }
 
+function profKey() {
+  const s = session();
+  let id = (s && s.name) || "member";
+  try { id = JSON.parse(atob(s.token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).uid || id; } catch (e) {}
+  return "zc_profile_" + id;
+}
+
+function localProfile() {
+  try { return JSON.parse(localStorage.getItem(profKey()) || "{}") || {}; } catch (e) { return {}; }
+}
+
+function setAvatar(el, name, photo) {
+  el.textContent = photo ? "" : name.slice(0, 1).toUpperCase() || "Z";
+  el.style.backgroundImage = photo ? "url(" + JSON.stringify(photo) + ")" : "";
+}
+
+function paintProfile() {
+  const s = session();
+  const p = s ? localProfile() : {};
+  const nm = s ? (p.name || s.name || "member") : "";
+  $("profName").textContent = nm;
+  setAvatar($("avatar"), nm, p.photo);
+}
+
 function renderAuth() {
   const s = session();
   $("loginBox").hidden = !!s;
   $("profHead").hidden = !s;
   $("profBody").hidden = !s;
-  const nm = s ? (s.name || "member") : "";
-  $("profName").textContent = nm;
-  $("avatar").textContent = nm.slice(0, 1).toUpperCase() || "Z";
+  paintProfile();
   if (!$("mine").hidden) { loadMine(); loadArtworks(); }
   refreshRole();
 }
@@ -1046,6 +1127,71 @@ try {
   if (pendingCode && !localStorage.getItem("zc_session")) pollLogin(pendingCode);
 } catch (e) {}
 
+$("themeBtn").onclick = () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("zc_theme", next); } catch (e) {}
+};
+
+let draftPhoto = "";
+
+function paintDraft() {
+  setAvatar($("editAvatar"), $("editName").value.trim() || $("editName").placeholder, draftPhoto);
+}
+
+function closeEdit() {
+  const pop = $("editPop");
+  pop.classList.remove("show");
+  setTimeout(() => { if (!pop.classList.contains("show")) pop.hidden = true; }, 200);
+}
+
+$("editProf").onclick = () => {
+  const p = localProfile();
+  draftPhoto = p.photo || "";
+  $("editName").value = p.name || "";
+  $("editName").placeholder = (session() && session().name) || "member";
+  $("editError").textContent = "";
+  paintDraft();
+  $("editPop").hidden = false;
+  requestAnimationFrame(() => $("editPop").classList.add("show"));
+};
+
+$("editName").oninput = paintDraft;
+$("editRemove").onclick = () => { draftPhoto = ""; paintDraft(); };
+$("editCancel").onclick = closeEdit;
+$("editPop").onclick = (e) => { if (e.target === $("editPop")) closeEdit(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("editPop").hidden) closeEdit(); });
+
+$("editPhoto").onchange = async () => {
+  const file = $("editPhoto").files[0];
+  $("editPhoto").value = "";
+  if (!file) return;
+  try {
+    const img = await readImage(file);
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = 256;
+    cv.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+    draftPhoto = cv.toDataURL("image/jpeg", 0.85);
+    $("editError").textContent = "";
+    paintDraft();
+  } catch (e) {
+    $("editError").textContent = "Photo could not be read. Choose another image.";
+  }
+};
+
+$("editSave").onclick = () => {
+  try {
+    localStorage.setItem(profKey(), JSON.stringify({ name: $("editName").value.trim(), photo: draftPhoto }));
+  } catch (e) {
+    $("editError").textContent = "Could not save. Browser storage is full or blocked.";
+    return;
+  }
+  paintProfile();
+  closeEdit();
+};
+
 $("logout").onclick = () => {
   localStorage.removeItem("zc_session");
   renderAuth();
@@ -1069,6 +1215,32 @@ function paintStats() {
   $("stLike").textContent = String(profData.canvas.reduce((n, i) => n + (i.likes || 0), 0));
   $("cntArt").textContent = String(profData.art.length);
   $("cntCanvas").textContent = String(profData.canvas.length);
+}
+
+var lazyStops = new WeakMap();
+
+function lazyList(list, items, build) {
+  const stopOld = lazyStops.get(list);
+  if (stopOld) stopOld();
+  let next = 0;
+  const end = document.createElement("div");
+  end.className = "lazyEnd";
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    observer.unobserve(end);
+    add();
+  }, { rootMargin: "300px" });
+  const add = () => {
+    const part = document.createDocumentFragment();
+    const limit = Math.min(items.length, next + 12);
+    for (; next < limit; next++) part.appendChild(build(items[next]));
+    list.insertBefore(part, end);
+    if (next < items.length) observer.observe(end);
+    else end.remove();
+  };
+  lazyStops.set(list, () => observer.disconnect());
+  list.appendChild(end);
+  add();
 }
 
 function setProfTab(tab) {
@@ -2554,7 +2726,7 @@ async function loadArtworks() {
     paintStats();
     status.textContent = items.length ? "" : "You haven't uploaded any logos or signatures yet.";
     const labels = { approved: "Approved", pending: "Pending", rejected: "Rejected" };
-    for (const it of items) {
+    lazyList(list, items, (it) => {
       const cell = document.createElement("div");
       cell.className = "artCell";
       const img = document.createElement("img");
@@ -2593,8 +2765,8 @@ async function loadArtworks() {
         badge.textContent = labels[it.status] || it.status;
         cell.appendChild(badge);
       }
-      list.appendChild(cell);
-    }
+      return cell;
+    });
   } catch (error) {
     if (run === artRun) status.textContent = "Failed to load: " + error.message;
   }
@@ -3873,7 +4045,7 @@ async function loadMine() {
     $("mineStatus").textContent = data.items.length ? "" : "You haven't uploaded any canvases yet.";
     profData.canvas = data.items;
     paintStats();
-    for (const it of data.items) {
+    lazyList(list, data.items, (it) => {
       const cell = document.createElement("div");
       cell.className = "cell";
       const video = document.createElement("video");
@@ -3918,8 +4090,8 @@ async function loadMine() {
       likes.className = "likes";
       likes.textContent = "\u2665 " + (it.likes || 0);
       cell.appendChild(likes);
-      list.appendChild(cell);
-    }
+      return cell;
+    });
   } catch (error) {
     if (run !== mineRun) return;
     $("mineStatus").textContent = "Failed to load: " + error.message;
