@@ -455,6 +455,32 @@ private val LYRIC_EASING = Easing { fraction ->
 }
 private const val LYRIC_SETTLE_MS = 400
 
+/** How far below the top the focused line sits, as a share of the list height. */
+private const val FOCUS_DROP = 0.12f
+
+private const val WAVE_INACTIVE_ALPHA = 0.35f
+private const val WAVE_BROWSING_ALPHA = 0.60f
+private const val WAVE_INACTIVE_SCALE = 0.93f
+
+/** Rise time plus a settle tail of one and a half times as long. */
+private const val WAVE_SCROLL_STRETCH = 2.5f
+private val WAVE_RISE = androidx.compose.animation.core.CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
+
+/** Rises to a slight overshoot, then settles back: damping 0.78. */
+private val WAVE_SCROLL_EASING = Easing { fraction ->
+    val peak = 1.02f
+    val split = 0.4f
+    val t = fraction.coerceIn(0f, 1f)
+    when {
+        t >= 1f -> 1f
+        t < split -> peak * WAVE_RISE.transform(t / split)
+        else -> {
+            val u = (t - split) / (1f - split)
+            1f + (peak - 1f) * 0.5f * (1f + kotlin.math.cos(Math.PI.toFloat() * u))
+        }
+    }
+}
+
 /**
  * How the rows fan out as the panel moves between lines.
  *
@@ -2239,6 +2265,8 @@ private fun LyricsPanelList(
 
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lyricsBlur by PlayerSettings.lyricsBlur.collectAsStateWithLifecycle()
+    val glowWave by PlayerSettings.glowWave.collectAsStateWithLifecycle()
+    val scrollEasing = if (glowWave) WAVE_SCROLL_EASING else LYRIC_EASING
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     val glowing = !reduceAnimation && !reduceDynamicBlur && lyricsBlur &&
@@ -2322,7 +2350,13 @@ private fun LyricsPanelList(
     // middle of the viewport.
     val focusOffset: (Int) -> Int = { size ->
         if (!centered) {
-            0
+            // Held a little below the top so the line just sung stays visible.
+            if (isSynced) {
+                val info = listState.layoutInfo
+                ((info.viewportEndOffset - info.viewportStartOffset) * FOCUS_DROP).toInt()
+            } else {
+                0
+            }
         } else {
             val info = listState.layoutInfo
             (info.viewportStartOffset + info.viewportEndOffset) / 2 - size / 2
@@ -2367,7 +2401,8 @@ private fun LyricsPanelList(
                 visible != null -> {
                     // The run-up stretched by the spring's tail: most of the move
                     // is done inside the run-up, the rest settles under the line.
-                    val span = (scrollLead(lines, clock.longValue) * SCROLL_MOVE_STRETCH).toInt()
+                    val stretch = if (glowWave) WAVE_SCROLL_STRETCH else SCROLL_MOVE_STRETCH
+                    val span = (scrollLead(lines, clock.longValue) * stretch).toInt()
                     val distance = (visible.offset - focusOffset(visible.size)).toFloat()
                     run = ScrollRun(run.id + 1, distance, span)
                     // The same curve the rows catch up on. Two different
@@ -2376,7 +2411,7 @@ private fun LyricsPanelList(
                     // looking like the panel cannot keep up with itself.
                     listState.animateScrollBy(
                         value = distance,
-                        animationSpec = tween(durationMillis = span, easing = LYRIC_EASING),
+                        animationSpec = tween(durationMillis = span, easing = scrollEasing),
                     )
                 }
                 // Somewhere off screen — after a seek, or a long instrumental
@@ -2506,9 +2541,18 @@ private fun LyricsPanelList(
             val blur by animateDpAsState(
                 targetValue = when {
                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
+                    glowWave -> when {
+                        distance == 0 || distance > 6 -> 0.dp
+                        distance == 1 -> 1.dp
+                        else -> 2.dp
+                    }
                     else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
                 },
-                animationSpec = tween(LYRIC_SETTLE_MS, delayMillis = fadeDelay, easing = LYRIC_EASING),
+                animationSpec = if (glowWave) {
+                    tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                } else {
+                    tween(LYRIC_SETTLE_MS, delayMillis = fadeDelay, easing = LYRIC_EASING)
+                },
                 label = "lyricBlur",
             )
             val lineAlpha by animateFloatAsState(
@@ -2517,10 +2561,15 @@ private fun LyricsPanelList(
                     isActive -> 1f
                     // Reading by hand is not following along: the stack flattens
                     // to one brightness so no row is being pointed at.
-                    browsing -> BROWSING_ALPHA
+                    browsing -> if (glowWave) WAVE_BROWSING_ALPHA else BROWSING_ALPHA
+                    glowWave -> WAVE_INACTIVE_ALPHA
                     else -> falloff[step]
                 },
-                animationSpec = tween(LYRIC_SETTLE_MS, delayMillis = fadeDelay, easing = LYRIC_EASING),
+                animationSpec = if (glowWave) {
+                    tween(750 + fadeDelay, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                } else {
+                    tween(LYRIC_SETTLE_MS, delayMillis = fadeDelay, easing = LYRIC_EASING)
+                },
                 label = "lyricAlpha",
             )
             if (line.isGap) {
@@ -2643,12 +2692,17 @@ private fun LyricsPanelList(
                     targetValue = when {
                         pressed -> PRESSED_SCALE
                         isActive -> 1f
+                        glowWave -> if (browsing || !isSynced) 1f else WAVE_INACTIVE_SCALE
                         else -> INACTIVE_SCALE
                     },
-                    animationSpec = tween(
-                        durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
-                        easing = LYRIC_EASING,
-                    ),
+                    animationSpec = if (glowWave && !pressed) {
+                        tween(800 + 2 * fadeDelay, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                    } else {
+                        tween(
+                            durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
+                            easing = LYRIC_EASING,
+                        )
+                    },
                     label = "lyricScale",
                 )
                 // Apple's bloom on the line being sung. Fades in and out with
@@ -2691,9 +2745,9 @@ private fun LyricsPanelList(
                         } else {
                             val elapsed = since.floatValue
                             run.delta * (
-                                LYRIC_EASING.transform(
+                                scrollEasing.transform(
                                     (elapsed / run.durationMs).coerceIn(0f, 1f),
-                                ) - LYRIC_EASING.transform(
+                                ) - scrollEasing.transform(
                                     ((elapsed - staggerDelay) / run.durationMs)
                                         .coerceIn(0f, 1f),
                                 )
@@ -3112,8 +3166,11 @@ private fun PanelVoice(
     val liquidFlow by PlayerSettings.liquidFlow.collectAsStateWithLifecycle()
     val glowWave by PlayerSettings.glowWave.collectAsStateWithLifecycle()
     if (glowWave && rise && line.isWordSynced && line.timingSource == null) {
+        // Inactive rows are dimmed as a whole by the list, so only the sung
+        // line dims its unsung words.
         val waveTail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung || !isActive) 1f else WAVE_INACTIVE_ALPHA,
+            animationSpec = tween(750, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             label = "waveTail",
         )
         Box(
@@ -3129,7 +3186,7 @@ private fun PanelVoice(
                 clock = clock,
                 style = lyricStyle,
                 dimAlpha = waveTail,
-                color = color,
+                color = Color.White,
             )
         }
     } else if (motionLine != null && rise && liquidFlow && line.isWordSynced && line.timingSource == null) {
