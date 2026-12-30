@@ -1028,6 +1028,8 @@ object AppSettings {
     val popupGlassClarityLevelDark = MutableStateFlow(POPUP_CLARITY_DEFAULT)
     val popupGlassBlurDark = MutableStateFlow(1f)
     val popupGlassTintDark = MutableStateFlow(POPUP_TINT_DEFAULT_DARK)
+    val popupGlassShade = MutableStateFlow(com.music.zenith.ui.components.POPUP_SHADE_DEFAULT)
+    val popupGlassShadeDark = MutableStateFlow(com.music.zenith.ui.components.POPUP_SHADE_DEFAULT)
 
     /** Pengaturan manual tiap efek Liquid Glass (blur, refraksi, pelangi, tepi, bayangan, kualitas). */
     val glassCustom = MutableStateFlow(GlassPreset.DEFAULT.custom)
@@ -1866,6 +1868,11 @@ object AppSettings {
             prefs.getFloat(KEY_POPUP_GLASS_BLUR + KEY_DARK_SUFFIX, 1f)
         popupGlassTintDark.value =
             prefs.getFloat(KEY_POPUP_GLASS_TINT + KEY_DARK_SUFFIX, POPUP_TINT_DEFAULT_DARK)
+        popupGlassShade.value =
+            prefs.getFloat("popup_glass_shade", com.music.zenith.ui.components.POPUP_SHADE_DEFAULT)
+        // Nilai gelap awalnya mengikuti nilai lama supaya setelan pengguna tidak berubah.
+        popupGlassShadeDark.value =
+            prefs.getFloat("popup_glass_shade" + KEY_DARK_SUFFIX, popupGlassShade.value)
         val glassDefault = GlassPreset.DEFAULT
         glassClarity.value = GlassClarity(
             if (prefs.contains(KEY_GLASS_CLARITY_LEVEL)) {
@@ -3129,10 +3136,18 @@ object AppSettings {
         prefs.edit().putFloat(key, clamped).apply()
     }
 
+    fun setPopupGlassShade(dark: Boolean, value: Float) {
+        val clamped = value.coerceIn(0f, 0.9f)
+        (if (dark) popupGlassShadeDark else popupGlassShade).value = clamped
+        val key = if (dark) "popup_glass_shade" + KEY_DARK_SUFFIX else "popup_glass_shade"
+        prefs.edit().putFloat(key, clamped).apply()
+    }
+
     fun resetPopupGlass(dark: Boolean) {
         setPopupGlassClarity(dark, POPUP_CLARITY_DEFAULT)
         setPopupGlassBlur(dark, 1f)
         setPopupGlassTint(dark, if (dark) POPUP_TINT_DEFAULT_DARK else POPUP_TINT_DEFAULT_LIGHT)
+        setPopupGlassShade(dark, com.music.zenith.ui.components.POPUP_SHADE_DEFAULT)
     }
 
     fun setGlassCustom(value: GlassCustom) {

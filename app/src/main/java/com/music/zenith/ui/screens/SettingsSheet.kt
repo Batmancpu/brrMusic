@@ -4501,6 +4501,8 @@ private fun PopupGlassGroup(active: Boolean) {
     val clarity by clarityFlow.collectAsStateWithLifecycle()
     val blur by blurFlow.collectAsStateWithLifecycle()
     val tint by tintFlow.collectAsStateWithLifecycle()
+    val shadeFlow = if (dark) AppSettings.popupGlassShadeDark else AppSettings.popupGlassShade
+    val shade by shadeFlow.collectAsStateWithLifecycle()
     fun percent(v: Float) = "${(v * 100f).roundToInt()}%"
 
     SettingsGroup(
@@ -4548,6 +4550,15 @@ private fun PopupGlassGroup(active: Boolean) {
             range = 0f..2f,
             enabled = active,
             onValueChange = { AppSettings.setPopupGlassTint(dark, it) },
+        )
+        RowDivider()
+        GlassSliderRow(
+            title = stringResource(R.string.glass_popup_shade),
+            valueText = percent(shade),
+            value = shade,
+            range = 0f..0.9f,
+            enabled = true,
+            onValueChange = { AppSettings.setPopupGlassShade(dark, it) },
         )
         RowDivider()
         SettingsRow(

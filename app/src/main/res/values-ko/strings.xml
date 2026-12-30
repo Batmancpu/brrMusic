@@ -1496,4 +1496,6 @@
 
     <string name="auto_play_on_bluetooth_connection_subtitle">Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself</string>
 
+    <string name="glass_popup_shade">Popup darkness</string>
+
 </resources>
