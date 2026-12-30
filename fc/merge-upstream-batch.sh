@@ -71,10 +71,10 @@ s, dialog_count = re.subn(
     s, count=1, flags=re.S
 )
 assert dialog_count == 1, "Expected one Canvas confirmation icon container"
-old_icon_code = """const icon = dlg.querySelector(".dlgIcon svg");
+old_icon_code = """    const icon = dlg.querySelector(".dlgIcon svg");
     if (!dlg.dataset.icon) dlg.dataset.icon = icon.innerHTML;
     icon.innerHTML = opts.icon || dlg.dataset.icon;"""
-new_icon_code = """dlg.querySelector(".dlgIcon span").className = "fi " + (opts.icon || "fi-rr-trash");"""
+new_icon_code = """    dlg.querySelector(".dlgIcon span").className = "fi " + (opts.icon || "fi-rr-trash");"""
 if old_icon_code in s:
     s = s.replace(old_icon_code, new_icon_code, 1)
 assert new_icon_code in s, "Expected Uicons confirmation icon handler"
