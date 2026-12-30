@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.zenith.data.settings.AppSettings
+import com.music.zenith.data.settings.GlassBarMetrics
 import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -964,11 +965,13 @@ internal fun Modifier.alertGlass(shape: RoundedCornerShape): Modifier {
     val glassOn = LocalLiquidGlassEnabled.current && isGlassSupported()
     val backdrop = LocalMenuBackdrop.current ?: LocalAppBackdrop.current
     return if (glassOn && !reduceDynamicBlur) {
-        // Kaca refraksi tetap ala Apple Music, tidak mengikuti slider glass app.
-        refractiveMenuGlass(
-            backdrop = backdrop,
+        // Resep kaca yang sama persis dengan nav bar.
+        liquidGlass(
             shape = shape,
-            dark = colors.dark,
+            source = backdrop,
+            clarityOverride = POPUP_GLASS_CLARITY,
+            customOverride = popupGlassCustom(),
+            edgeDepth = GlassBarMetrics.layout.edgeDepth,
         )
     } else {
         background(colors.fill, shape)
@@ -992,13 +995,14 @@ internal fun Modifier.alertSurface(
     val surface = when {
         reduceDynamicBlur -> background(colors.fill)
         !frosted || hazeState == null -> alertGlass(shape)
-        else -> optimizedHazeEffect(
-            state = hazeState,
-            style = menuFrost(
-                colors.fill,
-                alpha = if (colors.dark) ALERT_FROST_ALPHA_DARK else ALERT_FROST_ALPHA_LIGHT,
-            ),
-        )
+        else -> {
+            val tint = if (LocalLiquidGlassEnabled.current && isGlassSupported()) {
+                navGlassTint(colors.dark)
+            } else {
+                colors.fill.copy(alpha = if (colors.dark) ALERT_FROST_ALPHA_DARK else ALERT_FROST_ALPHA_LIGHT)
+            }
+            optimizedHazeEffect(state = hazeState, style = menuFrost(tint, alpha = tint.alpha))
+        }
     }
     // Alert di jendela sendiri sudah membawa rimnya; jangan tambah rim yang mengikuti slider.
     val ownGlass = LocalLiquidGlassEnabled.current && isGlassSupported() &&

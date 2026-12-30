@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.zenith.data.settings.AppSettings
+import com.music.zenith.data.settings.GlassBarMetrics
 import com.music.zenith.ui.components.backdrop.backdrops.SnapshotBackdrop
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.first
@@ -192,7 +193,10 @@ fun Modifier.iosMenuPanel(
     } else {
         colors.fill
     }
-    val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
+    val navTint = navGlassTint(colors.dark)
+    val fill = fillOverride ?: if (glassOn && (backdropFrost || hazeFrost)) {
+        navTint
+    } else if (backdropFrost || hazeFrost) {
         frostFill.copy(
             alpha = if (!glassOn) FLAT_MENU_FROST_ALPHA else frostAlpha ?: if (grayTint) {
                 if (darkNeutral) 0.55f else 0.50f
@@ -207,20 +211,25 @@ fun Modifier.iosMenuPanel(
     }
     val shadowed = if (castsShadow) iosMenuShadow() else this
     val surface = if (hazeFrost) {
-        val style = remember(colors, fill) { menuFrost(frostFill, alpha = fill.alpha) }
+        val style = remember(colors, fill) {
+            menuFrost(if (glassOn && fillOverride == null) fill else frostFill, alpha = fill.alpha)
+        }
         shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
     } else if (backdropFrost) {
-        // Kaca refraksi tetap ala Apple Music; tidak mengikuti slider glass app.
-        shadowed.refractiveMenuGlass(
-            backdrop = backdrop,
+        // Resep kaca yang sama persis dengan nav bar, termasuk slider glass app.
+        liquidGlass(
             shape = RoundedCornerShape(30.dp),
-            dark = colors.dark,
-            fillOverride = fill,
+            source = backdrop,
+            clarityOverride = POPUP_GLASS_CLARITY,
+            customOverride = popupGlassCustom(),
+            edgeDepth = GlassBarMetrics.layout.edgeDepth,
         )
     } else {
         shadowed.clip(IosMenuShape).background(fill)
     }
     val clipped = surface.clip(IosMenuShape)
+    // liquidGlass sudah membawa rim sendiri; rim dan border tambahan membuatnya beda.
+    if (backdropFrost) return clipped
     val rimmed = if (glassRim && glassOn) {
         clipped.liquidGlassRim(
             RoundedCornerShape(30.dp).continuous(),
