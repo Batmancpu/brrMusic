@@ -28,6 +28,9 @@ import com.music.zenith.ui.components.GlassAlertDialog
 import com.music.zenith.ui.components.AlertAction
 import com.music.zenith.ui.components.AlertRule
 import com.music.zenith.ui.components.rememberMacOSPopupState
+import com.music.zenith.data.stats.ArtistFacts
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -679,13 +682,9 @@ fun DetailScreen(
     BackHandler(enabled = folderState?.selecting == true) { folderState?.clear() }
 
     // Popup "Tentang artis", dibuka dari tombol i di baris aksi.
-    var showArtistInfo by remember(page.browseId) { mutableStateOf(false) }
-    if (isArtist && showArtistInfo) {
-        ArtistInfoPopup(
-            page = page,
-            palette = palette,
-            onDismiss = { showArtistInfo = false },
-        )
+    // Popup digambar oleh [ArtistInfoOverlay]; tutup bila halaman ini ditinggalkan.
+    androidx.compose.runtime.DisposableEffect(page.browseId) {
+        onDispose { artistInfoRequest = null }
     }
 
     // What marks a row as already downloaded, tinted from the sleeve like the
@@ -933,7 +932,18 @@ fun DetailScreen(
                     Column(arriveFade()) {
                     ActionRow(
                         onPlay = { onPlay(songs) },
-                        onInfo = { showArtistInfo = true },
+                        onInfo = {
+                            artistInfoRequest = ArtistInfoRequest(
+                                page = page,
+                                palette = palette,
+                                photoUrl = page.thumbnailUrl ?: appleArt?.heroUrl,
+                                signature = when {
+                                    signature?.framed == true -> signature?.companion
+                                    appleArt?.logoUrl != null -> signature
+                                    else -> null
+                                },
+                            )
+                        },
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
@@ -1282,19 +1292,6 @@ fun DetailScreen(
                                 modifier = Modifier.width(if (item.isVideo) VIDEO_CARD_WIDTH else SHELF_CARD_WIDTH),
                             )
                         }
-                    }
-                }
-            }
-            // Teks dan statistik artis sudah pindah ke popup; kaki halaman hanya signature.
-            if (isArtist && aboutSignature != null) {
-                item(key = "about-signature") {
-                    Box(Modifier.padding(top = 28.dp)) {
-                        AboutSignature(
-                            signature = aboutSignature,
-                            name = page.title,
-                            palette = palette,
-                            horizontalPadding = ARTIST_CONTENT_GUTTER,
-                        )
                     }
                 }
             }
@@ -2866,66 +2863,293 @@ private fun artistStar(filled: Boolean): ImageVector =
         strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
     ).build()
 
-/** Kartu kaca jelly ala macOS berisi teks "Tentang artis" dan statistik. */
+/** Isi popup artis yang diminta halaman, dipotret saat tombol i ditekan. */
+private data class ArtistInfoRequest(
+    val page: DetailPage,
+    val palette: ArtworkPalette,
+    val photoUrl: String?,
+    val signature: ArtistSignature?,
+)
+
+private var artistInfoRequest by mutableStateOf<ArtistInfoRequest?>(null)
+
+/** Dipasang di luar sumber haze, sejajar dengan alert lain di aplikasi. */
+@Composable
+internal fun ArtistInfoOverlay(hazeState: dev.chrisbanes.haze.HazeState) {
+    val request = artistInfoRequest ?: return
+    com.music.zenith.ui.theme.ArtistPageTheme(isArtist = true) {
+        androidx.compose.runtime.key(request.page.browseId) {
+            ArtistInfoPopup(
+                hazeState = hazeState,
+                page = request.page,
+                palette = request.palette,
+                photoUrl = request.photoUrl,
+                signature = request.signature,
+                onDismiss = { artistInfoRequest = null },
+            )
+        }
+    }
+}
+
+/** Kartu kaca jelly ala macOS: foto, genre, statistik, bio ringkas, dan signature artis. */
 @Composable
 private fun ArtistInfoPopup(
+    hazeState: dev.chrisbanes.haze.HazeState,
     page: DetailPage,
     palette: ArtworkPalette,
+    photoUrl: String?,
+    signature: ArtistSignature?,
     onDismiss: () -> Unit,
 ) {
     val motion = rememberMacOSPopupState(onClosed = onDismiss)
-    GlassAlertDialog(onDismiss = onDismiss, motion = motion, width = 320.dp) {
+    // Genre dicari di belakang layar; revision naik saat jawabannya datang.
+    LaunchedEffect(page.title) { ArtistFacts.noticed(page.title) }
+    val factsRevision by ArtistFacts.revision.collectAsStateWithLifecycle()
+    val genres = remember(page.title, factsRevision) { ArtistFacts.genresFor(page.title).take(3) }
+    com.music.zenith.ui.components.AlertScaffold(
+        hazeState = hazeState,
+        onDismiss = onDismiss,
+        motion = motion,
+        width = 320.dp,
+    ) {
         val onSurface = MaterialTheme.colorScheme.onSurface
         val description = page.description?.takeIf { it.isNotBlank() }
+        var expanded by remember { mutableStateOf(false) }
+        var clipped by remember { mutableStateOf(false) }
+        val scroll = rememberScrollState()
+
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 19.dp),
+                .heightIn(max = 540.dp)
+                // Tepi bawah memudar selama masih ada isi di bawahnya.
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    if (scroll.canScrollForward) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(Color.Black, Color.Transparent),
+                                startY = size.height - 40.dp.toPx(),
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+                // Tanpa overscroll: isi dan latarnya tidak ikut tertarik ke bawah.
+                .verticalScroll(scroll, overscrollEffect = null)
+                .padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (photoUrl != null) {
+                // Latar warna dari foto: diambil kecil lalu diblur, memudar ke kaca.
+                // Tingginya dilaporkan nol supaya isi lain digambar di atasnya.
+                AsyncImage(
+                    model = photoUrl.artworkAt(48),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, 0) { placeable.place(0, -20.dp.roundToPx()) }
+                        }
+                        .height(250.dp)
+                        .graphicsLayer {
+                            alpha = 0.55f
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent)),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                        .blur(32.dp),
+                )
+                AsyncImage(
+                    model = photoUrl.artworkAt(HEADER_ART_PX),
+                    contentDescription = page.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .popupRise(0, fromScale = 0.8f)
+                        .size(112.dp)
+                        .clip(CircleShape)
+                        .background(onSurface.copy(alpha = 0.08f)),
+                )
+                Spacer(Modifier.height(6.dp))
+            }
             Text(
                 text = page.title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
                 color = onSurface,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.popupRise(1).padding(horizontal = 16.dp),
             )
-            Text(
-                text = stringResource(R.string.about_artist),
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = onSurface.copy(alpha = 0.6f),
-                textAlign = TextAlign.Center,
-            )
-        }
-        val hasStats = page.subscriberCountText != null || page.monthlyListenerCount != null
-        if (description != null || hasStats) {
-            AlertRule()
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 12.dp),
-            ) {
-                if (description != null) {
+            if (genres.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.popupRise(2).padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    genres.forEach { genre ->
+                        Text(
+                            text = genre,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = onSurface.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(CircleShape)
+                                .background(onSurface.copy(alpha = 0.10f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+            val listeners = page.monthlyListenerCount
+            val subscribers = page.subscriberCountText
+            if (listeners != null || subscribers != null) {
+                Row(
+                    modifier = Modifier.popupRise(3).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    listeners?.let {
+                        ArtistStatCard(
+                            value = it.substringBefore(' '),
+                            label = stringResource(R.string.artist_stat_listeners),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    subscribers?.let {
+                        ArtistStatCard(
+                            value = it.substringBefore(' '),
+                            label = stringResource(R.string.artist_stat_subscribers),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (description != null) {
+                Text(
+                    text = stringResource(R.string.about_artist),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = onSurface,
+                    modifier = Modifier.popupRise(4).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+                )
+                Text(
+                    text = linkedText(description, onSurface),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                    color = onSurface.copy(alpha = 0.78f),
+                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result -> if (!expanded) clipped = result.hasVisualOverflow },
+                    modifier = Modifier
+                        .popupRise(5)
+                        .fillMaxWidth()
+                        .animateContentSize()
+                        .padding(horizontal = 16.dp),
+                )
+                if (clipped || expanded) {
                     Text(
-                        text = linkedText(description, onSurface),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        text = stringResource(if (expanded) R.string.less else R.string.more),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
                         color = onSurface,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        modifier = Modifier
+                            .popupRise(5)
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                if (hasStats) {
-                    ArtistStatsRow(
-                        subscriberCountText = page.subscriberCountText,
-                        monthlyListenerCount = page.monthlyListenerCount,
-                        palette = palette.copy(onBackground = onSurface),
-                    )
-                }
+            }
+            signature?.let {
+                AboutSignature(
+                    signature = it,
+                    name = page.title,
+                    palette = palette.copy(onBackground = onSurface),
+                    horizontalPadding = 16.dp,
+                )
             }
         }
         AlertRule()
         AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = motion::requestClose)
+    }
+}
+
+/** Muncul berurutan: memudar masuk sambil naik, [index] menentukan gilirannya. */
+@Composable
+private fun Modifier.popupRise(index: Int, fromScale: Float = 1f): Modifier {
+    val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val progress = remember { androidx.compose.animation.core.Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        delay(120L + index * 70L)
+        progress.animateTo(1f, tween(360))
+    }
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 16.dp.toPx()
+        val scale = fromScale + (1f - fromScale) * progress.value
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+private val STAT_NUMBER = Regex("""^(\d+(?:\.(\d+))?)(\D*)$""")
+
+/** "139M" menghitung naik dari 0; format yang tidak dikenali ditampilkan apa adanya. */
+@Composable
+private fun countUp(value: String): String {
+    val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val match = remember(value) { STAT_NUMBER.find(value) } ?: return value
+    val progress = remember(value) { androidx.compose.animation.core.Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(value) {
+        delay(300L)
+        progress.animateTo(1f, tween(900))
+    }
+    if (progress.value >= 1f) return value
+    val (number, decimals, suffix) = match.destructured
+    return "%.${decimals.length}f".format(java.util.Locale.US, number.toFloat() * progress.value) + suffix
+}
+
+/** Satu angka statistik: besar di atas, labelnya kecil di bawah. */
+@Composable
+private fun ArtistStatCard(value: String, label: String, modifier: Modifier = Modifier) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            // Kilau kaca: terang di atas, meredup ke bawah.
+            .background(
+                Brush.verticalGradient(
+                    listOf(onSurface.copy(alpha = 0.14f), onSurface.copy(alpha = 0.05f)),
+                ),
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(onSurface.copy(alpha = 0.40f), onSurface.copy(alpha = 0.06f)),
+                ),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = countUp(value),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            color = onSurface,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = onSurface.copy(alpha = 0.6f),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
